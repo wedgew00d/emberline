@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0150.html').resolve().as_uri()
+url=Path('output/Emberline-v0160.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,32 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ for n,mode in enumerate([0,1,2,4,7]):
+  p.locator('#cabinMode button').nth(n).click()
+  assert p.evaluate('cabinMode()')==mode
+ for percent in (0,175,100):
+  p.locator('#windowGain').fill(str(percent))
+  assert p.evaluate('opt.windowGain')==percent/100
+ p.locator('#cabinShots button').first.click()
+ assert p.evaluate('index===38&&opt.freeze&&!playing&&progress===.5&&opt.light===4')
+ p.keyboard.press('c')
+ assert p.evaluate('cabinMode()===0&&opt.freeze')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('cabinMode()===7')
+ p.keyboard.press('F4')
+ assert p.evaluate('!playing&&!opt.freeze&&index===38&&progress===.5')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('cabinMode()===0&&!opt.freeze')
+ p.keyboard.press('c')
+ p.locator('#settings').click()
+ p.locator('#cabinTime').click()
+ assert p.evaluate('opt.freeze&&index===38&&progress===.5')
+ p.keyboard.press('v')
+ assert p.evaluate('opt.dense')
+ p.locator('#settings').click()
+ p.locator('#cabinShots button').nth(1).click()
+ assert p.evaluate('index===39&&opt.freeze&&progress===.5&&cabinMode()===7')
+ p.keyboard.press('g')
  for n,mode in enumerate([0,1,2,4,7]):
   p.locator('#windMode button').nth(n).click()
   assert p.evaluate('windMode()')==mode

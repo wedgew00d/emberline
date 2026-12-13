@@ -112,7 +112,7 @@ void main(){
 }
 `;
 
-let classicIvy,trainedIvy,groveIvy,archIvy,ivyVisible=0,ivyPasses=0;
+let classicIvy,trainedIvy,groveIvy,archIvy,laceIvy,ivyVisible=0,ivyPasses=0;
 function prepareIvy(){
  function upload({plants,groups,joints},shader,cols,rows){
   const vao=G.createVertexArray();G.bindVertexArray(vao);
@@ -154,10 +154,11 @@ function prepareIvy(){
  classicIvy=upload(ivyGeometry(),createProgram(vineVert,vineFrag),3,8);
  trainedIvy=upload(runnerGeometry(),createProgram(shootVert,shootFrag),5,12);
  groveIvy=upload(runnerGeometry(true),trainedIvy.shader,5,12);
- archIvy=upload(runnerGeometry(true,true),trainedIvy.shader,5,12)
+ laceIvy=upload(runnerGeometry(true,true,true),trainedIvy.shader,5,12);
+ archIvy={...laceIvy,groups:laceIvy.groups.map(g=>g.original?{...g,...g.original}:g)}
 }
 function ivyModel(){
- return !opt.trained?classicIvy:!opt.colonies?trainedIvy:leafFeature(1)?archIvy:groveIvy
+ return !opt.trained?classicIvy:!opt.colonies?trainedIvy:!leafFeature(1)?groveIvy:opt.cabin&2?laceIvy:archIvy
 }
 function ivyBatch(model,start,count,n,offset=0){
  if(model.rig){

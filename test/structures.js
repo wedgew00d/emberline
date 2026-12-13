@@ -73,7 +73,7 @@ function check(){
  }
  // Test the new swept solids as well as their voxel counterparts. Bound
  // candidate triangles against the whole camera segment before sampling.
- for(let shot of [34,35,36,37]){
+ for(let shot of [34,35,36,37,38,39]){
   const start=paths[shot][1],end=paths[shot][4],clear=.4;
   const lo=start.map((a,i)=>Math.min(a,end[i])-clear),hi=start.map((a,i)=>Math.max(a,end[i])+clear);
   const eyes=Array.from({length:101},(_,i)=>mix3(start,end,i/100));

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜葉の細部・木漏れ日・風</title>
+<title>EMBERLINE　水没線｜車内の光と影</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -82,13 +82,13 @@ nav img{max-width:80px}
  main{width:min(96vw,calc((100dvh - 88px)*16/9))}
 }
 @media(min-width:651px){
- nav{grid-template-columns:repeat(9,minmax(0,1fr));gap:5px}
+ nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
  nav button{flex-direction:column;justify-content:center;gap:4px;font-size:clamp(10px,.92vw,13px)}
- nav img{width:100%;max-width:none;max-height:70px;object-fit:cover}
+ nav img{width:100%;max-width:none;max-height:56px;object-fit:cover}
 }
 @media(min-width:651px) and (max-width:790px){nav button{font-size:10px;letter-spacing:0;padding:2px}}
 @media(max-height:530px) and (orientation:landscape){
- nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(9,minmax(0,1fr))}
+ nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(6,minmax(0,1fr))}
  nav button{font-size:10px;letter-spacing:0;padding:5px 0;white-space:normal;line-height:1.3}
 }
 #layers:not([hidden]){display:flex;align-items:center;gap:6px;margin:6px 0;color:var(--mute);font-size:12px}
@@ -116,26 +116,26 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.15.0　 /　 WEBGL 2　 /　 葉の細部・木漏れ日・風の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.16.0　 /　 WEBGL 2　 /　 車内の光と影の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.14.0</button><button>v0.15.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.15.0</button><button>v0.16.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.15.0 ブラウザ描画"><img id="old" alt="更新前の v0.14.0">
-<div class="tag" id="before">v0.14.0</div>
-<div class="tag" id="after">v0.15.0</div>
+<img id="next" alt="v0.16.0 ブラウザ描画"><img id="old" alt="更新前の v0.15.0">
+<div class="tag" id="before">v0.15.0</div>
+<div class="tag" id="after">v0.16.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="雨上がりの蔦、固定カメラでの風の動き"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="客室内を移動する木漏れ日"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.14.0</button><button>微細形状</button><button>木漏れ日</button><button>風のみ</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 風の動画</button>
+ <button>v0.15.0</button><button>室内陰影</button><button>透過光</button><button>局所灯</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 木漏れ日</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
-<footer><div id="caption"></div><small>ドラッグで境界を移動　 /　 1 – 9 で選択</small></footer>
+<footer><div id="caption"></div><small>ドラッグで境界を移動　 /　 ← → で選択</small></footer>
 </main>
 <script>
 const shots=[
@@ -144,10 +144,13 @@ const shots=[
  ['35','床版の裂け目','床版の右端から伸びる蔦と、瓦礫の間に生える草に注目。'],
  ['36','宙を渡る線','逆光の橋脚を下から見上げる画角。橋桁から垂れる蔦と藤の房が見えます。'],
  ['13','車窓の蔦','雨樋を伝う主茎と、窓を横切る葉の連なり。右側の茂みを透かして朱色の車体が見えます。'],
- ['25','藤の房','高架に沿って垂れる蔦と、藤の房の間から見える奥の鋼材を比べてください。'],
- ['27','風の花野','夕日の中で草の細い葉先と穂がどのように光を受けるかに注目。'],
+ ['25','藤の房','高架の外側の照明を確認するための対照カットです。'],
+ ['27','風の花野','車内用の照明が別の場所の草花に影響しないことを確認するカットです。'],
  ['37','雨樋の若葉','中央の若葉を透かす光、奥の葉の深い緑、赤い塗装に落ちる影を見比べてください。'],
- ['37','雨上がりの蔦','赤い帯に落ちる葉影、葉の縁の細かな切れ込み、水滴の反射に注目。新旧比較では左側を各効果の単独表示に切り替えられます。']
+ ['37','雨上がりの蔦','雨樋の外から、窓の奥の背もたれに落ちた葉の影をご覧ください。'],
+ ['39','雨上がりの客室','左の座席に落ちる葉影、通路の反射、天井の消灯区間を比べてください。新旧比較では左側を各効果の単独表示に切り替えられます。'],
+ ['40','窓辺の座席','窓の外と座席の明暗差、座面から背もたれへ折れ曲がる窓枠と葉の影に注目。'],
+ ['39','月夜の車内','点灯が残る天井灯の下と、暗い通路の継ぎ目を比べてください。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -157,7 +160,7 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 風の動画';watch.setAttribute('aria-pressed','false');
+ watch.textContent='▶ 木漏れ日';watch.setAttribute('aria-pressed','false');
  get('#caption').textContent=shots[scene][2]
 }
 watch.onclick=()=>{
@@ -185,7 +188,7 @@ function select(i){
 function change(m){
  mode=m;
  stopMovie();
- const split=scene===8&&m===3;
+ const split=scene===9&&m===3;
  watch.hidden=!clip||!split;
  get('#layers').hidden=!split;
  get('#readout').hidden=split;
@@ -193,10 +196,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.14.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.15.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.14.0';
- get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.15.0 のブラウザ描画です。'):(m===3?'左が v0.14.0、右が v0.15.0。境界を動かして葉の重なりと光を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.15.0';
+ get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.16.0 のブラウザ描画です。'):(m===3?'左が v0.15.0、右が v0.16.0。境界を動かして葉の重なりと光を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -225,6 +228,10 @@ shots.forEach((s,i)=>{
  b.title='視点 '+s[0]+'　'+s[1];
  img.src=plates[1][i];img.alt='';b.append(img,s[1]);b.onclick=()=>select(i);nav.append(b)
 });
-addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1)});
-select(8);change(3);
+addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1);
+ if(e.target===bar||e.target===movie)return;
+ if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+  e.preventDefault();select((scene+(e.key==='ArrowRight'?1:-1)+shots.length)%shots.length)
+ }});
+select(9);change(3);
 </script></html>

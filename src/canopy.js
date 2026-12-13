@@ -180,7 +180,7 @@ function projectCanopy(c,t,sun){
  const leafLight=+(opt.leafLight&&nearFoliage());
  const sunLeaves=crownAxes(sun).flat(),bankLeaves=crownAxes(openBank).flat();
  const screenLeaves=crownAxes(screenLight).flat();
- const args={screenOrigin,screenLeaves,dapple:0,leafLight,sunCast:+(opt.quality!==0),leafRange:0,sunLeaves,bankLeaves,crownOrigin,openBank};
+ const args={windowCast:0,screenOrigin,screenLeaves,dapple:0,leafLight,sunCast:+(opt.quality!==0),leafRange:0,sunLeaves,bankLeaves,crownOrigin,openBank};
  canopyStats.passes=canopyStats.draws=0;canopyStats.leaves=0;
  const v=sub(crownOrigin,c.eye),d=Math.hypot(...v),fast=opt.quality===0;
  if(!leafLight||!canopyStats.available||dot(v,c.b[2])< -13)return args;
@@ -189,9 +189,13 @@ function projectCanopy(c,t,sun){
  if(!args.leafRange)return args;
  const project=leafFeature(2);
  args.dapple=project?(fast?.5:1):0;
+ // Slice 8 looks obliquely through the first carriage. Light through the
+ // openings still works on the low preset, using the bank shadow at the sill.
+ const aperture=!!(opt.cabin&2)&&!fast&&d<25&&opt.light!==2&&opt.light!==3;
+ args.windowCast=aperture?1:0;
  const {shader,target,empty}=canopyPass;
  const windTime=opt.wind?t:-1,breeze=opt.breeze*(opt.light===3?1.48:1);
- const key=[windTime,breeze,opt.light,fast,opt.colonies,opt.foliage].join('/');
+ const key=[windTime,breeze,opt.light,fast,opt.colonies,opt.foliage,aperture,opt.cabin&2].join('/');
  if(canopyPass.key===key){canopyStats.leaves=canopyPass.count;return args}
  canopyPass.key=key;
  const model=ivyModel(),{vao,buffer,full,reduced,groups}=model;
@@ -206,13 +210,26 @@ function projectCanopy(c,t,sun){
   else ranges.push({start:g.start,count:g.count})
  }
  canopyStats.leaves=canopyPass.count=ranges.reduce((n,g)=>n+g.count,0);
- for(let layer of fast?[5]:project?[4,5,7]:[4,5]){
+ const layers=fast?[5]:project?[4,5,7]:[4,5];
+ if(aperture)layers.push(8);
+ for(let layer of layers){
   const close=layer===7;
   G.framebufferTextureLayer(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0,boltMap,0,layer);
   G.clearBufferfv(G.COLOR,0,empty);G.clear(G.DEPTH_BUFFER_BIT);
-  use(shader,{...shootOptions(),eye:close?screenOrigin:crownOrigin,
-    cam:close?screenLeaves:layer===4?sunLeaves:bankLeaves,lens:close?[1.78,3.56]:[4.4,8.8],
+  use(shader,{...shootOptions(),eye:layer===8?carGlass:close?screenOrigin:crownOrigin,
+    cam:layer===8?carScreen:close?screenLeaves:layer===4?sunLeaves:bankLeaves,lens:layer===8?carLens:close?[1.78,3.56]:[4.4,8.8],
     windTime,breeze,gain:1,mirror:0});
+  if(layer===8){
+   // The first three groups grow along the train. Include the outer sprays.
+   const last=leafFeature(1)?groups[groups.length-1]:null;
+   for(const group of [groups[0],groups[1],groups[2],last]){
+    if(!group)continue;
+    ivyBatch(model,group.start,group.count,full);
+    ivyBatch(model,group.first,group.links,24);
+    canopyStats.draws+=2
+   }
+   canopyStats.passes++;continue
+  }
   if(close){
    for(const g of groups){
     // Only the train lip and its arbour can be upstream of this window.

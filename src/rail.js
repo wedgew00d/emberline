@@ -1,6 +1,9 @@
 // Series 12 commuter sets. In local space the cab faces -X, wheel axes run along Z.
 const scarlet=0xcb3016,lacquer=0xeb431b,milk=0xffdf9d,carbon=0x252627,brass=0xd48a47,alum=0xbdad8f;
+// Eight transoms per coach. Preserve the original random stream.
+const transoms=[0,0,0];
 function coach(id){
+ transoms[id]=0;
  layer(0,()=>{
   box(0,.79,0,18.88,.54,3.2,0x393839,STEEL);
   box(0,1.08,0,19.15,.2,3.35,0x645347,CABIN);
@@ -9,7 +12,7 @@ function coach(id){
   box(0,3.9,0,19.07,.23,3.25,0x837663,STEEL);
   box(0,4.04,0,18.93,.13,2.92,0x655f55,STEEL);
   for(let s of [-1,1]){
-   place([0,0,0],yaw(s<0?PI:0),coachSide);
+   place([0,0,0],yaw(s<0?PI:0),()=>coachSide(id,s));
    place([s*9.49,0,0],yaw(-s*PI/2),()=>cab(s===-1&&id===0));
    truck(s*6.64)
   }
@@ -64,7 +67,7 @@ function coach(id){
   }
  })
 }
-function coachSide(){
+function coachSide(id,side){
  box(0,1.53,1.595,19.19,1.21,.17,scarlet,ENAMEL);
  box(0,1.01,1.651,19.17,.122,.153,0x802514,ENAMEL);
  box(0,2.052,1.682,19.15,.183,.05,milk,PAINT);
@@ -93,7 +96,11 @@ function coachSide(){
  for(let x of [-4.01,-1.99,1.99,4.01]){
   box(x,2.74,1.628,.055,1.14,.065,alum,STEEL);
   box(x,3.04,1.624,1.88,.041,.061,alum,STEEL);
-  if(chance(.69))box(x,3.168,1.58,1.796,.243,.037,0x354041,GLASS)
+  if(chance(.69)){
+   const slot=(side<0?4:0)+(x*side<0?0:2)+(abs(x)>3?1:0);
+   transoms[id]|=1<<slot;
+   box(x,3.168,1.58,1.796,.243,.037,0x354041,GLASS)
+  }
  }
  digits(-4.38,1.423,1.698,.067,'12',milk);
  layer(3,()=>{

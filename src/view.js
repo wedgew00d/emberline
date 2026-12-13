@@ -16,7 +16,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -54,7 +54,27 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study='wind',lastClose=3,lastCanopy=3,lastWind=7;
+let study='cabin',lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
+const cabinPresets=[0,1,2,4,7];
+const cabinLabels=['v0.15 の描画','室内の陰影のみ','窓の透過光のみ','局所照明のみ','すべて'];
+const cabinShots=[
+ [38,.5,4,'雨上がりの客室'],[39,.5,4,'窓辺の座席'],
+ [36,.55,4,'蔦越しの車内'],[38,.78,2,'月夜の車内'],
+ [12,.82,1,'午後の車窓'],[38,.3,3,'雨音と灯り']
+];
+function cabinMode(){return opt.dense&&opt.pbr?opt.cabin:0}
+function setCabin(mode,flash=false){
+ study='cabin';if(mode)lastCabin=mode;
+ Object.assign(opt,{cabin:mode,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(cabinLabels[cabinPresets.indexOf(mode)],1000)
+}
+function toggleCabin(){setCabin(cabinMode()?0:lastCabin,true)}
+function cabinTime(){
+ study='cabin';playing=false;opt.freeze=!opt.freeze;
+ resumeAfterFreeze=false;history=0;sync();panel(false);
+ notify(opt.freeze?'時間停止　F4':'カメラ固定　光と風を再生中',1000)
+}
 const windPresets=[0,1,2,4,7];
 const windLabels=['v0.14 の描画','微細形状のみ','木漏れ日のみ','風のみ','すべて'];
 const windViews=[
@@ -64,7 +84,7 @@ const windViews=[
 ];
 function windMode(){return canopyMode()===3?opt.foliage:0}
 function setWind(mode,flash=false){
- study='wind';if(mode)lastWind=mode;
+ study='wind';opt.cabin=0;if(mode)lastWind=mode;
  Object.assign(opt,{foliage:mode,leafLight:true,colonies:true,trained:true,organic:true,grove:true,dense:true,
   lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
@@ -172,6 +192,9 @@ function setRuins(on,feedback=false){
  if(feedback)notify(on?'v0.8.0　崩落後':'v0.7.0　旧構造',1050)
 }
 function switchDensity(){
+ if(opt.dense&&index>=38&&!walker&&!free){
+  notify('車内の視点では細密表示を使います');return
+ }
  opt.dense=!opt.dense;history=0;sync();
  notify((opt.dense?'超高密度':'元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
 }
@@ -197,27 +220,31 @@ function sync(){
  for(let [slider,label] of [['gustLevel','gustVal'],['breeze','breezeVal']]){
   $(slider).value=Math.round(opt.breeze*100);$(label).textContent=$(slider).value+'%';
  }
+ $('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
+ $('windowGain').disabled=!(cabinMode()&2);
+ $('windowGain').value=Math.round(opt.windowGain*100);
+ $('windowVal').textContent=$('windowGain').value+'%';
  $('windTime').textContent=opt.freeze?'固定して再生':'固定して停止';
  $('ageAmount').disabled=!opt.aging||!opt.pbr;
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
- $('swapFinish').hidden=(!opt.freeze&&(playing||study!=='wind'))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ const interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
- const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||type!=='wind'))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
+ $('swapFinish').setAttribute('aria-label',interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
 }
 function select(i,u=0,play=playing){
- leaveWalk();index=(i+paths.length)%paths.length;free=false;progress=u;history=0;playing=play;resetKeys();sync()
+ leaveWalk();index=(i+paths.length)%paths.length;if(index>=38)opt.dense=true;free=false;progress=u;history=0;playing=play;resetKeys();sync()
 }
 function toggleRun(){if(opt.freeze){opt.freeze=false;select(index,progress,true);return}if(free||walker)select(index,progress,true);else{playing=!playing;sync()}}
 let resumeAfterFreeze=false;
@@ -311,7 +338,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;study='wind';Object.assign(opt,{foliage:7,colonies:true,leafLight:true,trained:true,micro:true,lightDebug:0,local:true,crevice:true,spill:true,power:1,amb:true,gi:true,indirect:false,formed:true,organic:true,aging:true,patinaGain:1,pbr:true,dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;study='cabin';Object.assign(opt,{cabin:7,windowGain:1,foliage:7,colonies:true,leafLight:true,trained:true,micro:true,lightDebug:0,local:true,crevice:true,spill:true,power:1,amb:true,gi:true,indirect:false,formed:true,organic:true,aging:true,patinaGain:1,pbr:true,dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -331,6 +358,15 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ cabinPresets.forEach((m,i)=>button('cabinMode',cabinLabels[i],()=>setCabin(m)));
+ button('cabinMode','固定して再生',cabinTime).id='cabinTime';
+ for(const [i,u,l,name] of cabinShots)button('cabinShots','<small>'+(i+1)+'</small>'+name,()=>{
+  const mode=study==='cabin'?opt.cabin:lastCabin;
+  Object.assign(opt,{foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true});
+  setCabin(mode);setSky(true);setLight(l,true);opt.freeze=true;resumeAfterFreeze=true;
+  select(i,u,false);panel(false)
+ });
+ $('windowGain').oninput=e=>{opt.windowGain=+e.target.value*.01;history=0;sync()};
  windPresets.forEach((m,i)=>button('windMode',windLabels[i],()=>setWind(m)));
  button('windMode','固定して再生',holdWind).id='windTime';
  for(const [i,u,l,name] of windViews)button('windShots','<small>'+(i+1)+'</small>'+name,()=>{
@@ -350,7 +386,7 @@ function makeControls(){
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -435,7 +471,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={F3:toggleWind,F4:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyC:toggleCabin,F3:toggleWind,F4:study==='cabin'&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -511,13 +547,14 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');
  if(params.has('q')){opt.quality=clamp(Number(params.get('q'))|0,0,2);opt.adaptive=false;opt.contact=opt.quality>0}
+ if(index>=38)opt.dense=true;
  if(params.has('indirect')){opt.gi=true;opt.indirect=true}
  fit();makeControls();bindInput();
  if(params.has('fps'))startWalk(clamp(Number(params.get('fps'))|0,1,4)-1,false,false);

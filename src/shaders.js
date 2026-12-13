@@ -390,7 +390,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+localCode+canopyCode+surfaceCode+`
+`+localCode+canopyCode+cabinCode+surfaceCode+`
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
@@ -700,7 +700,12 @@ float sig=length(p-vec3(1.67,16.,60.7));
   }
  }
  diffuse*=1.-tight*(.38-.23*sh*nl);
- if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
+ if(pbrOn>.5){
+  vec3 c=finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
+  if(cabin.w>0.&&z<94.&&inspect<.5)
+   c=coachLight(p,n,-rd,mat,base,edge,ao,z,c);
+  return c;
+ }
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -882,6 +887,9 @@ void main(){
   col+=spark*vec3(.008,.018,.034)*(.43+curtain);
  }
  }
+ #endif
+ #ifndef MIRROR
+ if(cabin.y>0.&&fogOn>.5&&pbrOn>.5)col=aisleAir(rd,len,col);
  #endif
  if(afterRain>.5)col=bow(col,rd,len);
  outC=packColor(col,1.);

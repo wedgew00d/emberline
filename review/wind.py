@@ -1,4 +1,4 @@
-"""Capture a four-second fixed-camera WebGL sequence with the demo's wind audio."""
+"""Capture a four-second fixed-camera WebGL sequence with the demo's sound from the interior."""
 import argparse
 import base64
 from pathlib import Path
@@ -24,7 +24,7 @@ def capture(page, dest):
     # in equal steps. Never interpolate between source images.
     for i in range(-2, COUNT):
         png, err = page.evaluate("""([i,hz])=>{
-          shot(36,.55,1.27+Math.max(0,i)/hz);
+          shot(38,.5,1.27+Math.max(0,i)/hz);
           return [canvas.toDataURL().split(',')[1],G.getError()]
         }""", [i, RATE])
         if err:
@@ -39,7 +39,7 @@ def soundtrack(page):
     pcm = page.evaluate("""async()=>{
       const ac=new OfflineAudioContext(2,44100*4,44100);
       const sound=soundSystem(ac);
-      const pos=pose(36,.55,16/9)[0];
+      const pos=pose(38,.5,16/9)[0];
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
@@ -59,7 +59,7 @@ def soundtrack(page):
 def make_clip(folder, reuse, out):
     with sync_playwright() as pw:
         browser = launch(pw)
-        page = browser.new_page(viewport={'width': 768, 'height': 432})
+        page = browser.new_page(viewport={'width': 640, 'height': 360})
         page.set_default_timeout(600000)
         if not reuse:
             capture(page, folder)
@@ -89,7 +89,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 72 captured wind-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Wind-v0150.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Wind-v0160.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

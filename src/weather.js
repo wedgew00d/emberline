@@ -138,7 +138,7 @@ function makeDischarge(){
  const rgba=ctx.getImageData(0,0,c.width,c.height).data;
  packWeathering(rgba,c.width,c.height);
  // Additional slices use the existing sampler slot, with independent mip chains.
- G.texStorage3D(target,11,G.RGBA8,c.width,c.height,8);
+ G.texStorage3D(target,11,G.RGBA8,c.width,c.height,9);
  G.texSubImage3D(target,0,0,0,6,c.width,c.height,1,G.RGBA,G.UNSIGNED_BYTE,foliageVolume(craft.values()));
  for(let i=0;i<4;i++){
   const data=i===3?canopyTile(c.width,c.height):i?reliefTile(c.width,c.height,i===2):new Uint8Array(rgba.buffer);

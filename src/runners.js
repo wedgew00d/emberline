@@ -1,6 +1,6 @@
 // Near plants grow in rail coordinates. Forks, petioles and leaf midribs
 // share endpoints. The colour and habit of a shoot depend on its age.
-function runnerGeometry(colonies=false,arbour=false){
+function runnerGeometry(colonies=false,arbour=false,lace=false){
  let seed=9357251;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const range=(a,b)=>mix(a,b,rand()),pick=a=>a[floor(rand()*a.length)];
@@ -251,7 +251,37 @@ function runnerGeometry(colonies=false,arbour=false){
      a=b
     }
    }
+   // Fine branchlets hanging between the larger runners. Keep the
+   // original instance ranges so comparison doesn't duplicate the buffer.
+   if(lace){
+    const ends=[stems.length/13,blades.length/13];
+    for(let j of [2,6,12,16,21,27,30,33,36,39]){
+     let root=knots[j],a=root,tilt=range(-.36,.36),phase=rand()*TAU;
+     const len=range(.76,1.44),reach=range(.23,.59);
+     for(let k=1;k<=15;k++){
+      const t=k/15;
+      const b=add(root,[tilt*t+.095*sin(t*8.+phase)*t,-len*t,reach*(.63*t+.37*sin(2.73*t))]);
+      twin(a,b,.0061-.003*t);
+      if(k>=4&&k%2===0){
+       let q=b,side=k%4===2?1:-1;
+       for(let l=0;l<4;l++){
+        const tip=add(q,[side*range(.031,.069),.021-.027*l,range(.007,.044)]);
+        twin(q,tip,.0029);
+        leaflet(tip,l%2?-side:side,t,range(.064,.123)*(1.-.28*t));
+        if(rand()<.42)leaflet(tip,l%2?side:-side,t,range(.056,.106));
+        q=tip
+       }
+      }
+      a=b
+     }
+    }
+    knots.ends=ends
+   }
   })
+ }
+ if(knots.ends){
+  const g=groups[groups.length-1];
+  g.original={links:knots.ends[0]-g.first,count:knots.ends[1]-g.start}
  }
  for(let g of groups)g.start+=stems.length/13;
  return {groups,plants:new Float32Array(stems.concat(blades)),joints:new Float32Array(woodRig.concat(bladeRig))}
