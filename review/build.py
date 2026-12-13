@@ -1,4 +1,4 @@
-"""Create the offline canopy lighting and growth comparison from fixed WebGL shots. No online services."""
+"""Create the offline leaf detail, dappled light and wind comparison from fixed WebGL shots. No online services."""
 from pathlib import Path
 import argparse
 import base64
@@ -23,12 +23,12 @@ def capture(html, folder, version):
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(html.resolve().as_uri() + '?test&q=1')
-        cuts = [(f'{version}-{i}', pose, 3) for i, pose in enumerate(SHOTS)]
-        if version == '0140':
-            cuts += [(f'mode-{mode}', SHOTS[7], mode) for mode in (1, 2)]
+        cuts = [(f'{version}-{i}', pose, 7) for i, pose in enumerate(SHOTS)]
+        if version == '0150':
+            cuts += [(f'mode-{mode}', SHOTS[8], mode) for mode in (1, 2, 4)]
         for name, pose, mode in cuts:
-            if mode != 3:
-                page.evaluate('m=>{opt.leafLight=!!(m&2);opt.colonies=!!(m&1)}', mode)
+            if mode != 7:
+                page.evaluate('m=>opt.foliage=m', mode)
             report, data = page.evaluate("""([id,t,sky,u])=>{
               resetCanal();frameNo=0;
               const result=show(id,t,3,sky,u);
@@ -51,29 +51,33 @@ def uri(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--old', type=Path, default=OUTPUT / 'Emberline-v0130.html')
+    parser.add_argument('--old', type=Path, default=OUTPUT / 'Emberline-v0140.html')
     parser.add_argument('--new', type=Path, default=ROOT / 'index.html')
     parser.add_argument('--folder', type=Path, default=OUTPUT / 'review')
-    parser.add_argument('--reuse', action='store_true', help='Use the 20 existing WebP captures')
+    parser.add_argument('--reuse', action='store_true', help='Use the 21 existing WebP captures')
     parser.add_argument('--sunset', type=Path, help='Optional i2i reference for view 23')
     parser.add_argument('--viaduct', type=Path, help='Optional i2i reference for view 29')
     parser.add_argument('--section', type=Path, help='Optional i2i reference for view 35')
     parser.add_argument('--cables', type=Path, help='Optional i2i reference for view 36')
     parser.add_argument('--ivy', type=Path, help='Optional i2i reference for view 13')
     parser.add_argument('--leaves', type=Path, help='Optional i2i reference for view 37')
-    parser.add_argument('--out', type=Path, default=OUTPUT / 'Emberline-Compare-v0140.html')
+    parser.add_argument('--rain', type=Path, help='Optional i2i goal for view 37 after rain')
+    parser.add_argument('--film', type=Path, help='Optional MP4 from review/wind.py')
+    parser.add_argument('--out', type=Path, default=OUTPUT / 'Emberline-Compare-v0150.html')
     args = parser.parse_args()
     args.folder.mkdir(exist_ok=True, parents=True)
     images = []
-    for version, source in [('0130', args.old), ('0140', args.new)]:
+    for version, source in [('0140', args.old), ('0150', args.new)]:
         if not args.reuse:
             if not source.is_file():
                 parser.error(f'{source} missing. Supply a standalone build with --old or --new.')
             capture(source, args.folder, version)
         images.append([uri(args.folder / f'{version}-{i}.webp') for i in range(len(SHOTS))])
-    images.append([uri(args.sunset), uri(args.viaduct), uri(args.section), uri(args.cables), uri(args.ivy), None, None, uri(args.leaves), None])
-    images.append([uri(args.folder / f'mode-{mode}.webp') for mode in (1, 2)])
+    images.append([uri(args.sunset), uri(args.viaduct), uri(args.section), uri(args.cables), uri(args.ivy), None, None, uri(args.leaves), uri(args.rain)])
+    images.append([uri(args.folder / f'mode-{mode}.webp') for mode in (1, 2, 4)])
     template = Path(__file__).with_name('compare.html').read_text(encoding='utf8')
+    film = 'data:video/mp4;base64,' + base64.b64encode(args.film.read_bytes()).decode() if args.film else ''
+    template = template.replace('/*FILM*/', json.dumps(film))
     args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(template.replace('/*DATA*/', json.dumps(images, separators=(',', ':'))),
                         encoding='utf8')

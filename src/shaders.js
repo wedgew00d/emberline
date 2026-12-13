@@ -669,6 +669,36 @@ float sig=length(p-vec3(1.67,16.,60.7));
    }
   }
  }
+ if(dapple>0.&&leafRange>.0){
+  vec2 cut=sunFleck(p);
+  if(cut.x>.0){
+   float open=1.-cut.y;
+   float level=cut.x*(1.-.96*night)*(1.-.83*overcast+.25*afterRain);
+   float fleck=level*open;
+   float lightAngle=dot(n,normalize(vec3(.116,.82,.84)));
+   vec3 shaft=mix(vec3(1.,.78,.43),vec3(1.,.66,.22),afterRain);
+   if(mat==3){
+    float grazing=pow(1.-nv,3.);
+    float lightSide=.26+.74*sat(abs(lightAngle));
+    float trans=smoothstep(.26,.94,sill);
+    float vein=(.18+.82*trans)*(.25+.75*sat(.35-lightAngle));
+    diffuse*=1.-level*(.22+.46*cut.y);
+    emit*=1.-(.13+.52*cut.y)*level;
+    diffuse+=fleck*lightSide*(shaft*.92+vec3(.53,.84,.12)*vein);
+    float lacquer=pow(sat(dot(refl,normalize(vec3(.116,.82,.84)))),44.);
+    emit+=fleck*shaft*(.13*vein+.075*grazing+lacquer*(.13+.34*afterRain));
+   }else if(solid){
+    diffuse*=1.-level*(.07+.39*cut.y);
+    emit*=1.-level*(.08+.33*cut.y);
+    float strong=(.15+.85*sat(lightAngle))*(.41+.59*ao);
+    float colour=1.-.67*smoothstep(.17,.63,min(base.r,base.g));
+    strong*=colour;
+    diffuse+=shaft*fleck*strong*(mat==16?1.45:.81);
+    if(mat==10||mat==11||mat==16||mat==17||mat==20)
+     emit+=shaft*base*fleck*strong*.39;
+   }
+  }
+ }
  diffuse*=1.-tight*(.38-.23*sh*nl);
  if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
  vec3 color=base*diffuse+emit;

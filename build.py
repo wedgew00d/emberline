@@ -7,7 +7,7 @@ template = (source / 'page.html').read_text(encoding='utf-8')
 program = '\n'.join((source / f'{name}.js').read_text(encoding='utf-8') for name in scripts)
 assert template.count('/*MAIN*/') == 1
 standalone = template.replace('/*MAIN*/', program).encode('utf-8')
-out = Path('output/Emberline-v0140.html')
+out = Path('output/Emberline-v0150.html')
 out.parent.mkdir(exist_ok=True)
 out.write_bytes(standalone)
 Path('index.html').write_bytes(standalone)

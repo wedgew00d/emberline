@@ -112,14 +112,20 @@ void main(){
 }
 `;
 
-let classicIvy,trainedIvy,groveIvy,ivyVisible=0,ivyPasses=0;
+let classicIvy,trainedIvy,groveIvy,archIvy,ivyVisible=0,ivyPasses=0;
 function prepareIvy(){
- function upload({plants,groups},shader,cols,rows){
+ function upload({plants,groups,joints},shader,cols,rows){
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   const buffer=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buffer);
   G.bufferData(G.ARRAY_BUFFER,plants,G.STATIC_DRAW);
   for(let i=0;i<5;i++){
    G.enableVertexAttribArray(i);G.vertexAttribDivisor(i,1)
+  }
+  let rig=null;
+  if(joints){
+   rig=G.createBuffer();
+   G.bindBuffer(G.ARRAY_BUFFER,rig);G.bufferData(G.ARRAY_BUFFER,joints,G.STATIC_DRAW);
+   G.enableVertexAttribArray(5);G.vertexAttribDivisor(5,1)
   }
   const indices=[];
   for(let row=0;row<rows;row++)for(let col=0;col<cols-1;col++){
@@ -135,23 +141,38 @@ function prepareIvy(){
     indices.push(a,b,a+2,a+2,b,b+2)
    }
   }
+  const reduced=indices.length-full;
+  if(joints)for(let row=0;row<18;row++)for(let col=0;col<6;col++){
+   let i=65+7*row+col;
+   indices.push(i,i+7,i+1,i+1,i+7,i+8)
+  }
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());
   G.bufferData(G.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),G.STATIC_DRAW);
   G.bindVertexArray(null);
-  return {vao,buffer,groups,shader,full,reduced:indices.length-full}
+  return {vao,buffer,groups,shader,full,reduced,rig,fine:indices.length-full-reduced}
  }
  classicIvy=upload(ivyGeometry(),createProgram(vineVert,vineFrag),3,8);
  trainedIvy=upload(runnerGeometry(),createProgram(shootVert,shootFrag),5,12);
- groveIvy=upload(runnerGeometry(true),trainedIvy.shader,5,12)
+ groveIvy=upload(runnerGeometry(true),trainedIvy.shader,5,12);
+ archIvy=upload(runnerGeometry(true,true),trainedIvy.shader,5,12)
 }
-function ivyBatch(start,count,n,offset=0){
+function ivyModel(){
+ return !opt.trained?classicIvy:!opt.colonies?trainedIvy:leafFeature(1)?archIvy:groveIvy
+}
+function ivyBatch(model,start,count,n,offset=0){
+ if(model.rig){
+  G.bindBuffer(G.ARRAY_BUFFER,model.rig);
+  G.vertexAttribPointer(5,4,G.FLOAT,false,16,start*16);
+  G.bindBuffer(G.ARRAY_BUFFER,model.buffer)
+ }
  for(let j=0;j<5;j++)G.vertexAttribPointer(j,j===4?1:3,G.FLOAT,false,52,52*start+j*12);
  G.drawElementsInstanced(G.TRIANGLES,n,G.UNSIGNED_SHORT,offset,count)
 }
 function drawIvy(c,mirror,t){
- const {vao,buffer,groups,shader,full,reduced}=opt.trained?(opt.colonies?groveIvy:trainedIvy):classicIvy;
+ const model=ivyModel();
+ const {vao,buffer,groups,shader,full,reduced,fine}=model;
  function batch(start,count,n,offset=0){
-  ivyBatch(start,count,n,offset);
+  ivyBatch(model,start,count,n,offset);
   if(!mirror){ivyVisible+=count;ivyPasses++;calls++}
  }
  if(!mirror)ivyVisible=ivyPasses=0;
@@ -164,12 +185,13 @@ function drawIvy(c,mirror,t){
     abs(dot(y,v))>depth*c.tan[1]+radius*Math.hypot(1,c.tan[1]))continue;
   if(!bound){
    G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,buffer);bound=true;
-   use(shader,{tissue:+opt.leafLight,eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
+   use(shader,{...shootOptions(),wetLeaf:opt.light===4?1:opt.light===3?.8:0,tissue:+opt.leafLight,eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
     breeze:opt.breeze*(opt.light===3?1.48:1),windTime:opt.wind?t:-1,gain:1})
   }
   G.uniform1f(shader.uniforms.gain[0],clamp((range-d)/9));
   if(links)batch(first,links,24);
   if(reduced&&opt.quality===0)batch(start,count,reduced,full*2);
+  else if(leafFeature(1)&&!mirror&&d<5.8)batch(start,count,fine,(full+reduced)*2);
   else batch(start,count,full)
  }
  if(bound)G.bindVertexArray(null)

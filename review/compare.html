@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜葉の光と群生</title>
+<title>EMBERLINE　水没線｜葉の細部・木漏れ日・風</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -101,22 +101,37 @@ nav img{max-width:80px}
  #layers:not([hidden]){margin:3px 0}
  main:has(#layers:not([hidden])){width:min(96vw,calc((100dvh - 119px)*16/9))}
 }
+#movie{position:absolute;inset:0;background:#0a1114;width:100%;height:100%;z-index:5}
+#layers b{font-weight:500;white-space:nowrap}
+#layers #watch{color:#ffcb92;border-color:#866342;margin-left:5px;white-space:nowrap}
+#layers:has(#watch[aria-pressed=true]) span{visibility:hidden}
+@media(max-width:650px){
+ #layers:not([hidden]){gap:3px}
+ #layers b,#layers span{display:none}
+ #layers button,#layers #watch{padding:9px 0;flex:1;font-size:11px;white-space:nowrap;margin-left:0}
+}
+@media(orientation:landscape) and (max-height:530px){
+ #layers b,#layers span{display:none}
+ #layers button,#layers #watch{font-size:10px;padding:4px;flex:1;white-space:nowrap}
+}
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.14.0　 /　 WEBGL 2　 /　 葉の光と群生の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.15.0　 /　 WEBGL 2　 /　 葉の細部・木漏れ日・風の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.13.0</button><button>v0.14.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.14.0</button><button>v0.15.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.14.0 ブラウザ描画"><img id="old" alt="更新前の v0.13.0">
-<div class="tag" id="before">v0.13.0</div>
-<div class="tag" id="after">v0.14.0</div>
+<img id="next" alt="v0.15.0 ブラウザ描画"><img id="old" alt="更新前の v0.14.0">
+<div class="tag" id="before">v0.14.0</div>
+<div class="tag" id="after">v0.15.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
+<video id="movie" hidden controls playsinline preload="none" aria-label="雨上がりの蔦、固定カメラでの風の動き"></video>
 </div>
-<div id="layers" hidden role="group" aria-label="左側に表示する効果">左側
- <button>v0.13.0</button><button>群生のみ</button><button>光のみ</button><span>右側　光＋群生</span>
+<div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
+ <button>v0.14.0</button><button>微細形状</button><button>木漏れ日</button><button>風のみ</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 風の動画</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -132,12 +147,27 @@ const shots=[
  ['25','藤の房','高架に沿って垂れる蔦と、藤の房の間から見える奥の鋼材を比べてください。'],
  ['27','風の花野','夕日の中で草の細い葉先と穂がどのように光を受けるかに注目。'],
  ['37','雨樋の若葉','中央の若葉を透かす光、奥の葉の深い緑、赤い塗装に落ちる影を見比べてください。'],
- ['37','雨上がり','同じ雨樋に夕方の光が差したところ。逆光で透ける先端と葉脈の差が見えます。']
+ ['37','雨上がりの蔦','赤い帯に落ちる葉影、葉の縁の細かな切れ込み、水滴の反射に注目。新旧比較では左側を各効果の単独表示に切り替えられます。']
 ];
 const plates=/*DATA*/;
+const clip=/*FILM*/;
 const get=s=>document.querySelector(s),nav=get('nav'),bar=get('input'),buttons=[...document.querySelectorAll('.tools button')];
 let scene=0,mode=1,wipe=500,layer=0;
-const layers=[...document.querySelectorAll('#layers button')];
+const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
+const movie=get('#movie'),watch=get('#watch');
+function stopMovie(){
+ movie.pause();movie.hidden=true;bar.disabled=false;
+ watch.textContent='▶ 風の動画';watch.setAttribute('aria-pressed','false');
+ get('#caption').textContent=shots[scene][2]
+}
+watch.onclick=()=>{
+ if(!movie.hidden){stopMovie();return}
+ if(!movie.src)movie.src=clip;
+ bar.disabled=true;movie.hidden=false;movie.currentTime=0;
+ watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
+ get('#caption').textContent='固定カメラの WebGL 描画。風の強さ110%、水面の鏡像オフ。4秒間の動きを18コマ／秒で収録しています。';
+ movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
+};
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
 function select(i){
  layer=0;
@@ -154,17 +184,19 @@ function select(i){
 }
 function change(m){
  mode=m;
- const split=scene===7&&m===3;
+ stopMovie();
+ const split=scene===8&&m===3;
+ watch.hidden=!clip||!split;
  get('#layers').hidden=!split;
  get('#readout').hidden=split;
  if(!split)layer=0;
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.13.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.14.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.13.0';
- get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.14.0 のブラウザ描画です。'):(m===3?'左が v0.13.0、右が v0.14.0。境界を動かして葉の重なりと光を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.14.0';
+ get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.15.0 のブラウザ描画です。'):(m===3?'左が v0.14.0、右が v0.15.0。境界を動かして葉の重なりと光を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -194,5 +226,5 @@ shots.forEach((s,i)=>{
  img.src=plates[1][i];img.alt='';b.append(img,s[1]);b.onclick=()=>select(i);nav.append(b)
 });
 addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1)});
-select(7);change(3);
+select(8);change(3);
 </script></html>

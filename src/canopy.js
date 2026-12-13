@@ -53,7 +53,12 @@ function crownAxes(direction){
  const u=norm(cross(f,axis));
  return [u,cross(u,f),f]
 }
+const screenOrigin=add([0,0,-48],apply(yaw(.39),[9.94,19.04,2.25]));
+const screenLight=norm([.116,.82,.84]);
 const canopyCode=`
+uniform mat3 screenLeaves;
+uniform vec3 screenOrigin;
+uniform float dapple;
 uniform mat3 sunLeaves,bankLeaves;
 uniform vec3 crownOrigin,openBank;
 uniform float leafLight,leafRange,sunCast;
@@ -94,7 +99,7 @@ float leafSample(ivec3 at,float z,float width){
  return data.b*smoothstep(.008,.045,d)*(1.-smoothstep(width*.47,width,d));
 }
 float veilAt(vec3 v,int layer){
- vec2 ndc=v.xy/vec2(4.4,8.8);
+ vec2 ndc=v.xy/(layer==7?vec2(1.78,3.56):vec2(4.4,8.8));
  float w=1.-smoothstep(.82,.985,max(max(abs(ndc.x),abs(ndc.y)),abs(v.z)/11.));
  if(w<=.0)return 0.;
  vec2 xy=(ndc+1.)*vec2(256.,512.)-.5;
@@ -105,13 +110,29 @@ float veilAt(vec3 v,int layer){
  float s=mix(mix(leafSample(a,z,span),leafSample(a+ivec3(1,0,0),z,span),f.x),
              mix(leafSample(a+ivec3(0,1,0),z,span),leafSample(a+ivec3(1,1,0),z,span),f.x),f.y);
  #if !defined(FAST) && !defined(MIRROR)
- int r=1;
+ // A compact core with widening penumbra as the receiver separates.
+ float gap=z-dot(texelFetch(boltMap,a,0).rg,vec2(24.,24./255.));
+ int r=layer==7&&gap>.43?2:1;
  a=ivec3(floor(xy+.5),layer);
  float penumbra=leafSample(a+ivec3(r,1,0),z,span)+leafSample(a+ivec3(-r,-1,0),z,span)
        +leafSample(a+ivec3(-1,r,0),z,span)+leafSample(a+ivec3(1,-r,0),z,span);
- s=mix(s,.25*penumbra,layer==4?.32:.46);
+ s=mix(s,.25*penumbra,layer==4?.32:layer==7?.28+.25*smoothstep(.1,.96,gap):.46);
  #endif
  return w*s;
+}
+// Project a narrow patch of sky light through the overhanging sprays.
+vec2 sunFleck(vec3 p){
+ if(dapple<=0.||leafRange<=.0)return vec2(0.);
+ vec3 v=(p-screenOrigin)*screenLeaves;
+ float fade=1.-smoothstep(.67,.915,max(abs(v.x)/1.78,abs(v.y)/3.56));
+ fade*=1.-smoothstep(1.42,3.43,abs(v.z));
+ if(fade<=.0)return vec2(0.);
+ #ifdef FAST
+ float block=veilAt((p-crownOrigin)*bankLeaves,5);
+ #else
+ float block=dapple>.75?veilAt(v,7):veilAt((p-crownOrigin)*bankLeaves,5);
+ #endif
+ return vec2(fade*leafRange,block);
 }
 vec2 crownCover(vec3 p){
  vec3 d=p-crownOrigin;
@@ -124,11 +145,16 @@ vec2 crownCover(vec3 p){
 let canopyPass;
 const canopyStats={available:false,passes:0,draws:0,leaves:0};
 function prepareCanopy(){
- const shader=createProgram(shootVert,`
+ const shader=createProgram(shootVert,cuticleCode+`
+ in vec2 uv;
  flat in vec4 pigment;
  flat in float bladeID;
  out vec4 depth;
  void main(){
+  if(filigree>.5&&pigment.w>=0.&&pigment.w<1.){
+   float px=max(fwidth(uv.x),fwidth(uv.y));
+   if(marginAt(uv,pigment.w,px)<0.||biteAt(uv,pigment.w)<0.&&px<.044)discard;
+  }
   float d=gl_FragCoord.z*255.;
   depth=vec4(floor(d)/255.,fract(d),pigment.w>2.5?.52:.98,bladeID/255.);
  }
@@ -144,22 +170,31 @@ function prepareCanopy(){
  canopyPass={shader,target,key:'',empty:new Float32Array([1,1,0,1])}
 }
 function nearFoliage(){return opt.trained&&opt.grove&&opt.dense&&opt.organic}
+function leafFeature(mask){
+ return !!(opt.foliage&mask)&&opt.colonies&&opt.leafLight&&nearFoliage()
+}
+function shootOptions(){
+ return {filigree:+leafFeature(1),windField:+leafFeature(4)}
+}
 function projectCanopy(c,t,sun){
  const leafLight=+(opt.leafLight&&nearFoliage());
  const sunLeaves=crownAxes(sun).flat(),bankLeaves=crownAxes(openBank).flat();
- const args={leafLight,sunCast:+(opt.quality!==0),leafRange:0,sunLeaves,bankLeaves,crownOrigin,openBank};
+ const screenLeaves=crownAxes(screenLight).flat();
+ const args={screenOrigin,screenLeaves,dapple:0,leafLight,sunCast:+(opt.quality!==0),leafRange:0,sunLeaves,bankLeaves,crownOrigin,openBank};
  canopyStats.passes=canopyStats.draws=0;canopyStats.leaves=0;
  const v=sub(crownOrigin,c.eye),d=Math.hypot(...v),fast=opt.quality===0;
  if(!leafLight||!canopyStats.available||dot(v,c.b[2])< -13)return args;
  const range=fast?36:56;
  args.leafRange=clamp((range-d)/12);
  if(!args.leafRange)return args;
+ const project=leafFeature(2);
+ args.dapple=project?(fast?.5:1):0;
  const {shader,target,empty}=canopyPass;
  const windTime=opt.wind?t:-1,breeze=opt.breeze*(opt.light===3?1.48:1);
- const key=[windTime,breeze,opt.light,fast,opt.colonies].join('/');
+ const key=[windTime,breeze,opt.light,fast,opt.colonies,opt.foliage].join('/');
  if(canopyPass.key===key){canopyStats.leaves=canopyPass.count;return args}
  canopyPass.key=key;
- const {vao,buffer,full,reduced,groups}=opt.colonies?groveIvy:trainedIvy;
+ const model=ivyModel(),{vao,buffer,full,reduced,groups}=model;
  G.bindFramebuffer(G.FRAMEBUFFER,target);G.viewport(0,0,512,1024);G.enable(G.DEPTH_TEST);
  G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,buffer);
  // Contiguous runs allow frustum rejection without one call per shoot.
@@ -171,12 +206,25 @@ function projectCanopy(c,t,sun){
   else ranges.push({start:g.start,count:g.count})
  }
  canopyStats.leaves=canopyPass.count=ranges.reduce((n,g)=>n+g.count,0);
- for(let layer=fast?5:4;layer<=5;layer++){
+ for(let layer of fast?[5]:project?[4,5,7]:[4,5]){
+  const close=layer===7;
   G.framebufferTextureLayer(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0,boltMap,0,layer);
   G.clearBufferfv(G.COLOR,0,empty);G.clear(G.DEPTH_BUFFER_BIT);
-  use(shader,{eye:crownOrigin,cam:layer===4?sunLeaves:bankLeaves,lens:[4.4,8.8],windTime,breeze,gain:1,mirror:0});
+  use(shader,{...shootOptions(),eye:close?screenOrigin:crownOrigin,
+    cam:close?screenLeaves:layer===4?sunLeaves:bankLeaves,lens:close?[1.78,3.56]:[4.4,8.8],
+    windTime,breeze,gain:1,mirror:0});
+  if(close){
+   for(const g of groups){
+    // Only the train lip and its arbour can be upstream of this window.
+    if(g!==groups[0]&&!(leafFeature(1)&&g===groups[groups.length-1]))continue;
+    ivyBatch(model,g.start,g.count,full);
+    ivyBatch(model,g.first,g.links,24);
+    canopyStats.draws+=2;
+   }
+   canopyStats.passes++;continue
+  }
   for(let {start,count} of ranges){
-   ivyBatch(start,count,reduced,full*2);canopyStats.draws++
+   ivyBatch(model,start,count,reduced,full*2);canopyStats.draws++
   }
   canopyStats.passes++
  }

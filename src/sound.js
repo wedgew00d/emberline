@@ -37,7 +37,16 @@ function soundSystem(ac=new AudioContext()){
   Math.exp(-Math.hypot(p[0]-6,p[1]-12,p[2]-62)/8)+Math.exp(-Math.hypot(p[0]-15,p[1]-13,p[2]+35)/12)+
   Math.exp(-Math.hypot(p[0]+2,p[1]-1,p[2]-8)/9)):0;
  const front=p[0]*.47+p[2]*.19-t*1.48;
- const swish=canopy*(opt.breeze||0)*(.41+.39*sin(front)+.19*sin(front*2.37+t*1.2136+p[2]*.57));
+ let swish=canopy*(opt.breeze||0)*(.41+.39*sin(front)+.19*sin(front*2.37+t*1.2136+p[2]*.57));
+ if(foliage&&(opt.foliage&4)&&opt.leafLight&&opt.colonies&&opt.organic&&opt.trained){
+  // Match the phase and envelope of gustFront. Listen to both directions
+  // of travel and leave the short release to the gain smoothing below.
+  const phi=.47*p[0]-.31*p[2],u=t-.14;
+  const pulse=.5+.5*sin(.69*u-.47*phi+1.3);
+  const stream=(.51+.59*pulse*pulse)*(sin(1.48*u-phi)+.32*sin(2.34*u-1.32*phi)+.17*sin(3.73*u-1.78*phi));
+  const lip=Math.exp(-Math.hypot(p[0]-8,p[1]-19,p[2]+42)/6);
+  swish=Math.min(1,canopy+.61*lip)*opt.breeze*(.13+.86*abs(stream));
+ }
  leaves.setTargetAtTime(Math.max(0,swish)*.114,now,.21);
  fronds.setTargetAtTime(Math.max(0,swish)*(.042+.019*cos(t*6.1)),now,.105);
  const delay=Math.hypot(p[0]-64,p[1]-76,p[2]+575)/343;

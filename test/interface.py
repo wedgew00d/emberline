@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0140.html').resolve().as_uri()
+url=Path('output/Emberline-v0150.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,24 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ for n,mode in enumerate([0,1,2,4,7]):
+  p.locator('#windMode button').nth(n).click()
+  assert p.evaluate('windMode()')==mode
+ for percent in (0,175,100):
+  p.locator('#gustLevel').fill(str(percent))
+  assert p.evaluate('opt.breeze')==percent/100
+ p.locator('#windShots button').first.click()
+ assert p.evaluate('index===36&&progress===.55&&!opt.freeze&&!playing&&opt.light===4&&opt.wind')
+ p.keyboard.press('F3')
+ assert p.evaluate('windMode()===0&&!playing&&!opt.freeze')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('windMode()===7')
+ p.keyboard.press('F4')
+ assert p.evaluate('opt.freeze&&!playing&&index===36&&progress===.55')
+ p.keyboard.press('g')
+ p.locator('#windTime').click()
+ assert p.evaluate('!opt.freeze&&!playing&&index===36')
+ p.keyboard.press('g')
  p.locator('#crownMode button').nth(1).click()
  assert p.evaluate('canopyMode()===1&&!opt.leafLight')
  p.locator('#crownMode button').nth(2).click()

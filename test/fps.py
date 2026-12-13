@@ -1,7 +1,7 @@
 """Chromium keyboard, pointer lock, drag look and simultaneous touch input."""
 from chrome import *
 from pathlib import Path
-url=Path("output/Emberline-v0140.html").resolve().as_uri()
+url=Path("output/Emberline-v0150.html").resolve().as_uri()
 def check(b,touch):
     p=b.new_page(viewport=dict(width=800,height=450),has_touch=touch,is_mobile=touch)
     p.set_default_timeout(220000)

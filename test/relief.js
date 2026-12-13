@@ -53,4 +53,4 @@ function check(){
   console.log({colonies,groups:groups.length,leaves,links,bytes:plants.byteLength})
  }
 }
-vm.runInNewContext(source+'\n('+check.toString()+')()',{common:'',assert,console})
+vm.runInNewContext(source+'\n('+check.toString()+')()',{common:'',gustCode:'',assert,console})

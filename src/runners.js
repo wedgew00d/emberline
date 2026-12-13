@@ -1,6 +1,6 @@
 // Near plants grow in rail coordinates. Forks, petioles and leaf midribs
 // share endpoints. The colour and habit of a shoot depend on its age.
-function runnerGeometry(colonies=false){
+function runnerGeometry(colonies=false,arbour=false){
  let seed=9357251;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const range=(a,b)=>mix(a,b,rand()),pick=a=>a[floor(rand()*a.length)];
@@ -8,11 +8,25 @@ function runnerGeometry(colonies=false){
  const point=p=>add([0,0,-48],apply(world,p));
  const coach=p=>add([12.9,16.26,.55],apply(cant,p));
  const groups=[],stems=[],blades=[];
+ // A node keeps the root phase and the length of the path to its
+ // attachment. Branches inherit both values at the fork, including buds.
+ const nodes=new WeakMap(),woodRig=[],bladeRig=[],knots=[];
+ const rigFor=a=>{
+  let w=point(a);
+  return nodes.get(a)||[.47*w[0]-.31*w[2],0]
+ };
  function part(dst,a,b,x,c,shape){
+  if(shape>=0){
+   const [phase,arc]=rigFor(a);
+   bladeRig.push(phase,arc,arc,shape===3?1.26:1)
+  }
   dst.push(...point(a),...apply(world,b),...apply(world,x),(c>>16)/255,(c>>8&255)/255,(c&255)/255,shape)
  }
- function link(a,b,r,c=0x655332){
+ function link(a,b,r,c=0x655332,pinned=false){
   const axis=sub(b,a);
+  const [phase,u]=rigFor(a),v=pinned?0:u+Math.hypot(...axis);
+  if(!pinned)nodes.set(b,[phase,v]);
+  woodRig.push(phase,u,v,1);
   const w=norm(cross(axis,abs(norm(axis)[2])>.92?I[1]:I[2]));
   part(stems,a,axis,mul(w,r),c,-1)
  }
@@ -97,7 +111,8 @@ function runnerGeometry(colonies=false){
   for(let j=0;j<=n;j++){
    let f=j/n,u=(f-.5)*width;
    let p=add(root(u),[0,.048+.044*sin(u*8)+.016*cos(u*13),.055+.052*cos(5*u)]);
-   link(a,p,.036-.022*f,0x6a4932);
+   link(a,p,.036-.022*f,0x6a4932,true);
+   if(roof&&x<0)knots.push(p);
    if(colonies&&j%7===2){
     // Alternating rising leader and lateral fan rooted on the actual lip.
     let b=p,side=rand()<.47?-1:1,h=range(.12,.29);
@@ -192,32 +207,89 @@ function runnerGeometry(colonies=false){
    }
   })
  }
+ // Shoots growing along the gutter reach out over the windows. The
+ // small outer leaflets also cast broken shadows through the openings.
+ if(arbour){
+  const base=x=>coach([x,3.82,1.76]);
+  const twin=(a,b,r)=>link(a,b,r,0x605032);
+  function leaflet(a,side,f,size){
+   const b=add(a,[side*.037,.026,.019]);
+   link(a,b,.0026,0x81713a);
+   const dir=norm([side*range(.21,1.1),range(-.7,.33),range(.16,.93)]);
+   const w=norm(cross(dir,[.15,1,.27]));
+   part(blades,b,mul(dir,size),mul(w,size*range(.32,.59)),tint(pick(f>.72?young:deep),range(.8,1.09)),range(.69,1.27))
+  }
+  group(base(-2.88),4.4,()=>{
+   for(let j=0;j<11;j++){
+    const root=knots[Math.min(knots.length-1,Math.round(j*3.78+range(0,1.19)))];
+    let a=root;
+    const h=range(.22,.48),reach=range(.49,1.11),slant=range(-.48,.39);
+    for(let k=1;k<=8;k++){
+     const u=k/8;
+     const b=add(root,[slant*u+.063*sin(u*5),h*sin(2.11*u)+.09*u,reach*u]);
+     twin(a,b,.0086-.005*u);
+     if(k===2||k===3)leaflet(b,k===2?-1:1,u,.139);
+     if(k===2&&j%3===0){
+      let tip=b;
+      for(let m=1;m<=30;m++){
+       const f=m/30,angle=f*f*17.,r=.016-.009*f;
+       const tip2=add(tip,[r*(sin(angle)+.32),-r*(cos(angle)+.43),.002]);
+       link(tip,tip2,.0024-.0014*f,0xb9a656);tip=tip2
+      }
+     }
+     if(k>=3&&k%2===0){
+      let q=b,side=k%4===0?-1:1;
+      for(let i=0;i<5;i++){
+       const t=i/4;
+       let next=add(q,[side*range(.035,.084),.038-.067*t,.037]);
+       twin(q,next,.005-.002*t);
+       if(i>0||rand()<.57)leaflet(next,i%2?side:-side,t,range(.086,.179)*(1.-.33*t));
+       q=next
+      }
+     }
+     if(k>3)leaflet(b,k%2?-1:1,u,range(.083,.163));
+     a=b
+    }
+   }
+  })
+ }
  for(let g of groups)g.start+=stems.length/13;
- return {groups,plants:new Float32Array(stems.concat(blades))}
+ return {groups,plants:new Float32Array(stems.concat(blades)),joints:new Float32Array(woodRig.concat(bladeRig))}
 }
 
-// A closed tapered cross-section for wood, five vertices across each folded
-// blade. Knots stay fixed while only the lamina catches local gusts.
-const shootVert=common+`
+// The casting and camera passes share the same positions down to the
+// last segment of a petiole. A finer lattice is selected only up close.
+const shootVert=common+gustCode+`
 layout(location=0) in vec3 origin;
 layout(location=1) in vec3 lengthAxis;
 layout(location=2) in vec3 widthAxis;
 layout(location=3) in vec3 color;
 layout(location=4) in float shape;
-uniform float windTime,breeze,mirror,gain;
+layout(location=5) in vec4 joint;
+uniform float windTime,breeze,mirror,gain,windField,filigree;
+vec3 motion(float arc){
+ if(arc<=0.||windField<.5||windTime<0.||breeze<=0.)return vec3(0.);
+ float u=windTime-.28*arc;
+ float a=gustFront(u,joint.x);
+ float slow=sin(2.07*u-.86*joint.x);
+ float k=(.038*arc+.041*arc*arc/(1.+arc))*min(breeze,2.);
+ return k*vec3(1.18*a+.21*slow,.11*a+.12*a*a,.49*slow+.35*a);
+}
 out vec2 uv;
 out vec3 norm;
 flat out vec4 pigment;
 flat out vec3 tangent;
 flat out float bladeID;
 void main(){
- int row=gl_VertexID/5,col=gl_VertexID%5;
- float s=float(col)*.5-1.,t=float(row)/12.;
+ bool fineGrid=gl_VertexID>=65;
+ int vertex=fineGrid?gl_VertexID-65:gl_VertexID;
+ int row=fineGrid?vertex/7:vertex/5,col=fineGrid?vertex%7:vertex%5;
+ float s=float(col)/(fineGrid?3.:2.)-1.,t=float(row)/(fineGrid?18.:12.);
  float seed=fract(dot(origin,vec3(5.73,2.31,5.81)));
  // Identical in the camera and depth passes, even after group culling.
  bladeID=floor(1.+56.*fract(37.1547*seed));
  vec3 along=normalize(lengthAxis),right=normalize(widthAxis),face=normalize(cross(right,along));
- vec3 p=origin;
+ vec3 p=origin+motion(shape<0.&&row>0?joint.z:joint.y);
  tangent=right;
  if(shape<0.){
   t=float(row);
@@ -225,24 +297,52 @@ void main(){
   p+=lengthAxis*t+norm*(length(widthAxis)*gain*(1.13-.18*t));
  }else{
   const float profile[13]=float[13](.012,.59,.94,1.05,.81,.73,.91,.66,.43,.33,.24,.138,.002);
-  float W=profile[row],L=length(lengthAxis);
+  float W=profile[min(12,row)],L=length(lengthAxis);
+  if(filigree>.5&&shape<=1.5){
+   // Cordate base, two side points and a long pointed central lobe.
+   const float margin[13]=float[13](.01,.62,.91,1.03,.92,.79,.98,.65,.49,.38,.23,.132,.002);
+   float asym=(seed-.5)*s;
+   float f=clamp(t+(seed-.48)*.041*sin(6.28*t)+asym*.049*sin(3.14*t),0.,1.)*12.;
+   int k=min(11,int(f));
+   W=mix(margin[k],margin[k+1],f-float(k))*(.98+.067*seed);
+  }
   W*=1.+(seed-.5)*.13*sin(t*9.);
   if(shape>1.5)W=.006+pow(max(.0,sin(t*3.14159265)),.78);
   float bend=shape>1.5?.78:shape;
   float twist=(seed-.5)*1.48*t;
+  float flick=0.,wave=0.;
+  if(windField>.5&&windTime>=0.){
+   float clock=windTime-.28*joint.y;
+   wave=gustFront(clock-.14*t,joint.x);
+   flick=breeze*(.22+.78*abs(wave))*sin(clock*(7.1+2.67*seed)+seed*19.-t*1.9);
+   twist+=t*(.27*wave*breeze+.18*flick);
+  }
   vec3 across=right*cos(twist)+face*sin(twist);
   vec3 folded=face*cos(twist)-right*sin(twist);
   float a=abs(s);
   float gust=windTime<0.?0.:breeze*(.74*sin(1.48*windTime-dot(origin.xz,vec2(.47,-.31)))+.26*sin(4.58*windTime+seed*6.28));
+  if(windField>.5)gust=joint.w*(.79*breeze*wave+.76*flick);
   float edge=(shape>1.5?.031:.197)*a*W*pow(1.-t,1.9);
   vec3 blade=lengthAxis*(t-edge)+across*(length(widthAxis)*W*s*(1.+.15*s*(seed-.5)));
   blade+=folded*L*bend*(.41*t*(1.-t)-.127*W*a+.116*gust*t*t);
   blade.y-=L*(.27*bend*t*t+.075*a*a*W);
+  if(filigree>.5&&shape<2.5){
+   float flute=sin(t*17.+seed*21.+s*1.5);
+   float lift=.037*flute*a*a*W+.049*(seed-.4)*sin(t*6.);
+   float curl=smoothstep(.61,1.,t);
+   blade+=folded*L*(lift+curl*(seed-.41)*.24+.052*flick*t*a);
+   blade+=across*L*(.093*(seed-.5)*t*t+.012*flick*t);
+   folded+=along*(.23*flute*a*W-.41*curl*(seed-.5))-.15*flute*s*across;
+  }
+  if(windField>.5&&shape<=2.5){
+   blade+=L*t*t*vec3(.12*gust,.05*flick,.043*wave*breeze);
+  }
   if(shape>2.5){
    float arch=shape<3.5?.59:.07;
    blade=lengthAxis*t+right*length(widthAxis)*s*(1.-t*t);
    blade.y-=arch*L*t*t*t;
    blade.xz+=vec2(.061,.031)*L*gust*t*t;
+   if(windField>.5)blade.xz+=vec2(.108,.042)*L*wave*breeze*t*t;
    folded=normalize(face+vec3(0.,.43,0.));
    bend=.48;
   }
@@ -261,7 +361,29 @@ void main(){
  uv=vec2(s,t);pigment=vec4(color,shape<0.?-1.:shape>2.5?shape:seed);
 }
 `;
-const shootFrag=`
+// Sample the same torn edge from the camera and from the light. Suppress
+// details narrower than the pixel footprint to keep the outline stable.
+const cuticleCode=`
+uniform float filigree;
+float marginAt(vec2 uv,float seed,float pixel){
+ float x=uv.x,t=uv.y;
+ float z=t*(17.+seed*6.)+.42*sin(16.*t+seed*11.)+.24*x;
+ float tooth=1.-abs(fract(z)*2.-1.);
+ float wear=smoothstep(.45,.89,seed+.22*sign(x));
+ float cut=abs(t-.51+.034*sin(seed*43.+x));
+ float bite=abs(t-.16-.52*seed-.043*sign(x));
+ float lip=.039+.069*tooth+.029*sin(49.*t+seed*17.+x);
+ lip+=.128*(1.-smoothstep(.004,.073,cut))+.138*wear*(1.-smoothstep(.01,.041,bite));
+ return 1.-abs(x)-lip*(1.-smoothstep(.03,.27,pixel));
+}
+float biteAt(vec2 uv,float seed){
+ vec2 p=uv-vec2(.46-.75*seed,.32+.24*seed);
+ float a=length(p*vec2(.57,1.));
+ return seed>.73?a-(.029+.005*sin(93.*p.x)+.006*cos(90.*p.y)):1.;
+}
+`;
+const shootFrag=cuticleCode+`
+uniform float wetLeaf;
 in vec2 uv;
 in vec3 norm;
 flat in vec4 pigment;
@@ -297,7 +419,11 @@ void main(){
   tooth+=.079*(1.-smoothstep(.0,.066,cut))+.018*sin(53.*t+seed*11.);
  }
  float nick=.17*(1.-smoothstep(.006,.054,abs(t-.25-.51*seed)))*step(.62,seed)*step(.0,uv.x);
- if(s>1.-(tooth+nick)*detail)discard;
+ float margin=marginAt(uv,seed,pixel);
+ float hole=biteAt(uv,seed);
+ if(filigree>.5&&seed<=1.){
+  if(margin<0.||hole<0.&&pixel<.044)discard;
+ }else if(s>1.-(tooth+nick)*detail)discard;
  if(seed>1.){
   storeLeaf(albedo*(.66+.48*t),n,3./7.+.5*t);return;
  }
@@ -336,6 +462,42 @@ void main(){
   albedo+=vec3(.214,.153,.043)*ridges+vec3(.16,.089,.01)*lace;
   n=normalize(n+tangent*(.16*ridges+.126*mottling*detail+.12*dry));
   pass=clamp(pass-.1*ridges+.052*mottling*detail,.0,1.);
+ }
+ if(filigree>.5&&detail>.001){
+  // Trace each side vein back to a main rib. Branching capillaries are
+  // thinner and less translucent than surrounding tissue.
+  float visible=1.-smoothstep(.018,.10,pixel);
+  float u=t+.008*sin(s*8.+seed*9.)*s;
+  float v=u-s*(.31+.055*u)+.031*s*s;
+  float branch=abs(fract(v*7.4+.5)-.5)/7.4;
+  float minor=abs(fract(26.*(v-.25*branch*sin(34.*s))+s*2.+.5)-.5)/26.;
+  float fork=min(abs(u-.034-s*(.26-.041*s)),abs(u-.021-s*(.57-.089*s)));
+  float trace=min(min(fork,.37*s),branch+.0028+.0018*s);
+  float veins=1.-smoothstep(.001,.006+.18*pixel,trace);
+  float web=(1.-smoothstep(.0,.002+.084*pixel,minor))*(1.-smoothstep(.007,.034,pixel));
+  float lip=1.-smoothstep(.0,.059+pixel,margin);
+  float damage=(1.-smoothstep(.0,.115,margin+.088*mottling))*smoothstep(.44,.89,seed+.23*curl)
+              +1.-smoothstep(.0,.015,hole);
+  vec2 q=vec2(uv.x*.54,t)*39.+seed*31.;
+  vec2 cell=floor(q);
+  float signal=fract(52.982*fract(dot(cell,vec2(.06711056,.00583715))));
+  float dotMask=smoothstep(.952,1.,signal)*(1.-smoothstep(.11,.51,length(fract(q)-.5)));
+  albedo*=vec3(.73,.88,.81)*(1.-visible*.19*dotMask);
+  albedo+=vec3(.31,.25,.053)*visible*(.70*veins+.24*web+.79*lip);
+  albedo=mix(albedo,vec3(.59,.319,.084),clamp(.81*damage*visible,.0,1.));
+  n=normalize(n+tangent*visible*(.13*(web-.5)+.14*veins*sign(uv.x)+.11*lip*curl));
+  pass=clamp(pass+visible*(.29*lip-.12*veins-.062*web),0.,1.);
+  if(wetLeaf>.01&&visible>.01){
+   // Condensation follows the blade in rest-space. Only a few cells
+   // develop beads, with a dark foot and a tiny directional catchlight.
+   vec2 a=uv*vec2(4.17,8.43)+seed*13.;
+   float h=fract(52.982*fract(dot(floor(a),vec2(.06711056,.00583715))));
+   vec2 b=fract(a)-.5+vec2(sin(35.*h),cos(26.*h))*.22;
+   float bead=(1.-smoothstep(.108,.196,length(b)))*step(.74,h)*visible*wetLeaf;
+   float spark=1.-smoothstep(.013,.083,length(b-vec2(.051,-.062)));
+   n=normalize(n+tangent*(b.x*4.7*bead));
+   albedo=albedo*(1.-.39*bead)+bead*vec3(.74,.87,.89)*(.093+spark+.51*smoothstep(.097,.162,b.y));
+  }
  }
  storeLeaf(albedo,n,pass);
 }

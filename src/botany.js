@@ -100,8 +100,17 @@ function uploadBotany(){
 // Reinterpret the 12 vertices already fetched per leaf voxel. Long blades get
 // three connected segments. Broadleaf tufts get three radial planes, fixed to
 // world-space branches. No billboarding and no per-frame CPU rebuilding.
-const plantVertex=`
-uniform float organic,trained,replaceNear,colonies;
+// A gust front shared by the tree crowns, the meadows and the train.
+// Time delay depends on distance along the branch, not vertex or draw ID.
+const gustCode=`
+float gustFront(float tau,float phase){
+ float wave=1.48*tau-phase;
+ float pulse=.5+.5*sin(.69*tau-.47*phase+1.3);
+ return (.51+.59*pulse*pulse)*(sin(wave)+.32*sin(2.34*tau-1.32*phase)+.17*sin(3.73*tau-phase*1.78));
+}
+`;
+const plantVertex=gustCode+`
+uniform float organic,trained,replaceNear,colonies,windField;
 float budHash(vec3 p){
  vec3 q=fract(p*vec3(.7417,.5431,.6139));q+=dot(q,q.yzx+19.19);
  return fract((q.x+q.z)*q.y);
@@ -145,6 +154,13 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
   float wave=dot(p.xz,vec2(.47,-.31));
   gust=breeze*(sin(windTime*1.48-wave)+.38*sin(windTime*2.37-wave*1.29+p.y*.21));
   flutter=breeze*sin(4.15*windTime+phi+id*2.1+wave);
+  if(windField>.5){
+   // Lower florets trail the top of their raceme. Nearby crowns catch
+   // the same gust, with fine flutter strongest at exposed edges.
+   float delay=m==23?.21*reach.y/37.:0.;
+   gust=breeze*gustFront(windTime-delay,wave);
+   flutter*=.35+.91*abs(gust);
+  }
  }
  // Blade knees follow the same arc on both sides of each shared edge.
  if(m==24||m==19){
@@ -178,6 +194,10 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
    float wave=dot(q.xz,vec2(.47,-.31));
    float stream=sin(windTime*1.48-wave)+.38*sin(windTime*2.37-wave*1.29+q.y*.21);
    float ripple=sin(windTime*4.15+wave*5.1+q.y);
+   if(windField>.5){
+    stream=gustFront(windTime-.12*h,wave);
+    ripple*=.39+.78*abs(stream);
+   }
    q.xz+=breeze*(vec2(.141,.071)*stream*smoothstep(0.,1.55,h)+vec2(.016,.008)*h*ripple);
   }
   vec3 n=normalize(front+axis*(u-.49)*.33);
