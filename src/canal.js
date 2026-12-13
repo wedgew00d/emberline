@@ -51,6 +51,38 @@ vec3 submergedRoad(vec2 x,float waterDepth,float width){
  float algae=smoothstep(.51,.77,noise(q*.54)*.65+.35*blot);
  return mix(bed,vec3(.046,.139,.071),algae*.73);
 }
+// The high-frequency crests follow the same outlet as the coarse height
+// field. Retard the launch pulse by its time of travel across the pool.
+vec4 breakingWaves(vec4 q,mat2 R,vec2 flow){
+ float x=q.x,r=q.w;
+ float bend=max(0.,abs(x)-q.z);
+ vec2 dir=vec2(sign(x)*bend,q.y)/max(.13,r);
+ float retarded=tm-r*.48;
+ float kick=pressure(x,retarded);
+ vec2 st=q.xy-vec2(.05,.35)*tm;
+ vec2 twist=textureLod(noiseMap,(st*.79+vec2(.31,-.39)*tm)/512.,0.).rg-.5;
+ float along=r+.63*twist.y+.36*kick+.23*sin(1.3*x-2.4*tm);
+ float a=along*3.83-6.58*tm;
+ float b=(along-twist.y*.85)*6.33-8.2*tm+.52*sin(1.7*x+tm);
+ float crest=.53*cos(a)+.25*cos(b)+.22*cos(7.4*x-7.92*tm+3.2*q.y);
+ float roll=.62*sin(a)+.27*sin(b)+.11*sin(2.9*x+2.39*q.y-5.3*tm);
+ vec2 material=advected(q.xy+twist*.78,dir*(1.22+1.26*kick)+(flow*R)*.29,tm)-.5;
+ vec2 small=textureLod(noiseMap,(st*vec2(6.,14.)+2.7*material+twist*4.-vec2(2.,7.)*tm)/512.,0.).rg-.5;
+ vec2 turbulence=material*.52+small*.29;
+ vec2 normal=R*(dir*roll*.37+turbulence+vec2(.09*sin(4.73*x+a),.02));
+ float front=.34*crest+.41*material.x+.24*small.g+.19*twist.g+.23*kick;
+ vec2 pores=q.xy+twist*.79+.51*material+.067*small;
+ vec3 bubbles=textureLod(noiseMap,(pores*vec2(11.,14.)-vec2(.13,2.52)*tm)/512.,0.).rgb-.5;
+ float foamLine=abs(.33*small.r+.27*bubbles.r+.68*material.y);
+ float lace=1.-smoothstep(.008,.073,foamLine);
+ float comb=front-.042*r+.24*bubbles.g;
+ float froth=smoothstep(.04,.33,comb)*(.42+.58*lace)+.32*smoothstep(-.17,.08,comb)*lace;
+ float fade=1.-smoothstep(3.8,16.,r);
+ float roller=1.-smoothstep(.018,.14,abs(.54+roll+.64*small.r+.31*bubbles.r));
+ froth+=roller*smoothstep(-.16,.23,comb+.06)*(.48+.33*lace);
+ float wash=(1.-smoothstep(.22,4.7,r))*(.37+.38*material.x+.38*small.x+.28*lace);
+ return vec4(normal*fade,sat((wash+froth)*fade),fade)*min(1.35,torrent.w);
+}
 vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec2 st=p.xz,coord=basinUV(st);
  float inside=inBasin(coord);
@@ -76,6 +108,15 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec2 ripple=oldRipple*(.58+.17*rain+.58*crest)+waveGain*(
     (swells*.92+vec2(.058,.099)*(field-.5)*hf)*(1.+whirl+rain*.52)
     +slope*.89+whirl*(field.gr-.5)*.165);
+ vec4 whitewater=vec4(0.);
+ if(torrent.z>.5){
+  mat2 R;
+  vec4 fall=plungePool(st,R);
+  if(fall.w<16.){
+   whitewater=breakingWaves(fall,R,flow);
+   ripple+=whitewater.xy*waveGain;
+  }
+ }
  ripple*=1.-.83*smoothstep(109.,368.,t);
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
  vec3 r=reflect(rd,n);
@@ -138,6 +179,17 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
                 +wave.b*inside*.79+crest*.76);
  vec3 froth=vec3(.54,.741,.697)*(ambient*.78+solar*sh*(.33+.41*nl))+.041*(1.-night*.7);
  froth*=1.-whirl*.34;
+ float turbulent=min(whitewater.w,1.);
+ foam*=1.-.86*turbulent;
+ if(turbulent>.001){
+  float scatter=sat(whitewater.z+wave.b*.25)*foamOn;
+  vec3 under=vec3(.015,.106,.118)*(ambient+solar*(.03+.22*sh*nl));
+  col=mix(col,under,.62*turbulent);
+  float sparkle=pow(max(0.,dot(r,sun)),72.);
+  col+=turbulent*(solar*sh*sparkle*.51+ambient*.17*fifth(1.-nv));
+  vec3 fizz=vec3(1.,1.,.94)*(ambient*(1.23+.84*lace)+solar*(.035+.08*sh));
+  col=mix(col,fizz,scatter);
+ }
  col=mix(col,froth,foamOn*foam*.88);
  col+=vec3(.027,.45,.44)*smoothstep(.781,.934,lace*.51+field.r*.49)*night*(.19+foam);
  return col;

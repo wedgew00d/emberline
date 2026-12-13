@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜空気遠近・光芒・浮遊粒子</title>
+<title>EMBERLINE　水没線｜落水・飛沫・水面</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -32,7 +32,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--glow);outline-o
 .line{position:absolute;left:var(--at);top:0;bottom:0;width:2px;transform:translateX(-1px);background:#f5ede2e3;box-shadow:0 0 7px #0006;pointer-events:none;justify-content:center}
 .line svg{overflow:visible;width:42px;height:42px;flex:none}
 [hidden]{display:none!important}
-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px auto}
+nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px auto}
 nav button{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--mute);padding:5px;border:1px solid #253337;font-size:12px}
 nav button[aria-pressed=true]{border-color:#d89d62;background:#2c2722}
 nav img{width:min(40%,88px);aspect-ratio:16/9;object-fit:cover;border-radius:3px}
@@ -78,17 +78,17 @@ nav img{max-width:80px}
  .intro{flex-direction:row;align-items:center;gap:3px}
  .tools{display:flex;width:auto} .tools button{padding:5px 7px;font-size:11px}
  h1{font-size:12px} h1 em{display:none}
- nav{grid-template-columns:repeat(5,minmax(0,1fr))}nav button{padding:5px 0;font-size:10px}
+ nav{grid-template-columns:repeat(4,minmax(0,1fr))}nav button{padding:5px 0;font-size:10px}
  main{width:min(96vw,calc((100dvh - 88px)*16/9))}
 }
 @media(min-width:651px){
- nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+ nav{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
  nav button{flex-direction:column;justify-content:center;gap:4px;font-size:clamp(10px,.92vw,13px)}
  nav img{width:100%;max-width:none;max-height:56px;object-fit:cover}
 }
 @media(min-width:651px) and (max-width:790px){nav button{font-size:10px;letter-spacing:0;padding:2px}}
 @media(max-height:530px) and (orientation:landscape){
- nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(5,minmax(0,1fr))}
+ nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(4,minmax(0,1fr))}
  nav button{font-size:10px;letter-spacing:0;padding:5px 0;white-space:normal;line-height:1.3}
 }
 #layers:not([hidden]){display:flex;align-items:center;gap:6px;margin:6px 0;color:var(--mute);font-size:12px}
@@ -116,22 +116,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.19.0　 /　 WEBGL 2　 /　 空気遠近・光芒・浮遊粒子の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.20.0　 /　 WEBGL 2　 /　 落水・飛沫・水面の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.18.0</button><button>v0.19.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.19.0</button><button>v0.20.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.19.0 ブラウザ描画"><img id="old" alt="更新前の v0.18.0">
-<div class="tag" id="before">v0.18.0</div>
-<div class="tag" id="after">v0.19.0</div>
+<img id="next" alt="v0.20.0 ブラウザ描画"><img id="old" alt="更新前の v0.19.0">
+<div class="tag" id="before">v0.19.0</div>
+<div class="tag" id="after">v0.20.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="窓を通る斜光と滝の水煙"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="水が縁を越え、落下し、水際で広がる様子"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.18.0</button><button>遠近</button><button>光芒</button><button>粒子</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 光と霧</button>
+ <button>v0.19.0</button><button>落水</button><button>＋飛沫</button><button>＋波紋</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 水流</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -139,16 +139,14 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['39','斜光の客室','窓枠と蔦の隙間を通って斜めに入る光と、その中で明るくなる埃。左側は各効果の単独表示にも切り替えられます。'],
- ['43','霧の放水路','手前の大きな滝から奥の滝へ、建物の影と水際にたまる霧の色が変わります。'],
- ['44','滝壺の飛沫','水面から立ち上がる飛沫と、横に広がる水煙を見比べてください。'],
- ['41','雨の残る通路','床に近い視点から、雨水に映る手すりと座席の上を横切る光を見ます。'],
- ['42','雨粒越しの街','手前の水滴と、窓の向こうの滝とビル群の奥行きを確認できます。'],
- ['23','夕景の全景','夕日に透ける黄葉と、遠い塔へ向かって変わる空気の色を比べてください。'],
- ['29','崩れた高架','手前の橋桁、列車の屋根、背後の街並みの明暗差を見比べてください。'],
- ['37','雨上がりの蔦','窓の外から、蔦の向こうに見える席と空気中の光を確認します。'],
- ['40','窓辺の座席','手前にある吊り革や手すりと、その奥に見える窓際の光に注目。'],
- ['39','月夜の車内','月夜には昼間の強い光芒が消え、天井灯の周囲にわずかな粒子が残ります。']
+ ['45','白波の河岸','水の筋が裂け、滝壺から泡が広がります。「＋飛沫」「＋波紋」で落水に片方ずつ効果を重ねられます。'],
+ ['44','滝壺の飛沫','東の滝を正面から。流れの間の暗い壁と、白く盛り上がる波頭を見比べてください。'],
+ ['46','北の放水口','上流の細い泡の線が、縁を回り込んで縦に引き伸ばされます。'],
+ ['47','水面の渦','斜め上から、着水点を離れた波が水面の反射を崩す様子を観察します。'],
+ ['43','霧の放水路','奥と手前の滝。前回の放水路の目標画と新しい水の見え方を比較できます。'],
+ ['45','夕照の白波','夕日を受けた水の筋と、影になった水の厚みを比較できます。'],
+ ['47','晴天の渦','日差しを受けた白波と反射の変化を上から確認します。'],
+ ['45','月下の放水','月明かりを受ける泡と、暗い水面に映る光を見比べてください。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -158,7 +156,7 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 光と霧';watch.setAttribute('aria-pressed','false');
+ watch.textContent='▶ 水流';watch.setAttribute('aria-pressed','false');
  get('#caption').textContent=shots[scene][2]
 }
 watch.onclick=()=>{
@@ -166,7 +164,7 @@ watch.onclick=()=>{
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='カメラと背景を固定し、車内を舞う埃と滝から湧き上がる水煙を毎秒18コマで描画しました。';
+ get('#caption').textContent='放水口から滝壺へ。3つの視点で、落水と飛沫、白波が動く様子を収録しました。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -194,10 +192,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.18.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.19.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.18.0';
- get('#readout').textContent=target?(m===2?(scene===5?'夕景の目標画です。画像生成による参考画像です。':'その視点を基に生成した目標画です。'):'左は画像生成による目標画、右は v0.19.0 のブラウザ描画です。'):(m===3?'左が v0.18.0、右が v0.19.0。境界を動かして車内と車外で変化を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.19.0';
+ get('#readout').textContent=target?(m===2?(scene===4?'前回の放水路の目標画です。':'同じ視点を基に生成した目標画です。'):'左は画像生成による目標画、右は v0.20.0 のブラウザ描画です。'):(m===3?'左が v0.19.0、右が v0.20.0。境界を動かして滝壺と水面を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -226,7 +224,7 @@ shots.forEach((s,i)=>{
  b.title='視点 '+s[0]+'　'+s[1];
  img.src=plates[1][i];img.alt='';b.append(img,s[1]);b.onclick=()=>select(i);nav.append(b)
 });
-addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1);
+addEventListener('keydown',e=>{if(/^[1-8]$/.test(e.key))select(+e.key-1);
  if(e.target===bar||e.target===movie)return;
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
   e.preventDefault();select((scene+(e.key==='ArrowRight'?1:-1)+shots.length)%shots.length)

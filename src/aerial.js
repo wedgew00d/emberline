@@ -44,7 +44,7 @@ function drawAerial(src,args){
  drawGrains(target.light,args)
 }
 const airUniforms=`
-uniform vec4 aero,airCar;
+uniform vec4 torrent,aero,airCar;
 uniform mat3 coachAxes;
 uniform vec3 coachOrigin;
 uniform float airDraft;
@@ -251,8 +251,10 @@ void main(){
    float front=1.-smoothstep(.45,4.65,q.y);
    float detail=localFall*min(1.,hazeMix);
    col*=1.-closeFall*detail*.29;
-   if(wet>.0){
-    int material=int(textureLod(albedo,uv,0.).a*255.+.5)&31;
+   if(wet>.0&&torrent.x<.5){
+    // The depth-only clear leaves the previous material under sky pixels.
+    // On a switch to the old waterfall that stale ID would streak across water.
+    int material=dep<1.?(int(textureLod(albedo,uv,0.).a*255.+.5)&31):0;
     float fall=q.y+tm*8.7;
     vec2 st=vec2(x*2.8,fall*.72);
     float body=noise(st+vec2(.21*fall,.3*x));
@@ -276,6 +278,17 @@ void main(){
     }
    }
    plume*=1.-.67*closeFall;
+   if(torrent.x>.5){
+    float floorCloud=wet*exp(-.46*max(0.,q.y))*detail;
+    float curl=fbm(vec2(x+z*.38,q.y-tm*1.31-z*.6)*2.2);
+    float drift=fbm(vec2(x*.62+.41*z,1.5*q.y-tm*1.26-.56*z)+curl*1.45);
+    float edge=exp(-.32*abs(z-2.4)-.78*max(0.,q.y-.65));
+    float pearly=wet*edge*smoothstep(.18,.77,drift*.54+.46*curl);
+    float beyond=smoothstep(.42,.55,abs(x)/fallWidth(nearby));
+    plume=plume*.52+(1.-.84*beyond)*(floorCloud*smoothstep(.27,.74,curl)*.105+pearly*.48);
+    steam*=vec3(1.09,1.,.89);
+    col*=mix(vec3(1.),vec3(.81,.75,.67),localFall);
+   }
   }
   col=mix(col,steam,clamp(plume,0.,.91));
  }
@@ -356,7 +369,7 @@ void main(){
     +outward*(1.1+age*(2.+9.*h.y));
   p=vec3(base.x,.18+height,base.y);
   radius=.006+.02*u.z;
-  rgb=(ambient*.56+.11*solar)*sin(3.14159*age)*(.28+1.36*u.z)*(.4+.6*litAt(p));
+  rgb=(1.-torrent.x*.82)*(ambient*.56+.11*solar)*sin(3.14159*age)*(.28+1.36*u.z)*(.4+.6*litAt(p));
  }else if(airCar.x>=0.){
   float age=fract(h.y+tm*(.018+.035*u.y));
   vec3 q=vec3(-5.48+h.x*12.29,3.21-1.9*age,(h.z-.5)*2.83);

@@ -64,7 +64,7 @@ function survey(version=2){
 }
 // Reflected boundary conditions for the height field. Advect foam with the
 // measured current. RGBA8 stores relative elevation with a neutral value of 128.
-const waveCode=`
+const waveCode=spillField+`
 precision highp float;
 in vec2 uv;
 uniform sampler2D stateTex,bedMap;
@@ -88,7 +88,18 @@ void main(){
  float foam=texture(stateTex,uv-flow/vec2(160.,320.)/30.).b*.973;
  float jets=min(length(p-vec2(-36.,-61.)),min(length(p-vec2(36.,-103.)),length(p-vec2(19.,-176.))));
  float splash=0.;
- if(jets<7.){
+ if(torrent.z>.5){
+  mat2 R;
+  vec4 local=plungePool(p,R);
+  if(local.w<3.6){
+   float t=clockSec;
+   float kick=pressure(local.x,t);
+   float r=local.w-.48*kick;
+   float core=exp(-1.65*r*r);
+   splash=core*(.33+1.19*kick)*torrent.w;
+   next+=core*(kick-.506)*.114*torrent.w;
+  }
+ }else if(jets<7.){
   splash=(1.-smoothstep(1.,6.6,jets))*(.58+.42*cos(jets*3.5-12.6*clockSec+2.*sin(p.x*1.35)));
   next+=.038*splash*sin(clockSec*15.7+p.x*2.1+p.y*1.6);
  }
@@ -107,7 +118,7 @@ void main(){
  foam+=max(0.,abs(prev.r-prev.g)-.025)*.48;
  outC=vec4(clamp(next,.008,.992),prev.r,min(1.,foam),1.);
 }`;
-let waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
+let forceKey="",waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
 // Both shorelines are baked before CPU geometry is released. Do not carry
 // a wave history through walls that only exist in the other edition.
 const beds=[];
@@ -132,7 +143,9 @@ function resetCanal(){
  waterIndex=0;waterClock=-1
 }
 function advanceCanal(t){
- const oldBed=atlas;chooseBed();if(atlas!==oldBed)resetCanal();
+ const oldBed=atlas;chooseBed();
+ const torrent=flowMask(),key=torrent[2]?torrent[3]:0;
+ if(atlas!==oldBed||key!==forceKey){resetCanal();forceKey=key}
  if(!opt.tide||opt.inspect||opt.indirect)return;
  const tick=floor(t*30+.00001);
  if(tick===waterClock)return;
@@ -141,7 +154,7 @@ function advanceCanal(t){
  }
  while(waterClock<tick){
   const dest=1-waterIndex;
-  quad(simulation[dest],waveSolver,{stateTex:simulation[waterIndex].t[0],bedMap:atlas,
+  quad(simulation[dest],waveSolver,{torrent,stateTex:simulation[waterIndex].t[0],bedMap:atlas,
     clockSec:++waterClock/30,storm:+(opt.light===3),'events[0]':waves});
   waterIndex=dest
  }
@@ -157,7 +170,7 @@ function spray(t,dyn){
   let d=width*clamp(y*6+.2);
   dyn([x+cos(a)*r,y+.04,z+sin(a)*r],yaw(a),d,d*(1.+.41*abs(vertical-9.81*age)),d,.5+sin(21.*a)>.31?0xd1ece6:0x79bcc5,SPRAY)
  }
- for(let j=0;j<3;j++){
+ if(!fallsMode())for(let j=0;j<3;j++){
   let [x,z,h,w]=mistSources[j],a=[-.69,.92,.54][j];
   for(let k=0;k<194;k++){
    let b=sin(k*55.632)*.51*w,c=1.23+.37*cos(k*8.12),v=4.1+2.55*sin(k*75.1);

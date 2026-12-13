@@ -22,7 +22,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -63,6 +63,10 @@ void main(){
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
+ // Leave small player-generated splashes intact.
+ if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  // Bit 6 marks only blocks replaced by the structural mesh. Bit 7 is LOD encoding.
  if(ink.w>.19){
   if(formed>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -289,7 +293,7 @@ void main(){
  outC=vec4(fog,ins,log2(len+1.)/11.,bank);
 }
 `;
-const shadeFrag=lightCode+`
+const shadeFrag=lightCode+spillField+torrentLight+`
 uniform sampler2D albedo,normTex,mirrorTex,fogTex;
 uniform vec4 aero;
 uniform sampler3D voxel;
@@ -422,6 +426,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
  int finishID=mat>=28?mat:0;
  if(finishID!=0)mat=16;
  receiverID=0.;
@@ -895,7 +900,7 @@ void main(){
  float m=exp(-dot(closest*vec3(.7,1.,.7),closest)*.022);
  if(m>.002){
  float mask=noise(closest.xz*.28+vec2(-.13*tm,closest.y*.2-.16*tm));
- col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
+ col=mix(col,ambient*1.28+solar*.025,(1.-.82*torrent.x)*m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
  if(airOn>.5&&eye.y>48.&&len>580.){

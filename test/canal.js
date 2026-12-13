@@ -1,6 +1,6 @@
 // No third party dependencies. Use the actual generated city, not a flat mask.
 const fs=require("node:fs"),assert=require("node:assert/strict");
-const src=['math','city','patina','detail','rail','habitat','growth','ruins','current'].map(n=>fs.readFileSync("src/"+n+".js","utf8")).join('\n');
+const src=['math','city','patina','detail','rail','habitat','growth','ruins','spillway','current'].map(n=>fs.readFileSync("src/"+n+".js","utf8")).join('\n');
 function tests(){
  makeCity();const old=survey();let s0=seed;
  plantCity();rebuildCity();assert.deepEqual(survey(1).grid,old.grid);

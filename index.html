@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.19.0</title>
+<title>EMBERLINE　水没線　v0.20.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -180,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>滝・砕ける水流・水面</h3>
+<div class="selects" id="fallShots"></div>
+<div class="selects" id="fallMode"></div>
+<div class="line"><label for="discharge">水流の強さ</label><input id="discharge" type="range" min="40" max="160" step="5" value="100"><output id="flowLevel">100%</output></div>
+<p class="desc">45 は水際の白波、46 は放水口、47 は泡と波紋の広がり。F10 で v0.19 と比較。F4 で視点を固定して再生・停止します。</p>
 <h3>空気遠近・光芒・浮遊粒子</h3>
 <div class="selects" id="airShots"></div>
 <div class="selects" id="airMode"></div>
@@ -284,7 +289,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.19.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.20.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -3230,6 +3235,372 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
 }
 `;
 
+// Water common to the G-buffer, planar reflection and 30 Hz canal simulation.
+// The third coordinate of the local frame points out of the opening.
+const spillway={draws:0,triangles:0,drops:0};
+function fallsMode(){
+ return opt.tide&&opt.dense&&!opt.lightDebug&&!opt.inspect&&!opt.indirect?opt.falls:0
+}
+function flowMask(){
+ const m=fallsMode();
+ return [m&1,opt.foam?(m>>1)&1:0,(m>>2)&1,opt.discharge]
+}
+const spillField=`
+uniform vec4 torrent;
+vec4 sluice(int id){
+ return id==0?vec4(-38.,-63.,29.,11.):id==1?vec4(38.,-105.,38.,9.):vec4(20.,-178.,22.,14.);
+}
+vec2 bankAxis(int id){
+ return id==0?vec2(.771246,-.636537):id==1?vec2(.605820,.795602):vec2(.857709,.514136);
+}
+float plunge(float width){return 1.62+.036*width+.51*(torrent.w-1.);}
+float pressure(float x,float time){
+ return .51+.27*sin(x*2.67+time*4.53+.72*cos(3.42*x-time*2.11))+.22*cos(4.29*x-3.62*time);
+}
+// q.xy = lateral and downstream distances from the strike line.
+// q.z = half span, q.w = distance to the closest point of the finite line.
+vec4 plungePool(vec2 p,out mat2 frame){
+ int id=p.x<0.?0:p.y< -142.?2:1;
+ vec4 outlet=sluice(id);
+ vec2 axis=bankAxis(id);
+ frame=mat2(axis,vec2(-axis.y,axis.x));
+ vec2 q=(p-outlet.xy)*frame;
+ q.y-=plunge(outlet.w);
+ float span=outlet.w*.422;
+ return vec4(q,span,length(vec2(max(0.,abs(q.x)-span),q.y)));
+}
+`;
+function spillBudget(distance,quality){
+ const tier=Math.max(0,quality-(distance>56?1:0));
+ const far=distance>106;
+ return {sheet:far?[5,14,11]:[[6,30,16],[10,54,28],[14,72,37]][tier],
+         bore:far?[32,9,1]:[[64,16,1],[124,29,1],[164,39,1]][tier],
+         spray:distance>76?0:[1350,4700,8100][tier]}
+}
+function initSpillway(){
+ spillway.mesh=createProgram(common+spillField+spillVS,spillField+spillFS);
+ spillway.droplets=createProgram(common+spillField+spritzVS,spritzFS)
+}
+function drawSpillway(c,mirror,t){
+ if(!mirror)Object.assign(spillway,{draws:0,triangles:0,drops:0});
+ const torrent=flowMask();
+ if(!torrent[0])return;
+ G.bindVertexArray(null);
+ for(const [id,[x,z,h,w]] of mistSources.entries()){
+  const d=sub([x,h*.5,z],c.eye),r=Math.hypot(.5*h,.62*w,7),distance=Math.hypot(...d);
+  if(dot(d,c.b[2])< -r||c.tan.some((l,i)=>abs(dot(d,c.b[i]))>l*dot(d,c.b[2])+r*Math.hypot(1,l)))continue;
+  const {sheet,bore,spray}=spillBudget(distance,opt.quality);
+  const args={eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,clockSec:t,outletID:id,torrent,noiseMap:noiseTex};
+  for(const part of torrent[1]?[0,1,2]:[0,2]){
+   if(part===2&&dot(sub([x,h,z],c.eye),c.b[2])< -1.5*w)continue;
+   const grid=part===2?[bore[0],bore[1],1]:part?bore:sheet,[u,v,n]=grid;
+   use(spillway.mesh,{...args,grid,part});
+   G.drawArraysInstanced(G.TRIANGLE_STRIP,0,2*(u+1),v*n);
+   if(!mirror){spillway.draws++;spillway.triangles+=2*u*v*n}
+  }
+  if(torrent[1]&&spray&&!mirror){
+   use(spillway.droplets,{...args,screenHeight:H});
+   G.drawArrays(G.POINTS,0,spray);spillway.draws++;spillway.drops+=spray
+  }
+ }
+}
+
+const spillVS=`
+uniform sampler2D noiseMap;
+uniform float clockSec,outletID,part;
+uniform vec3 grid;
+out vec3 location,uvFlow;
+out vec4 stream;
+float prn(float x){return fract(33.33*fract(x*.1031)*(fract(x*.11369)+17.3));}
+vec2 grain(vec2 p){return textureLod(noiseMap,(p+.5)/512.,0.).rg-.5;}
+void main(){
+ int id=int(outletID),row=gl_InstanceID%int(grid.y);
+ vec4 o=sluice(id);
+ vec2 ax=bankAxis(id),front=vec2(-ax.y,ax.x);
+ float i=float(gl_InstanceID/int(grid.y));
+ float u=float(gl_VertexID/2)/grid.x,v=float(row+(gl_VertexID&1))/grid.y;
+ float time=clockSec,clockRate=.72;
+ float x,y,z;
+ // Resolve the curled lip when looking down into the intake. At street
+ // level it is hidden by the falling sheet. Fade the extra overlap by height.
+ float overhead=smoothstep(o.z-6.,o.z-.5,eye.y);
+ if(part>1.5){
+  // A continuous deep intake feeds the crest. The last quarter follows
+  // the roll of the water over the rim, tangential to the vertical wall.
+  x=(u-.5)*o.w*1.13;
+  float arc=smoothstep(.61,1.-.18*overhead,v)*1.570796;
+  float curl=overhead*smoothstep(.8,1.,v);
+  float distanceIn=min(v/.62,1.);
+  z=-o.w*1.25*(1.-distanceIn)-.51+1.19*sin(arc);
+  vec2 chop=grain(vec2(x*1.25,(z-time*2.25)*2.44));
+  float slope=.15*sin(x*2.75+chop.x+time*.87);
+  y=o.z+.17+1.29*cos(arc)+.118*chop.y+slope*(.23+.5*arc);
+  y-=smoothstep(.96,1.,distanceIn)*.067;
+  // Tuck the upstream and two outside boundaries inside the concrete.
+  float poolEdge=max(1.-smoothstep(.11,.47,distanceIn),smoothstep(.47,.56,abs(x)/o.w)*(1.-smoothstep(.63,.86,distanceIn)));
+  y-=2.21*poolEdge;
+  z+=arc*(.06*chop.x+.05*sin(x*4.4));
+  z+=overhead*.23*sin(arc)-curl*curl*(.79+.19*chop.x);
+  y-=curl*(2.24+.67*chop.x+1.34*slope);
+  uvFlow=vec3(x,z+1.07*arc+3.01*curl-2.4*time,z);
+  stream=vec4(arc/1.570796,distanceIn,x/o.w,curl);
+ }else if(part<.5){
+  // A low continuous sheet behind several independently curling curtains.
+  // Parameterise by flight time so the texture stretches as speed increases.
+  float seed=i*17.22+outletID*42.13;
+  float g=prn(seed+4.),b=prn(seed+77.),c=prn(seed+12.);
+  float layer=i<8.?0.:i<16.?1.:2.;
+  float lane=layer<1.?i/8.:layer<2.?(i-8.)/8.:(i-16.)/max(1.,grid.z-16.);
+  float a=u*2.-1.,radius=o.w*(layer<1.?.080:layer<2.?.060:.019)*(.7+.63*g);
+  float mid=(lane-.5+(layer<2.?.0625:.024))*.957*o.w+(b-.5)*(layer<1.?.45:1.1);
+  float f=v;
+  float flight=sqrt((o.z+1.04)/4.905)*f;
+  float release=clockRate*time-flight;
+  float s=release*(.95+.10*g)+seed;
+  float drift=.39*sin(s*3.17)+.26*sin(s*6.14+b*27.)+.10*sin(17.23*s);
+  float r=radius*(.87+.21*torrent.w)*(1.+f*(.48*drift-.18+.16*layer));
+  x=mid+a*r+f*((c-.5)*.83+drift*(.42+.18*layer));
+  float fold=sin(x*4.7+.83*sin(x*7.)+2.*s);
+  vec2 swirl=grain(vec2(x*1.4,s*4.));
+  float bulge=(1.-a*a)*radius;
+  float lip=smoothstep(0.,.32,f);
+  float lipWave=grain(vec2(x*2.1,lip*3.3-time*4.)).x;
+  z=.09+f*(plunge(o.w)-.72+layer*.46+(g-.56)*.9+drift*.42);
+  z+=.32*bulge+(.24*fold+.48*swirl.y)*(.27+.73*f);
+  y=o.z+.57+.19*bulge-4.905*flight*flight+.17*swirl.x+.07*lipWave+.22*(1.-lip*lip);
+  float join=overhead*(1.-smoothstep(.0,.37,f));
+  y-=.59*join;
+  z=mix(z,.15+.11*swirl.y+.05*bulge,join);
+  x+=.34*swirl.x*f;
+  // Tilt the turbulence across the face and interrupt individual ribbons.
+  uvFlow=vec3(x+.25*drift,release*12.8+19.*g+2.4*(1.-lip),z);
+  stream=vec4(a,layer,f,fold*.3+.35+.28*g);
+ }else{
+  // The turbulent hydraulic jump has a high leading crest and a broken
+  // secondary roller. Sink its edges into the canal plane.
+  x=(u-.5)*o.w*1.23;
+  float margin=1.-smoothstep(.39,.597,abs(x)/o.w);
+  float pulse=pressure(x,time);
+  float s=v*5.96-1.78;
+  vec2 rough=grain(vec2(3.5*x,3.2*s-4.72*time));
+  vec2 swirl=grain(vec2(1.12*x,1.24*s-1.75*time)+rough*.52);
+  float j=s-.48-.38*pulse-.24*sin(3.1*x)-.45*swirl.y;
+  float crest=exp(-j*j*1.98),outer=exp(-pow(abs(j-1.34-.34*swirl.x),2.)*3.45);
+  float bump=crest*(.42+.82*pulse)+outer*(.19+.28*pressure(x,time-.45));
+  float boil=max(0.,(bump+.28)*(.93+.55*swirl.x+.46*rough.x));
+  y=margin*boil*(.61+.39*torrent.w)*(1.-smoothstep(2.57,3.65,s))-.19;
+  x+=margin*(.39*swirl.y+.14*rough.y);
+  z=plunge(o.w)+s+.24*crest+.25*swirl.x;
+  uvFlow=vec3(x,s-2.23*time,y);
+  stream=vec4(j,crest,outer,pulse);
+ }
+ vec2 ground=o.xy+x*ax+z*front;
+ location=vec3(ground.x,y,ground.y);
+ vec3 camP=(location-eye)*cam;
+ gl_Position=vec4(camP.xy/lens+jit*camP.z,camP.z-2.*nearP,camP.z);
+}
+`;
+
+const spillFS=`
+in vec3 location,uvFlow;
+in vec4 stream;
+uniform vec3 eye;
+uniform float part,clockSec,outletID;
+uniform sampler2D noiseMap;
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 normedge;
+vec4 field(vec2 p){return texture(noiseMap,(p+.5)/512.,-.85);}
+// One sheet-space eddy field bridges the headwater and separate jets.
+// Both meshes evaluate the same foam lines where the two surfaces overlap.
+void rollOver(){
+ float h=sluice(int(outletID)).z;
+ float d=h-location.y;
+ float k=smoothstep(h-6.,h-.5,eye.y)*smoothstep(-1.06,-.04,d)*(1.-smoothstep(1.95,4.8,d));
+ if(k<=0.)return;
+ vec2 ax=bankAxis(int(outletID));
+ vec2 front=vec2(-ax.y,ax.x);
+ float u=dot(location.xz,ax);
+ float seconds=sqrt(max(.001,(d+1.23)/4.905));
+ vec2 a=vec2(u*1.77,(seconds-clockSec*.72)*5.9);
+ vec3 r=field(a*.62).rgb-.5;
+ vec2 warp=a+vec2(.81,.48)*r.rg;
+ vec3 s=field(warp*2.56).rgb-.5;
+ vec2 fine=warp*vec2(6.4,4.6)+s.rg*1.24;
+ vec3 t=field(fine).rgb-.5;
+ vec3 glint=field(fine*3.9+t.rg*1.5).rgb-.5;
+ float line=1.-smoothstep(.0,.059,abs(.36*s.g+.23*t.g+.12*glint.y+.67*r.r));
+ float patches=.54*r.g+.34*s.x+.24*t.z+.24*glint.x;
+ float torn=smoothstep(-.034,.32,patches)*(1.-.68*smoothstep(1.4,4.,d));
+ float foam=clamp(.065+.27*line+.54*torn+.24*t.x+.19*glint.x,0.,1.);
+ vec3 n=normalize(vec3(front.x,.12,front.y)+vec3(r.x+s.z,.48*s.y,t.z)*.8);
+ color.rgb=mix(color.rgb,vec3(.21+.52*foam+.14*line+.24*glint.x,foam,.66-.39*foam),k);
+ normedge.xyz=mix(normedge.xyz,n*.5+.5,k*.86);
+ if(k>.46)normedge.w=1.;
+}
+void main(){
+ vec3 view=normalize(eye-location);
+ vec3 n=normalize(cross(dFdx(location),dFdy(location)));
+ n=dot(n,view)<0.?-n:n;
+ if(location.y<0.)discard;
+ vec2 p=uvFlow.xy;
+ float bubble,silk,deep;
+ if(part>1.5){
+  vec2 flow=uvFlow.xy;
+  vec2 swirl=field(flow*.95).rg-.5;
+  vec3 bend=field(flow*vec2(2.,4.)+swirl*1.9).rgb-.5;
+  vec3 small=field(flow*vec2(8.,15.)+bend.xy+swirl*3.7).rgb-.5;
+  vec3 grain=field(flow*vec2(20.,42.)+swirl*6.+small.xy*1.7).rgb-.5;
+  float thread=abs(swirl.g+.31*bend.x+.12*small.y+.061*grain.x);
+  float lace=(1.-smoothstep(.005,.034,thread))*smoothstep(-.25,.21,swirl.r+small.g*.38);
+  float crest=smoothstep(.41,.94,stream.x);
+  float crossFlow=field(vec2(flow.x*1.54,.32*flow.y)).g;
+  float breakage=crest*smoothstep(.26,.94,crossFlow+.26*small.y+.25*bend.z);
+  float grainy=.44*small.z+.27*grain.z;
+  if(stream.w>.0){
+   float seam=stream.w+.29*small.x+.22*grain.g;
+   if(seam>.81+.34*crossFlow)discard;
+   float bubbles=smoothstep(.19,.73,crossFlow+grainy+.35*bend.x);
+   breakage+=stream.w*(.52*bubbles+.27);
+   lace+=stream.w*(1.-smoothstep(.002,.09,abs(.31*grain.x+.55*small.g+.38*bend.x)));
+  }
+  float rim=smoothstep(.36,.52,abs(stream.z));
+  n=normalize(n+vec3(.27*bend.x+.21*small.x,.155*small.y,.07*grain.x+.165*bend.y));
+  color=vec4(clamp(.23+grainy+.36*breakage+.42*lace,0.,1.),clamp(.18*rim+.59*lace+breakage*(.53+grainy),0.,1.),.8-.29*stream.x,7./255.);
+  normedge=vec4(n*.5+.5,.43);
+  rollOver();
+  return;
+ }
+ if(part<.5){
+  // Independent thick and thin streams, torn open at their edges. Each
+  // successive octave inherits direction from the preceding larger one.
+  float side=abs(stream.x),layer=stream.y;
+  p*=vec2(1.71,.72);
+  vec3 large=field(p*.75).rgb-.5;
+  vec2 fold=p+large.rg*.98+vec2(.4*uvFlow.z,.46*stream.x);
+  vec3 lump=field(fold*2.3).rgb-.5;
+  vec2 strands=(fold+.315*lump.rg)*vec2(4.5,2.6);
+  vec3 curl=field(strands).rgb-.5;
+  vec4 thread=field((strands+curl.gb*.42)*vec2(3.26,2.37));
+  vec4 dust=field(strands*vec2(9.84,8.3)+thread.xy);
+  // Break specular bands with short, high-frequency streamlets.
+  vec2 flow=vec2(uvFlow.x+.12*uvFlow.z,uvFlow.y+.39*uvFlow.x);
+  vec2 ripple=field(flow*vec2(5.3,3.7)+lump.rg).rg-.5;
+  vec2 eddy=field(flow*vec2(14.6,9.4)+ripple*1.4+curl.rg).bg-.5;
+  vec2 micro=field(flow*vec2(43.,21.)+eddy*1.76).gr-.5;
+  float fracture=.42*ripple.r+.38*eddy.g+.27*micro.g;
+  float split=.51*large.x+.32*lump.x+.21*curl.x+.13*(thread.x-.5);
+  float edge=.74-.42*side*side-.20*layer+split+.035*dust.g+.61*fracture;
+  if(edge<.182)discard;
+  float rim=1.-smoothstep(.18,.255,edge);
+  float ridge=abs(.42*lump.y+.25*curl.g+.18*(thread.g-.5)+.43*eddy.x+.24*micro.g);
+  float lace=1.-smoothstep(.0,.063,ridge);
+  float mass=.12*stream.w+.74*fracture+.16*micro.r+.57*large.g+.49*lump.b+.35*curl.b+.33*thread.b+.12*dust.b;
+  silk=clamp(.035+.56*mass+.035*layer+.20*rim+.09*side+.39*lace+.14*eddy.x,0.,1.);
+  float boil=1.-smoothstep(.0,2.55,location.y);
+  bubble=smoothstep(.28,.95,mass+.055*layer+.105*side+.19*rim+.18*boil);
+  float turning=1.-smoothstep(.04,.38,stream.z);
+  bubble*=1.-.65*turning;
+  silk*=1.-.21*turning;
+  deep=clamp(.93-.44*side-.2*layer-.52*mass+.22*lump.g,0.,1.);
+  n=normalize(n+vec3(curl.x,.39*curl.z,curl.y)*.87);
+ }else{
+  vec2 bend=field(p*2.22).rg-.5;
+  vec3 surf=field(5.32*p+1.44*bend).rgb-.5;
+  vec3 foam=field(p*14.+2.34*bend+surf.rg*1.37).rgb-.5;
+  vec3 grain=field(p*58.+foam.gb*3.).rgb;
+  float lace=1.-smoothstep(.0,.075,abs(.37*surf.g+.5*foam.r+.28*(grain.r-.5)));
+  float hot=stream.y+.57*stream.z;
+  float boil=clamp(.055+.32*hot+.27*max(n.y,0.)+.67*bend.r+.59*surf.g+.39*foam.r+.17*grain.g,0.,1.);
+  deep=1.-boil;
+  bubble=smoothstep(.26,.88,boil);
+  silk=.19+.29*boil+.21*grain.x+.25*lace;
+  n=normalize(n+vec3(foam.x,.28*foam.z,foam.y)*.81);
+ }
+ color=vec4(silk,bubble,deep,(part<.5?7.:8.)/255.);
+ normedge=vec4(n*.5+.5,1.);
+ if(part<.5)rollOver();
+}
+`;
+
+// Bursts share a launch site and clock. The separated tips keep a trajectory
+// even when the root of the jet has been swallowed by the following crest.
+const spritzVS=`
+uniform float clockSec,outletID,screenHeight;
+out float brightness;
+vec3 spraySeed(float k){
+ vec3 p=fract(k*vec3(.1031,.103,.0973));
+ p+=dot(p,p.yzx+33.33);
+ return fract((p.xxy+p.yzz)*p.zyx);
+}
+void main(){
+ float k=float(gl_VertexID),group=floor(k/19.)+outletID*143.;
+ vec3 a=spraySeed(group+61.6),b=spraySeed(group+443.43);
+ vec3 h=spraySeed(k+142.8);
+ int id=int(outletID);
+ vec4 o=sluice(id);
+ vec2 axis=bankAxis(id),outward=vec2(-axis.y,axis.x);
+ float x=(a.x-.5)*o.w;
+ float life=.59+.56*b.r;
+ float u=fract(clockSec/life+a.y+.23*h.y);
+ float gain=.52+.48*torrent.w;
+ float energy=pressure(x,clockSec-u*life);
+ float vertical=(1.21+2.49*energy+1.52*b.y)*gain;
+ float age=u*(vertical+sqrt(vertical*vertical+9.81))/9.81;
+ float t=age*(1.+.26*(h.z-.5));
+ float y=.52+t*(vertical-4.905*t);
+ float z=plunge(o.w)+t*(1.22+1.97*a.z+h.x)+.34*h.x;
+ vec2 p=o.xy+axis*(x+t*(b.g*3.9-1.95+h.y-.5)) + outward*z;
+ vec3 q=(vec3(p.x,y,p.y)-eye)*cam;
+ gl_Position=vec4(q.xy/lens+jit*q.z,q.z-2.*nearP,q.z);
+ float px=(.002+.008*h.z)*screenHeight/max(.03,q.z*lens.y);
+ gl_PointSize=clamp(.72+px,1.,5.4);
+ brightness=min(.87,1.93*px)*(.43+.57*h.x)*smoothstep(.02,.42,y);
+}
+`;
+const spritzFS=`
+in float brightness;
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 normedge;
+void main(){
+ vec2 uv=2.*gl_PointCoord-1.;
+ if(dot(uv,uv)>.92||brightness<.19)discard;
+ color=vec4(.29+.61*brightness,brightness,.24,8./255.);
+ normedge=vec4(.5,1.,.5,1.);
+}
+`;
+const torrentLight=`
+vec3 cascadeLight(vec3 p,vec3 n,vec3 al,vec3 rd,int kind,float lane){
+ float day=1.-night;
+ float sunlit=shade(p,n)*aperture(p);
+ float sky=.5+.5*n.y;
+ float rim=pow(max(0.,1.-abs(dot(n,rd))),3.);
+ float foam=al.y,silk=al.x,thickness=al.z;
+ float lift=.47+.53*sky;
+ float bank=kind==7&&lane<.65?1.:0.;
+ float facing=dot(n,normalize(vec3(-.52,.44,.86)));
+ lift*=.91+.17*facing;
+ vec3 skylight=ambient*vec3(1.44,1.09,.84);
+ vec3 backlight=solar*(.025+.075*sunlit);
+ vec3 refracted=mix(vec3(.051,.383,.343),vec3(.009,.094,.086),thickness);
+ vec3 water=refracted*(skylight+backlight)*lift;
+ vec3 white=skylight*(1.22+sky*.43)+solar*(.028+.098*sunlit+.036*max(0.,dot(n,sun)));
+ float bubbles=clamp(.77*foam+.32*silk*silk+.13*rim,0.,1.);
+ vec3 col=mix(water,white,bubbles)*(.45+.87*silk);
+ float glint=smoothstep(.41,.93,silk)*(.32+.68*max(0.,dot(n,vec3(-.67,.52,.51))));
+ col+=glint*solar*vec3(.074,.051,.034)*(.53+.47*sunlit);
+ col+=pow(silk,5.)*vec3(.34,.41,.42)*(.32+.68*day);
+ col+=sunlit*solar*pow(max(0.,dot(reflect(rd,n),sun)),63.)*.48;
+ if(bank>.5){
+  vec3 r=reflect(rd,n);
+  float fres=pow(max(0.,1.-abs(dot(n,rd))),4.);
+  float ripple=smoothstep(.09,.52,r.y)*(.21+.79*fres);
+  col=col*.68+skylight*(.47*fres+.34*ripple)*(.44+silk);
+  col+=solar*pow(max(0.,dot(r,normalize(vec3(-.15,.3,-1.)))),51.)*.19;
+ }
+ return col;
+}
+`;
+
 // One world-fixed grid. Static channels encode bathymetry, shore distance
 // and the two horizontal transport components (signed metres per second).
 const basin={w:400,h:800,step:.4,x:-80,z:-216};
@@ -3296,7 +3667,7 @@ function survey(version=2){
 }
 // Reflected boundary conditions for the height field. Advect foam with the
 // measured current. RGBA8 stores relative elevation with a neutral value of 128.
-const waveCode=`
+const waveCode=spillField+`
 precision highp float;
 in vec2 uv;
 uniform sampler2D stateTex,bedMap;
@@ -3320,7 +3691,18 @@ void main(){
  float foam=texture(stateTex,uv-flow/vec2(160.,320.)/30.).b*.973;
  float jets=min(length(p-vec2(-36.,-61.)),min(length(p-vec2(36.,-103.)),length(p-vec2(19.,-176.))));
  float splash=0.;
- if(jets<7.){
+ if(torrent.z>.5){
+  mat2 R;
+  vec4 local=plungePool(p,R);
+  if(local.w<3.6){
+   float t=clockSec;
+   float kick=pressure(local.x,t);
+   float r=local.w-.48*kick;
+   float core=exp(-1.65*r*r);
+   splash=core*(.33+1.19*kick)*torrent.w;
+   next+=core*(kick-.506)*.114*torrent.w;
+  }
+ }else if(jets<7.){
   splash=(1.-smoothstep(1.,6.6,jets))*(.58+.42*cos(jets*3.5-12.6*clockSec+2.*sin(p.x*1.35)));
   next+=.038*splash*sin(clockSec*15.7+p.x*2.1+p.y*1.6);
  }
@@ -3339,7 +3721,7 @@ void main(){
  foam+=max(0.,abs(prev.r-prev.g)-.025)*.48;
  outC=vec4(clamp(next,.008,.992),prev.r,min(1.,foam),1.);
 }`;
-let waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
+let forceKey="",waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
 // Both shorelines are baked before CPU geometry is released. Do not carry
 // a wave history through walls that only exist in the other edition.
 const beds=[];
@@ -3364,7 +3746,9 @@ function resetCanal(){
  waterIndex=0;waterClock=-1
 }
 function advanceCanal(t){
- const oldBed=atlas;chooseBed();if(atlas!==oldBed)resetCanal();
+ const oldBed=atlas;chooseBed();
+ const torrent=flowMask(),key=torrent[2]?torrent[3]:0;
+ if(atlas!==oldBed||key!==forceKey){resetCanal();forceKey=key}
  if(!opt.tide||opt.inspect||opt.indirect)return;
  const tick=floor(t*30+.00001);
  if(tick===waterClock)return;
@@ -3373,7 +3757,7 @@ function advanceCanal(t){
  }
  while(waterClock<tick){
   const dest=1-waterIndex;
-  quad(simulation[dest],waveSolver,{stateTex:simulation[waterIndex].t[0],bedMap:atlas,
+  quad(simulation[dest],waveSolver,{torrent,stateTex:simulation[waterIndex].t[0],bedMap:atlas,
     clockSec:++waterClock/30,storm:+(opt.light===3),'events[0]':waves});
   waterIndex=dest
  }
@@ -3389,7 +3773,7 @@ function spray(t,dyn){
   let d=width*clamp(y*6+.2);
   dyn([x+cos(a)*r,y+.04,z+sin(a)*r],yaw(a),d,d*(1.+.41*abs(vertical-9.81*age)),d,.5+sin(21.*a)>.31?0xd1ece6:0x79bcc5,SPRAY)
  }
- for(let j=0;j<3;j++){
+ if(!fallsMode())for(let j=0;j<3;j++){
   let [x,z,h,w]=mistSources[j],a=[-.69,.92,.54][j];
   for(let k=0;k<194;k++){
    let b=sin(k*55.632)*.51*w,c=1.23+.37*cos(k*8.12),v=4.1+2.55*sin(k*75.1);
@@ -3461,6 +3845,38 @@ vec3 submergedRoad(vec2 x,float waterDepth,float width){
  float algae=smoothstep(.51,.77,noise(q*.54)*.65+.35*blot);
  return mix(bed,vec3(.046,.139,.071),algae*.73);
 }
+// The high-frequency crests follow the same outlet as the coarse height
+// field. Retard the launch pulse by its time of travel across the pool.
+vec4 breakingWaves(vec4 q,mat2 R,vec2 flow){
+ float x=q.x,r=q.w;
+ float bend=max(0.,abs(x)-q.z);
+ vec2 dir=vec2(sign(x)*bend,q.y)/max(.13,r);
+ float retarded=tm-r*.48;
+ float kick=pressure(x,retarded);
+ vec2 st=q.xy-vec2(.05,.35)*tm;
+ vec2 twist=textureLod(noiseMap,(st*.79+vec2(.31,-.39)*tm)/512.,0.).rg-.5;
+ float along=r+.63*twist.y+.36*kick+.23*sin(1.3*x-2.4*tm);
+ float a=along*3.83-6.58*tm;
+ float b=(along-twist.y*.85)*6.33-8.2*tm+.52*sin(1.7*x+tm);
+ float crest=.53*cos(a)+.25*cos(b)+.22*cos(7.4*x-7.92*tm+3.2*q.y);
+ float roll=.62*sin(a)+.27*sin(b)+.11*sin(2.9*x+2.39*q.y-5.3*tm);
+ vec2 material=advected(q.xy+twist*.78,dir*(1.22+1.26*kick)+(flow*R)*.29,tm)-.5;
+ vec2 small=textureLod(noiseMap,(st*vec2(6.,14.)+2.7*material+twist*4.-vec2(2.,7.)*tm)/512.,0.).rg-.5;
+ vec2 turbulence=material*.52+small*.29;
+ vec2 normal=R*(dir*roll*.37+turbulence+vec2(.09*sin(4.73*x+a),.02));
+ float front=.34*crest+.41*material.x+.24*small.g+.19*twist.g+.23*kick;
+ vec2 pores=q.xy+twist*.79+.51*material+.067*small;
+ vec3 bubbles=textureLod(noiseMap,(pores*vec2(11.,14.)-vec2(.13,2.52)*tm)/512.,0.).rgb-.5;
+ float foamLine=abs(.33*small.r+.27*bubbles.r+.68*material.y);
+ float lace=1.-smoothstep(.008,.073,foamLine);
+ float comb=front-.042*r+.24*bubbles.g;
+ float froth=smoothstep(.04,.33,comb)*(.42+.58*lace)+.32*smoothstep(-.17,.08,comb)*lace;
+ float fade=1.-smoothstep(3.8,16.,r);
+ float roller=1.-smoothstep(.018,.14,abs(.54+roll+.64*small.r+.31*bubbles.r));
+ froth+=roller*smoothstep(-.16,.23,comb+.06)*(.48+.33*lace);
+ float wash=(1.-smoothstep(.22,4.7,r))*(.37+.38*material.x+.38*small.x+.28*lace);
+ return vec4(normal*fade,sat((wash+froth)*fade),fade)*min(1.35,torrent.w);
+}
 vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec2 st=p.xz,coord=basinUV(st);
  float inside=inBasin(coord);
@@ -3486,6 +3902,15 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec2 ripple=oldRipple*(.58+.17*rain+.58*crest)+waveGain*(
     (swells*.92+vec2(.058,.099)*(field-.5)*hf)*(1.+whirl+rain*.52)
     +slope*.89+whirl*(field.gr-.5)*.165);
+ vec4 whitewater=vec4(0.);
+ if(torrent.z>.5){
+  mat2 R;
+  vec4 fall=plungePool(st,R);
+  if(fall.w<16.){
+   whitewater=breakingWaves(fall,R,flow);
+   ripple+=whitewater.xy*waveGain;
+  }
+ }
  ripple*=1.-.83*smoothstep(109.,368.,t);
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
  vec3 r=reflect(rd,n);
@@ -3548,6 +3973,17 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
                 +wave.b*inside*.79+crest*.76);
  vec3 froth=vec3(.54,.741,.697)*(ambient*.78+solar*sh*(.33+.41*nl))+.041*(1.-night*.7);
  froth*=1.-whirl*.34;
+ float turbulent=min(whitewater.w,1.);
+ foam*=1.-.86*turbulent;
+ if(turbulent>.001){
+  float scatter=sat(whitewater.z+wave.b*.25)*foamOn;
+  vec3 under=vec3(.015,.106,.118)*(ambient+solar*(.03+.22*sh*nl));
+  col=mix(col,under,.62*turbulent);
+  float sparkle=pow(max(0.,dot(r,sun)),72.);
+  col+=turbulent*(solar*sh*sparkle*.51+ambient*.17*fifth(1.-nv));
+  vec3 fizz=vec3(1.,1.,.94)*(ambient*(1.23+.84*lace)+solar*(.035+.08*sh));
+  col=mix(col,fizz,scatter);
+ }
  col=mix(col,froth,foamOn*foam*.88);
  col+=vec3(.027,.45,.44)*smoothstep(.781,.934,lace*.51+field.r*.49)*night*(.19+foam);
  return col;
@@ -5022,7 +5458,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -5063,6 +5499,10 @@ void main(){
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
+ // Leave small player-generated splashes intact.
+ if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  // Bit 6 marks only blocks replaced by the structural mesh. Bit 7 is LOD encoding.
  if(ink.w>.19){
   if(formed>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -5289,7 +5729,7 @@ void main(){
  outC=vec4(fog,ins,log2(len+1.)/11.,bank);
 }
 `;
-const shadeFrag=lightCode+`
+const shadeFrag=lightCode+spillField+torrentLight+`
 uniform sampler2D albedo,normTex,mirrorTex,fogTex;
 uniform vec4 aero;
 uniform sampler3D voxel;
@@ -5422,6 +5862,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
  int finishID=mat>=28?mat:0;
  if(finishID!=0)mat=16;
  receiverID=0.;
@@ -5895,7 +6336,7 @@ void main(){
  float m=exp(-dot(closest*vec3(.7,1.,.7),closest)*.022);
  if(m>.002){
  float mask=noise(closest.xz*.28+vec2(-.13*tm,closest.y*.2-.16*tm));
- col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
+ col=mix(col,ambient*1.28+solar*.025,(1.-.82*torrent.x)*m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
  if(airOn>.5&&eye.y>48.&&len>580.){
@@ -7927,7 +8368,7 @@ function drawAerial(src,args){
  drawGrains(target.light,args)
 }
 const airUniforms=`
-uniform vec4 aero,airCar;
+uniform vec4 torrent,aero,airCar;
 uniform mat3 coachAxes;
 uniform vec3 coachOrigin;
 uniform float airDraft;
@@ -8134,8 +8575,10 @@ void main(){
    float front=1.-smoothstep(.45,4.65,q.y);
    float detail=localFall*min(1.,hazeMix);
    col*=1.-closeFall*detail*.29;
-   if(wet>.0){
-    int material=int(textureLod(albedo,uv,0.).a*255.+.5)&31;
+   if(wet>.0&&torrent.x<.5){
+    // The depth-only clear leaves the previous material under sky pixels.
+    // On a switch to the old waterfall that stale ID would streak across water.
+    int material=dep<1.?(int(textureLod(albedo,uv,0.).a*255.+.5)&31):0;
     float fall=q.y+tm*8.7;
     vec2 st=vec2(x*2.8,fall*.72);
     float body=noise(st+vec2(.21*fall,.3*x));
@@ -8159,6 +8602,17 @@ void main(){
     }
    }
    plume*=1.-.67*closeFall;
+   if(torrent.x>.5){
+    float floorCloud=wet*exp(-.46*max(0.,q.y))*detail;
+    float curl=fbm(vec2(x+z*.38,q.y-tm*1.31-z*.6)*2.2);
+    float drift=fbm(vec2(x*.62+.41*z,1.5*q.y-tm*1.26-.56*z)+curl*1.45);
+    float edge=exp(-.32*abs(z-2.4)-.78*max(0.,q.y-.65));
+    float pearly=wet*edge*smoothstep(.18,.77,drift*.54+.46*curl);
+    float beyond=smoothstep(.42,.55,abs(x)/fallWidth(nearby));
+    plume=plume*.52+(1.-.84*beyond)*(floorCloud*smoothstep(.27,.74,curl)*.105+pearly*.48);
+    steam*=vec3(1.09,1.,.89);
+    col*=mix(vec3(1.),vec3(.81,.75,.67),localFall);
+   }
   }
   col=mix(col,steam,clamp(plume,0.,.91));
  }
@@ -8239,7 +8693,7 @@ void main(){
     +outward*(1.1+age*(2.+9.*h.y));
   p=vec3(base.x,.18+height,base.y);
   radius=.006+.02*u.z;
-  rgb=(ambient*.56+.11*solar)*sin(3.14159*age)*(.28+1.36*u.z)*(.4+.6*litAt(p));
+  rgb=(1.-torrent.x*.82)*(ambient*.56+.11*solar)*sin(3.14159*age)*(.28+1.36*u.z)*(.4+.6*litAt(p));
  }else if(airCar.x>=0.){
   float age=fract(h.y+tm*(.018+.035*u.y));
   vec3 q=vec3(-5.48+h.x*12.29,3.21-1.9*age,(h.z-.5)*2.83);
@@ -8299,7 +8753,7 @@ const params=new URLSearchParams(location.search),manual=params.has('test'),mobi
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -8495,7 +8949,7 @@ function wildlife(t,c){
  let s=(.022+.027*(1+sin(3.57*i)))*clamp(Math.hypot(...sub(p,c.eye))/8);
  dyn(p,compose(yaw(t+f),roll(t*1.45+f)),s,s*.44,s*.72,opt.light===2?0x5df7c0:i%6?0xffbc46:0xe25113,15)
  }
- for(let j=0;j<3;j++)for(let i=0;i<88;i++){
+ if(!fallsMode())for(let j=0;j<3;j++)for(let i=0;i<88;i++){
  let a=mistSources[j],k=i*32.256,u=(i*.713-t*.71+7000)%1,f=sin(k)*.46*a[3],rot=j==0?-.69:j==1?.92:.54;
  let d=1.11+sin(k*2.37)*.38+.58*(1.-u);
  let pos=[a[0]+f*cos(rot)-d*sin(rot),a[2]*(1.-(1.-u)**2),a[1]+f*sin(rot)+d*cos(rot)];
@@ -8515,7 +8969,7 @@ const lights=[
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
 function initGPU(){
  geo=createProgram(boxesVert,boxesFrag);
- initMoisture();initAerial();
+ initMoisture();initAerial();initSpillway();
  shadow=createProgram(boxesVert,'void main(){}','#define SHADOW');
  mirrorLit=createProgram(screen,shadeFrag+shadeEnd,'#define MIRROR');
  fastLit=createProgram(screen,shadeFrag+shadeEnd,'#define FAST');
@@ -8546,21 +9000,21 @@ function bake(sunCam){
  let size=Math.min(G.getParameter(G.MAX_TEXTURE_SIZE),dims[i]);
  if(cascades[i]?.w!==size){destroy(cascades[i]);cascades[i]=fbo(size,size,[],true,G.LINEAR,true)}
  let lens=i?487:123,c={eye:i?[0,74,-183]:[0,44,-62],tan:[lens,lens],b:sunCam};
- bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
+ bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
  drawCity(c,i+1);drawWorks(c,i+1);drawInterior(c,true)
  }
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(c.deck?wetGlass.clip:geo,{sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(c.deck?wetGlass.clip:geo,{newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  if(c.deck){drawInterior(c,false,true);return}
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
- drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t)
+ drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
 function render(p,look,fov,t){
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
- let key=interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
+ let key=flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
  if(key!=shadowKey||meshShadows!==useWorks()){bake(sunCam);meshShadows=useWorks();shadowKey=key;history=0}
  if(opt.gi||opt.indirect)relight(light,sun,opt.dense);
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
@@ -8575,7 +9029,7 @@ function render(p,look,fov,t){
  advanceCanal(t);
  const power=opt.local?opt.power:0;
  const layer=moistureOptions(c);
- let args={...aerialPlan(c),drench:layer.drench,fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
+ let args={torrent:flowMask(),...aerialPlan(c),drench:layer.drench,fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
  proximity:[opt.amb&&opt.crevice?power:0,opt.spill&&(opt.gi||opt.indirect)?power*opt.gain:0,+useWorks(),opt.lightDebug],organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
@@ -8662,6 +9116,8 @@ const wetViews=[["雨の残る通路", [5.77060643, 17.30482109, -44.91438019], 
 paths.push(...wetViews);
 const airViews=[["霧の放水路",[9.3,10.68,-78.2],[23.2,14.53,-116],68,[12.7,9.32,-83.8],[24.8,13.47,-120],66],["滝壺の飛沫",[32.16,4.16,-99.68],[37.3,4.12,-104.29],74,[33.24,2.82,-96.92],[36.58,3.46,-103.82],68]];
 paths.push(...airViews);
+const waterViews=[["白波の河岸",[25.6,2.36,-164.2],[18.4,2.28,-178.3],57,[23.4,1.7,-165.8],[17.6,2.04,-177.7],53],["北の放水口",[15.45,26.9,-166],[20.38,20.4,-178.8],61,[18.55,24.5,-168],[21.62,17.6,-179.2],59],["水面の渦",[7.4,8,-167.6],[19.1,0.57,-172.4],63,[8.6,6.3,-168.4],[19.9,0.63,-173.4],59]];
+paths.push(...waterViews);
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
  const [,a,b,c,x,y,z]=paths[i],p=mix3(a,x,u),q=mix3(b,y,u);
@@ -9141,7 +9597,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4,4,4,4];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -9179,7 +9635,7 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study='aerial',lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
+let study='falls',lastFlow=7,lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
 const cabinPresets=[0,1,2,4,7];
 const cabinLabels=['v0.15 の描画','室内の陰影のみ','窓の透過光のみ','局所照明のみ','すべて'];
 const cabinShots=[
@@ -9187,6 +9643,20 @@ const cabinShots=[
  [36,.55,4,'蔦越しの車内'],[38,.78,2,'月夜の車内'],
  [12,.82,1,'午後の車窓'],[38,.3,3,'雨音と灯り']
 ];
+const fallModes=[0,1,3,5,7];
+const fallLabels=['v0.19 の描画','落水のみ','落水と飛沫','落水と波紋','すべて'];
+const fallShots=[
+ [44,.5,4,'白波の河岸'],[43,.5,4,'滝壺の飛沫'],[45,.5,4,'北の放水口'],[46,.5,4,'水面の渦'],
+ [42,.5,4,'霧の放水路'],[44,.5,0,'夕照の白波'],[46,.5,1,'晴天の渦'],[44,.5,2,'月下の放水']
+];
+function setFalls(mode,flash=false){
+ if(study!=='falls')Object.assign(opt,{aerial:7,moisture:7,interior:7,cabin:7});
+ study='falls';if(mode)lastFlow=mode;
+ Object.assign(opt,{falls:mode,tide:true,dense:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(fallLabels[fallModes.indexOf(mode)],1000)
+}
+function toggleFalls(){setFalls(fallsMode()?0:lastFlow,true)}
 const airShots=[
  [38,.5,4,'斜光の客室'],[42,.5,4,'霧の放水路'],[43,.5,4,'滝壺の飛沫'],[40,.5,4,'低い光の帯'],
  [22,.065,0,'夕照の高架'],[41,.5,4,'雨粒越しの街'],[7,.45,1,'遠い街並み'],[42,.5,2,'月下の霧']
@@ -9194,7 +9664,7 @@ const airShots=[
 const airLabels=['v0.18 の描画','空気遠近・水煙','光芒のみ','浮遊粒子のみ','すべて'];
 function setAerial(mode,flash=false){
  study='aerial';if(mode)lastAir=mode;
- Object.assign(opt,{aerial:mode,moisture:7,interior:7,cabin:7,volume:true,sky:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{falls:0,aerial:mode,moisture:7,interior:7,cabin:7,volume:true,sky:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(airLabels[cabinPresets.indexOf(mode)],1000)
 }
@@ -9206,7 +9676,7 @@ const wetShots=[
 const wetLabels=['v0.17 の描画','湿潤材質のみ','反射のみ','水滴・波紋','すべて'];
 function setWet(mode,flash=false){
  study='wet';if(mode)lastWet=mode;
- Object.assign(opt,{aerial:0,moisture:mode,interior:7,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{falls:0,aerial:0,moisture:mode,interior:7,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(wetLabels[cabinPresets.indexOf(mode)],1000)
 }
@@ -9215,7 +9685,7 @@ const fitShots=[cabinShots[1],cabinShots[0],[39,.1,4,'吊り革と窓枠'],cabin
 const fitLabels=['v0.16 の描画','座席のみ','吊り革・手すり','内張り・金具','内装すべて'];
 function setFit(mode,flash=false){
  study='fit';if(mode)lastFit=mode;
- Object.assign(opt,{aerial:0,moisture:0,interior:mode,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{falls:0,aerial:0,moisture:0,interior:mode,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(fitLabels[cabinPresets.indexOf(mode)],1000)
 }
@@ -9223,16 +9693,16 @@ function toggleFit(){setFit(interiorMode()?0:lastFit,true)}
 function cabinMode(){return opt.dense&&opt.pbr?opt.cabin:0}
 function setCabin(mode,flash=false){
  study='cabin';if(mode)lastCabin=mode;
- Object.assign(opt,{aerial:0,moisture:0,interior:0,cabin:mode,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{falls:0,aerial:0,moisture:0,interior:0,cabin:mode,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(cabinLabels[cabinPresets.indexOf(mode)],1000)
 }
 function toggleCabin(){setCabin(cabinMode()?0:lastCabin,true)}
 function cabinTime(){
- if(study!=='fit'&&study!=='wet'&&study!=='aerial')study='cabin';
+ if(study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='aerial')study='cabin';
  playing=false;opt.freeze=!opt.freeze;
  resumeAfterFreeze=false;history=0;sync();panel(false);
- notify(opt.freeze?'時間停止　F4':'カメラ固定　光と風を再生中',1000)
+ notify(opt.freeze?'時間停止　F4':study==='falls'?'カメラ固定　水流を再生中':'カメラ固定　光と風を再生中',1000)
 }
 const windPresets=[0,1,2,4,7];
 const windLabels=['v0.14 の描画','微細形状のみ','木漏れ日のみ','風のみ','すべて'];
@@ -9243,7 +9713,7 @@ const windViews=[
 ];
 function windMode(){return canopyMode()===3?opt.foliage:0}
 function setWind(mode,flash=false){
- study='wind';opt.aerial=0;opt.moisture=0;opt.interior=0;opt.cabin=0;if(mode)lastWind=mode;
+ study='wind';opt.falls=0;opt.aerial=0;opt.moisture=0;opt.interior=0;opt.cabin=0;if(mode)lastWind=mode;
  Object.assign(opt,{foliage:mode,leafLight:true,colonies:true,trained:true,organic:true,grove:true,dense:true,
   lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
@@ -9379,6 +9849,8 @@ function sync(){
  for(let [slider,label] of [['gustLevel','gustVal'],['breeze','breezeVal']]){
   $(slider).value=Math.round(opt.breeze*100);$(label).textContent=$(slider).value+'%';
  }
+ $('discharge').value=Math.round(opt.discharge*100);
+ $('discharge').disabled=!fallsMode();$('flowLevel').textContent=$('discharge').value+'%';
  $('airGain').value=Math.round(opt.airGain*100);
  $('airGain').disabled=!airMode();$('airLevel').textContent=$('airGain').value+'%';
  $('wetGain').value=Math.round(opt.wetGain*100);
@@ -9391,17 +9863,17 @@ function sync(){
  $('ageAmount').disabled=!opt.aging||!opt.pbr;
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
- $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ const rivers=study==='falls',skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
- const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
+ $('swapFinish').setAttribute('aria-label',rivers?'滝と水面を比較':skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=rivers?'滝と水面　F10':skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=rivers?fallLabels[fallModes.indexOf(fallsMode())]:skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),rivers?!!fallsMode():skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -9521,6 +9993,16 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ fallModes.forEach((m,i)=>button('fallMode',fallLabels[i],()=>setFalls(m)));
+ button('fallMode','固定して再生',()=>{study='falls';cabinTime()}).id='flowTime';
+ $('discharge').oninput=e=>{opt.discharge=+e.target.value*.01;history=0;sync()};
+ for(const [i,u,l,name] of fallShots)button('fallShots','<small>'+(i+1)+'</small>'+name,()=>{
+  const mode=study==='falls'&&opt.tide?opt.falls:lastFlow;
+  Object.assign(opt,{aerial:7,moisture:7,interior:7,cabin:7,volume:true,foam:true,refraction:true,
+   foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true,pbr:true});
+  setFalls(mode);setSky(true);setLight(l,true);opt.freeze=true;resumeAfterFreeze=true;
+  select(i,u,false);panel(false)
+ });
  cabinPresets.forEach((m,i)=>button('airMode',airLabels[i],()=>setAerial(m)));
  button('airMode','固定して再生',()=>{study='aerial';cabinTime()}).id='airTime';
  $('airGain').oninput=e=>{opt.airGain=+e.target.value*.01;history=0;sync()};
@@ -9575,7 +10057,7 @@ function makeControls(){
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='falls'?toggleFalls():study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -9660,7 +10142,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -9736,7 +10218,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

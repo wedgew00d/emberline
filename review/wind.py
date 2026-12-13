@@ -1,4 +1,4 @@
-"""Capture two fixed-camera WebGL studies of air shafts, floating dust and waterfall spray with environmental audio."""
+"""Record three two-second WebGL takes and the demo's procedural environmental audio."""
 import argparse
 import base64
 from pathlib import Path
@@ -16,44 +16,17 @@ COUNT = RATE * 6
 
 def capture(page, dest):
     page.goto((ROOT / 'index.html').as_uri() + '?test&q=1')
-    # Hold the city, shadow maps and water still. Capture the HDR input of the
-    # air pass, then re-run scattering, particles and post for each movie frame.
-    page.evaluate("""()=>{
-        Object.assign(opt,{light:4,taa:false,reflections:true,moisture:7,aerial:7});
-        const draw=quad,pass=drawAerial,base=fbo(W,H,[hdr],false,G.LINEAR);
-        let queue=[],sunArgs;
-        window.prepareTake=id=>{
-          resetCanal();frameNo=0;history=0;queue=[];sunArgs=null;
-          drawAerial=(src,args)=>{
-            bind(src);G.bindTexture(T,base.t[0]);
-            G.copyTexSubImage2D(T,0,0,0,0,0,W,H);
-            pass(src,args);sunArgs=args
-          };
-          quad=(dest,program,args)=>{
-            if(sunArgs)queue.push([dest,program,args]);
-            draw(dest,program,args)
-          };
-          try {shot(id,.5,1.27)} finally {quad=draw;drawAerial=pass}
-          if(!sunArgs||queue.length<2||queue.at(-1)[1]!==display)throw Error('Missing volume pass');
-          const original=canvas.toDataURL();
-          airFrame(1.27);
-          if(original!==canvas.toDataURL())throw Error('Static and cached air passes differ')
-        };
-        window.airFrame=t=>{
-          pass(base,{...sunArgs,tm:t,windClock:sunArgs.windClock+t-1.27});
-          for(const [dst,s,args] of queue)draw(dst,s,args)
-        }
-    }""")
+    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,falls:7,aerial:7})")
     for i in range(COUNT):
-        if i % (COUNT // 2) == 0:
-            page.evaluate('id=>prepareTake(id)', 38 if i == 0 else 42)
-        png, err = page.evaluate("""sec=>{
-          airFrame(1.27+sec);
-          return [canvas.toDataURL().split(',')[1],G.getError()]
-        }""", (i % (COUNT // 2)) / RATE)
-        if err:
-            raise RuntimeError(f'WebGL {err} at frame {i}')
-        (dest / f'wind-{i:03d}.png').write_bytes(base64.b64decode(png))
+        shot, j = divmod(i, RATE * 2)
+        png = page.evaluate("""([id,j,fps])=>{
+          if(j===0){history=0;resetCanal();frameNo=0}
+          const progress=.39+.22*j/(2*fps-1);
+          shot(id,progress,1.27+j/fps);
+          if(G.getError()!==G.NO_ERROR)throw Error('WebGL capture');
+          return canvas.toDataURL().split(',')[1]
+        }""", [[45,44,46][shot],j,RATE])
+        (dest / f'flow-{i:03d}.png').write_bytes(base64.b64decode(png))
         print(f'Frame {i + 1}/{COUNT}', flush=True)
 
 
@@ -65,7 +38,7 @@ def soundtrack(page):
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<144;i++)sound.refresh(pose(i<72?38:42,.5,16/9)[0],1.27+i/24,i/24);
+      for(let i=0;i<144;i++)sound.refresh(pose([45,44,46][Math.floor(i/48)],.39+.22*(i%48)/47,16/9)[0],1.27+(i%48)/24,i/24);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -100,7 +73,7 @@ def make_clip(folder, reuse, out):
         raise RuntimeError('Unexpected audio duration')
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([
-        'ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(RATE), '-i', str(folder/'wind-%03d.png'),
+        'ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(RATE), '-i', str(folder/'flow-%03d.png'),
         '-f', 's16le', '-ar', '44100', '-ac', '2', '-i', 'pipe:0', '-t', '6',
         '-c:v', 'libx264', '-threads', '3', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p',
         '-c:a', 'aac', '-b:a', '160k', '-af', 'volume=10dB,afade=t=out:st=5.64:d=0.36',
@@ -110,12 +83,12 @@ def make_clip(folder, reuse, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--reuse', type=Path, help='Directory with all 108 captured wind-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Air-v0190.mp4')
+    parser.add_argument('--reuse', type=Path, help='Directory with all 108 captured flow-NNN.png files')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Flow-v0200.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):
-            if not (args.reuse/f'wind-{i:03d}.png').is_file():
+            if not (args.reuse/f'flow-{i:03d}.png').is_file():
                 parser.error(f'Missing frame {i}')
         make_clip(args.reuse, True, args.out)
     else:
