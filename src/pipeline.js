@@ -2,7 +2,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -82,7 +82,14 @@ function createTextureData(){
  for(let p of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T,G.TEXTURE_WRAP_R])G.texParameteri(t,p,G.CLAMP_TO_EDGE);
  G.texParameteri(t,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);G.texParameteri(t,G.TEXTURE_MAG_FILTER,G.LINEAR)
 }
-function vertexLayout(offset){
+function vertexLayout(offset,detail=false){
+ if(detail){
+  const pos=offset*36;
+  G.vertexAttribPointer(0,3,G.FLOAT,false,36,pos);
+  for(let i=1;i<=3;i++)G.vertexAttribPointer(i,3,G.SHORT,false,36,pos+6+i*6);
+  G.vertexAttribPointer(4,4,G.UNSIGNED_BYTE,true,36,pos+30);
+  G.vertexAttribPointer(5,1,G.UNSIGNED_BYTE,false,36,pos+34);return
+ }
  for(let j=0;j<5;j++){G.enableVertexAttribArray(j);G.vertexAttribPointer(j,j==4?4:3,j==4?G.UNSIGNED_BYTE:G.FLOAT,j==4,52,offset*52+j*12);G.vertexAttribDivisor(j,1)}
 }
 function vao(){
@@ -90,39 +97,70 @@ function vao(){
  let eb=G.createBuffer();G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,eb);G.bufferData(G.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,1,2,2,1,3,4,5,6,6,5,7,8,9,10,10,9,11]),G.STATIC_DRAW);
  vertexLayout(0);return [a,buf]
 }
-let staticBuf;
+let staticBuf,detailBuf,detailVAO,submitted=0,drawnFine=0,calls=0;
+const detailCells=[];
+function uploadDetail(){
+ [detailVAO,detailBuf]=vao();G.enableVertexAttribArray(5);G.vertexAttribDivisor(5,1);
+ let bytes=new Uint8Array(fineCount*36),offset=0;
+ for(let b of [...craft.values()].sort((a,b)=>a.lod-b.lod||a.min[2]-b.min[2]||a.min[0]-b.min[0])){
+  let center=mix3(b.min,b.max,.5),rad=Math.hypot(...sub(b.max,center));
+  detailCells.push({center,rad,n:b.n,start:offset/36,lod:b.lod});
+  for(let page of b.parts){
+   bytes.set(page.u.subarray(0,page.used*4),offset);offset+=page.used*4
+  }
+  b.parts.length=0;b.tail=null
+ }
+ G.bufferData(G.ARRAY_BUFFER,bytes,G.STATIC_DRAW);G.bindVertexArray(null);craft.clear()
+}
 function upload(){
  [staticVAO,staticBuf]=vao();
  let A=new Float32Array(count*13),U=new Uint32Array(A.buffer),o=0;
  let cells=[...bins.values()].sort((a,b)=>a.lod-b.lod||a.min[2]-b.min[2]||a.min[0]-b.min[0]);
  for(let b of cells){
  let center=mix3(b.min,b.max,.5),rad=Math.hypot(...sub(b.max,center));
- drawData.push({center,rad,n:b.items.length/14,start:o/13,lod:b.lod});
+ drawData.push({center,rad,n:b.items.length/14,start:o/13,lod:b.lod,proxy:b.proxy});
  let a=b.items;
  for(let i=0;i<a.length;i+=14){
  for(let j=0;j<12;j++)A[o++]=a[i+j];
  let c=a[i+12];U[o++]=((c&255)<<16)+(c&65280)+(c>>16)+(a[i+13]<<24)
  }
  }
- G.bufferData(G.ARRAY_BUFFER,A,G.STATIC_DRAW);G.bindVertexArray(null);bins.clear();
+ G.bufferData(G.ARRAY_BUFFER,A,G.STATIC_DRAW);G.bindVertexArray(null);bins.clear();plantOrder.clear();uploadDetail();
  [dynVAO,dynBuf]=vao();G.bindVertexArray(null)
 }
+function rangeFactor(c){
+ return [.68,1,1.36][opt.quality]*clamp(.55/c.tan[1],.83,2.6)
+}
 function drawCity(c,isShadow=0,reflection=false){
- G.bindVertexArray(staticVAO);G.bindBuffer(G.ARRAY_BUFFER,staticBuf);
+ const gain=rangeFactor(c),v=[0,0,0];
+ for(let fine=0;fine<=(opt.dense?1:0);fine++){
+ G.bindVertexArray(fine?detailVAO:staticVAO);G.bindBuffer(G.ARRAY_BUFFER,fine?detailBuf:staticBuf);
  let start=-1,n=0;
- const flush=()=>{if(n){vertexLayout(start);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,n);rendered+=n;n=0}};
+ const flush=()=>{if(n){vertexLayout(start,fine);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,n);rendered+=n;
+ if(!reflection&&!isShadow){submitted+=n;calls++;if(fine)drawnFine+=n}
+ n=0}};
  let p=c.eye,[r,u,f]=c.b,tx=c.tan[0],ty=c.tan[1],kx=Math.hypot(tx,1),ky=Math.hypot(ty,1);
  let distances=[[1610,264,91,28],[1960,386,145,61],[2140,642,273,116]][opt.quality];
- for(let a of drawData){
- let v=sub(a.center,p),Z=dot(v,f),R=a.rad;
+ for(let a of (fine?detailCells:drawData)){
+ if(!fine&&opt.dense&&a.proxy)continue;
+ if(fine&&(reflection||isShadow)&&a.lod>0)break;
+ v[0]=a.center[0]-p[0];v[1]=a.center[1]-p[1];v[2]=a.center[2]-p[2];
+ let R=a.rad;
+ if(fine&&a.lod>0&&dot(v,v)>(radii[a.lod]*gain+R)**2)continue;
+ let Z=dot(v,f);
  if(reflection&&(a.lod===3||a.lod===2&&Z>95+R))continue;
  if(isShadow){
  if(abs(dot(v,r))>tx+R||abs(dot(v,u))>ty+R||a.lod>(isShadow==2?1:opt.quality===0?2:3))continue
- }else if(Z+R<=0||Z-R>distances[a.lod]*(reflection&&a.lod?.69:1)||abs(dot(v,r))>tx*Z+kx*R||abs(dot(v,u))>ty*Z+ky*R)continue;
+ }else {
+ if(Z+R<=0||abs(dot(v,r))>tx*Z+kx*R||abs(dot(v,u))>ty*Z+ky*R)continue;
+ if(!fine&&Z-R>distances[a.lod]*(reflection&&a.lod?.69:1))continue
+ }
  if(a.start!=start+n){flush();start=a.start}
  n+=a.n
  }
- flush();G.bindVertexArray(null)
+ flush();
+ }
+ G.bindVertexArray(null)
 }
 let dynamicN=0;
 function wildlife(t,c){
@@ -195,20 +233,20 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
 function render(p,look,fov,t){
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
- let key=opt.light*10+opt.quality+'';
+ let key=opt.light*10+opt.quality+'-'+opt.dense;
  if(key!=shadowKey){bake(sunCam);shadowKey=key;history=0}
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
  const j=pattern[frameNo%pattern.length],jit=opt.taa&&history?[(j[0]-.49)*2/W,(j[1]-.49)*2/H]:[0,0];
  let c={eye:p,tan:lens,b:basis(norm(sub(look,p))),jit};
- rendered=0;wildlife(t,c);
+ submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
- let args={...light,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
+ let args={...light,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
  if(opt.reflections){

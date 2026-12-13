@@ -1,0 +1,6 @@
+/output/
+/test/*.jpg
+/test/*.png
+/test/*.webp
+__pycache__/
+*.pyc

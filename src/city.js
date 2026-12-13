@@ -4,14 +4,16 @@ const stone=[0xb9b19e,0x918d7d,0xb6b3a4,0x9da19a,0xa39582,0xadab97,0x797d78,0x92
 iron=0x48423c,rust=0x99502e,dark=0x303834, bone=0xd5c7a7,verm=0xdf3b14,
 leaf=[0x91a83c,0x4f8326,0x396e3b,0x61983b,0x9fac3c,0x356042,0x7b9f51,0x467642],
 autumn=[0xcf570c,0xaf320f,0x932607,0xc97113],mistSources=[];
-const bins=new Map();let count=0,towers=0,trees=0,origin=[0,0,0],basisM=I,farLevel=0;
+const bins=new Map(),plantOrder=new Set();let count=0,towers=0,trees=0,origin=[0,0,0],basisM=I,farLevel=0;
 function place(p,m,fn){const a=origin,b=basisM;origin=add(a,apply(b,p));basisM=compose(b,m);fn();origin=a;basisM=b}
 function put(x,y,z,w,h,d,c,m=0,axes=basisM){
  if(w<=0||h<=0||d<=0)return;
+ if(adding)return packDetail(x,y,z,w,h,d,c,m,axes);
+ if(carProxy)proxyCount++;
  let longest=Math.max(w,h,d),mid=Math.max(Math.min(w,h),Math.min(w,d),Math.min(h,d));
  let lod=farLevel|| (longest>=6||mid>2?0:longest>1.8||mid>.63?1:longest>.58?2:3);
- let cell=lod>=2?20:64;let key=(floor(x/cell)+100)*100000+(floor(z/cell)+100)*100+floor(y/cell)*5+lod,bin=bins.get(key);
- if(!bin){bin={items:[],min:[1e5,1e5,1e5],max:[-1e5,-1e5,-1e5],lod};bins.set(key,bin)}
+ let cell=lod>=2?20:64;let key=(carProxy?1e8:0)+(floor(x/cell)+100)*100000+(floor(z/cell)+100)*100+floor(y/cell)*5+lod,bin=bins.get(key);
+ if(!bin){plantOrder.add(carProxy?key-1e8:key);bin={proxy:carProxy,items:[],min:[1e5,1e5,1e5],max:[-1e5,-1e5,-1e5],lod};bins.set(key,bin)}
  let a=axes[0],b=axes[1],e=axes[2];
  bin.items.push(x,y,z,a[0]*w,a[1]*w,a[2]*w,b[0]*h,b[1]*h,b[2]*h,e[0]*d,e[1]*d,e[2]*d,c,m);
  let p=[x,y,z];for(let i=0;i<3;i++){let r=.5*(abs(a[i]*w)+abs(b[i]*h)+abs(e[i]*d));bin.min[i]=Math.min(bin.min[i],p[i]-r);bin.max[i]=Math.max(bin.max[i],p[i]+r)}
@@ -126,12 +128,14 @@ function ruin(x,z,nx,nz,levels,a=0,detail=1,style=0){
  let cc=tint(trim,range(.86,1.07));
  for(let [lo,hi] of [[0,j0],[j1,t]]){
  if(hi<=lo)continue;
+ extra(()=>facade(u,L/2,lo,hi,wall,cc,style,detail));
  let height=(hi-lo)*s;
  box(u,(lo+hi)*2,L*.5-(wall?.32:1),s-.01,height,wall?1.3:.7,wall?cc:glass,wall?CON:WINDOW);
  if(!wall||style==1)box(u-s*.5,(lo+hi)*2,L*.5-.32,style==2?1.16:.47,height,1.32,cc);
  }
  if(j1>j0&&chance(.6))box(u-2,2*(j0+j1),L/2-1,.39,(j1-j0)*4,1,iron,STEEL)
  if(j1>j0&&detail){
+ extra(()=>fracture(u,j0*4,L/2,cc,j1-j0));
  for(let j=j0;j<j1;j++)if(chance(.6)){
  box(u,j*s,L/2-2.3,4,.54,range(2,5),cc);
  if(chance(.27))bush(u,j*s+.15,L/2-.4,1.64,green);
@@ -220,6 +224,7 @@ function intake(){
 }
 function car(x,y,z,tip,id){
  place([x,y,z],roll(tip),()=>{
+ extra(()=>coach(id));carProxy=true;
  box(0,.64,0,18.8,.83,3.28,iron,STEEL);
  box(0,1.53,0,19.2,1.32,3.36,0xca2911,RED);
  box(0,2.75,0,19.08,1.26,3.25,0x233030,GLASS);
@@ -251,6 +256,7 @@ function car(x,y,z,tip,id){
  }
  }
  digits(-4.48,1.39,1.728,.087,'12',bone);
+ carProxy=false;
  for(let i=0;i<11;i++){let u=range(-8,9);bush(u,4.11,range(-1.2,1),range(.3,1.25),pick(leaf));if(chance(.33))ivy(u,4,1.84,range(.7,3.7),.67)}
  if(id==1)tree(-4,4,.2,5,true,2)
  })
@@ -291,7 +297,12 @@ function railbridge(){
  }
  for(let i=0;i<34;i++){
  let p=side*(L+range(-1,2)),z=range(-5,5);
- beam([p,range(15,16.7),z],[p-side*range(1,5),range(12.5,16.8),z],.09,.09,iron)
+ const start=[p,range(15,16.7),z],end=[p-side*range(1,5),range(12.5,16.8),z];
+ // Keep v0.1 debris for comparisons. Bend intruding rebars below the carriage sill.
+ carProxy=side>0&&abs(z-.55)<1.79&&Math.max(start[1],end[1])>15.95;
+ beam(start,end,.09,.09,iron);
+ if(carProxy)extra(()=>beam([p,15.57,z],[end[0],Math.min(15.18,end[1]),z],.067,.065,rust));
+ carProxy=false;
  }
  for(let i=0;i<24;i++)box(side*(L+range(-2,3)),15.86,range(-5,5),range(.6,2.2),range(.7,2.48),1.2,pick(stone))
  }
@@ -361,6 +372,7 @@ function makeCity(){
  fall(-38,-63,29,11,-.69);fall(38,-105,38,9,.92);fall(20,-178,22,14,.54);
  railbridge();
  shore();aged();
+ extra(()=>{canopies();platform();wetland();place([0,0,-48],yaw(.39),trestle);finishingTouches()});
 }
 function shore(){
  bank(-31,26,26,48,5,130);bank(46,22,16,52,5,90);

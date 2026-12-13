@@ -69,7 +69,9 @@ function reclaim(x,z,w,d,H){
 function smallGrowth(){
  // Decorate visible sides of foliage with clusters of smaller voxels.
  let clusters=[];
- for(let b of bins.values()){
+ // Use the original cell insertion order even when a train is in a separate draw batch.
+ for(let key of plantOrder){
+ let b=bins.get(key);if(!b)continue;
  let a=b.items;
  for(let i=0;i<a.length;i+=14){
  if(a[i+13]!=LEAF)continue;

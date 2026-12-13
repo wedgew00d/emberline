@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v010.html').resolve().as_uri()
+url=Path('output/Emberline-v020.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -18,6 +18,19 @@ def test(w,h,mobile,cut,b):
  p.screenshot(path=f'test/ui{w}.jpg',quality=93)
  p.keyboard.press('t')
  assert p.evaluate('opt.freeze && !playing')
+ p.keyboard.press('v')
+ assert p.evaluate('!opt.dense && demo.stats().count===177569 && opt.freeze')
+ p.locator('#density').click()
+ assert p.evaluate('opt.dense && demo.stats().count===2011998 && opt.freeze')
+ p.keyboard.press('9')
+ assert p.evaluate('index===8')
+ p.keyboard.press('0')
+ assert p.evaluate('index===9')
+ p.keyboard.press('ArrowRight')
+ p.keyboard.press('ArrowRight')
+ assert p.evaluate('index===11')
+ p.keyboard.press('ArrowRight')
+ assert p.evaluate('index===0')
  p.keyboard.press('b')
  assert p.evaluate('opt.compare && !$("wipe").hidden')
  p.mouse.move(w/2,h/2)
@@ -83,7 +96,7 @@ def test(w,h,mobile,cut,b):
  assert not errors
 with sync_playwright() as pw:
  b=launch(pw)
- for w,h,m,c in [(1120,630,False,1),(844,390,True,3),(390,844,True,1)]:
+ for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,9)]:
   if sys.argv[1:] and str(w) not in sys.argv[1:]:continue
   test(w,h,m,c,b)
  b.close()

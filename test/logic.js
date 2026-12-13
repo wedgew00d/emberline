@@ -1,13 +1,14 @@
 // Run in node from project root. No browser or npm modules needed.
 const fs=require('node:fs'),vm=require('node:vm');
 const assert=require('node:assert/strict');
-const src=['math','city','patina','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const src=['math','city','patina','detail','rail','habitat','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
 const checks=`
 makeCity();
 assert.equal(count,177569);
 assert.equal(towers,1141);
 assert.equal(trees,362);
 assert.equal(mistSources.length,3);
+const baseline=[];
 let sum=0,bounds=[Infinity,Infinity,Infinity,-Infinity,-Infinity,-Infinity];
 for(let bin of bins.values()){
  assert.equal(bin.items.length%14,0);
@@ -15,14 +16,51 @@ for(let bin of bins.values()){
  sum+=bin.items.length/14;
  for(let j=0;j<3;j++){bounds[j]=Math.min(bounds[j],bin.min[j]);bounds[j+3]=Math.max(bounds[j+3],bin.max[j])}
  for(let i=0;i<bin.items.length;i+=14){
+  baseline.push(Buffer.from(new Float32Array(bin.items.slice(i,i+14)).buffer));
   for(let j=3;j<12;j+=3)assert.ok(Math.hypot(...bin.items.slice(i+j,i+j+3))>.001);
  }
 }
 assert.equal(count,sum);
+// Compare the complete static v0.1.0 scene, independently of cell ordering.
+const digest=crypto.createHash('sha256').update(Buffer.concat(baseline.sort(Buffer.compare))).digest('hex');
+assert.equal(digest,'80f5d855ec2ab8642662ee06ad9ae4cf7c61d80a2ac2155ab212ca7ba816f556');
+baseline.length=0;
 console.log({count,towers,trees,cells:bins.size,bounds});
-assert.equal(paths.length,8);
+assert.equal(paths.length,12);
+assert.equal(seed,13351254);
+assert.equal(proxyCount,478);
+assert.equal(fineCount,1834907);
+assert.equal(detailHistogram.reduce((a,b)=>a+b),fineCount);
+let opt={dense:true};
+assert.equal(worldCount(),2011998);
+opt.dense=false;assert.equal(worldCount(),177569);
+assert.ok(measure.cells>measure.runs);
+let packed=0;
+for(const cell of craft.values()){
+ let before=packed;
+ for(let a of cell.parts){
+  assert.equal(a.used%9,0);
+  for(let i=0;i<a.used;i+=9){
+   if(!Number.isFinite(a.f[i]+a.f[i+1]+a.f[i+2]))throw Error("position");
+   const id=a.u[i*4+33]-128;
+   if(id<0||id>20)throw Error("palette");
+   for(let k=2*i+6;k<i*2+15;k+=3){
+    if(!(a.s[k]||a.s[k+1]||a.s[k+2]))throw Error("zero size")
+   }
+   packed++
+  }
+ }
+ assert.equal(packed-before,cell.n)
+}
+assert.equal(packed,fineCount);
+console.log({fineCount,proxyCount,detailHistogram,measure});
+const detail=[...craft.values()];
+const staticCells=[...bins.values()];
 for(let i=0;i<paths.length;i++){
  let nearest=1e7,bad=0,mark=null;
+ let ends=[pose(i,0,16/9)[0],pose(i,1,16/9)[0]];
+ let near=bin=>!bin.min.some((x,k)=>x>Math.max(ends[0][k],ends[1][k])+1||bin.max[k]<Math.min(ends[0][k],ends[1][k])-1);
+ let extraCells=detail.filter(near),baseCells=staticCells.filter(near);
  for(let j=0;j<=100;j++){
   let [p,q,f]=pose(i,j/100,16/9);
   let v=norm(sub(q,p));
@@ -30,7 +68,21 @@ for(let i=0;i<paths.length;i++){
   assert.ok(Math.hypot(...sub(p,q))>1&&f>25&&f<=95);
   let r=basis(v);
   assert.ok(abs(dot(r[0],r[1]))<1e-6&&abs(dot(r[1],v))<1e-6);
-  for(let bin of bins.values()){
+  for(let cell of extraCells){
+   if(p.some((x,k)=>x<cell.min[k]-.42||x>cell.max[k]+.42))continue;
+   for(let page of cell.parts)for(let k=0;k<page.used;k+=9){
+    let x=p[0]-page.f[k],y=p[1]-page.f[k+1],z=p[2]-page.f[k+2],v=page.s,d=0;
+    if(x*x+y*y+z*z>576)continue;
+    for(let t=k*2+6;t<k*2+15;t+=3){
+     let a=v[t]/1024,b=v[t+1]/1024,c=v[t+2]/1024,L=a*a+b*b+c*c;
+     let u=Math.max(0,abs(x*a+y*b+z*c)-.5*L);
+     d+=u*u/L;
+     if(d>.09)break
+    }
+    if(d<.09){bad++;mark=[j,page.f.slice(k,k+3)]}
+   }
+  }
+  for(let bin of baseCells){
    if(p.some((x,k)=>x<bin.min[k]-4||x>bin.max[k]+4))continue;
    let arr=bin.items;
    for(let k=0;k<arr.length;k+=14){
@@ -47,7 +99,7 @@ for(let i=0;i<paths.length;i++){
   }
  }
  console.log(i+1,paths[i][0],{collisions:bad});
- if(bad)process.exitCode=1;
+ if(bad){console.log(mark);process.exitCode=1}
 }
 `;
-vm.runInNewContext(src+'\n'+checks,{console,assert,process});
+vm.runInThisContext('(function(assert,crypto){'+src+'\n'+checks+'})')(assert,require('node:crypto'));

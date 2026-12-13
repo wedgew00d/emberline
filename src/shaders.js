@@ -10,16 +10,32 @@ vec2 projected(vec3 relative){vec3 v=relative*cam;return .5+.5*(v.xy/(lens*v.z)+
 `;
 const boxesVert=common+`
 layout(location=0) in vec3 p;
-layout(location=1) in vec3 a;
-layout(location=2) in vec3 b;
-layout(location=3) in vec3 c;
+layout(location=1) in vec3 ax;
+layout(location=2) in vec3 bx;
+layout(location=3) in vec3 cx;
 layout(location=4) in vec4 pigment;
+layout(location=5) in float cutoff;
+uniform float detailRange;
 flat out vec3 N;
 flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 uniform float mirror,windTime;
 void main(){
+ // Detail axes come from signed 16-bit lanes in 1/1024 m units.
+ bool fine=pigment.w>.5;
+ float scale=fine?.0009765625:1.;
+ #ifndef SHADOW
+ // Ease the transition before an entire detail cell leaves the active radius.
+ if(cutoff>0.){
+  float end=cutoff*detailRange;
+  float d2=dot(p-eye,p-eye);
+  if(d2>=end*end){gl_Position=vec4(2.,2.,2.,1.);return;}
+  scale*=1.-smoothstep(.7*end*end,end*end,d2);
+ }
+ #endif
+ vec3 a=ax*scale,b=bx*scale,c=cx*scale;
+ vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
  int i=gl_VertexID/4;
  vec3 A=i==0?b:i==1?c:a;
  vec3 B=i==0?c:i==1?a:b;
@@ -37,14 +53,20 @@ void main(){
  gl_Position=vec4(v.xy/lens,v.z/1160.,1.);
  #else
  // A coherent gust acts on each foliage voxel. Keep its faces rigid.
- if(windTime>=0.&&abs(pigment.w*255.-3.)<.1){
+ if(windTime>=0.&&abs(ink.w*255.-3.)<.1){
  float gust=sin(windTime*1.41+dot(p,vec3(.26,.14,.28)))+.38*sin(windTime*3.48+p.x*1.48-p.z*1.05);
  world.xz+=vec2(.048,.012)*gust*min(1.,.4+length(a));
+ }
+ if(windTime>=0.&&abs(ink.w*255.-19.)<.1){
+  float stalkBase=world.y>15.?16.74:world.y>9.?11.21:world.y>2.9?3.4:.48;
+  float sway=smoothstep(.0,1.43,world.y-stalkBase);
+  float wave=sin(dot(world.xz,vec2(1.19,.88))+windTime*1.76)+.41*sin(world.z*3.11-windTime*3.1);
+  world.xz+=sway*wave*vec2(.083,.018);
  }
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
- N=normalize(C)*s;mat=pigment;
+ N=normalize(C)*s;mat=ink;
  sideUV=st;sideSize=vec2(length(A),length(B));
  #endif
 }
@@ -68,6 +90,7 @@ in vec2 uv;out vec4 outC;
 uniform sampler2D depthTex,noiseMap;
 uniform sampler2DShadow nearSh,farSh;
 uniform mat3 sunCam;
+uniform float density;
 uniform vec3 sun,solar,ambient,skyTop,horizon,fogCol;
 uniform float tm,night,overcast,haze,phase,rain;
 uniform vec2 shStep;
@@ -270,6 +293,20 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  if(mat==2)base=mix(base,vec3(.23,.229,.193),.77*(1.-panel));
  glass=panel*step(.27,rr.b)*(.22+.73*rr.a)*broken;
  emit=lit*panel*vec3(1.,.46,.13)*(.23+night*2.24);
+ }else if(mat==16){
+ // Amber spill hits the seats and stanchions rather than an opaque lit pane.
+ float strip=.62+.27*sin(p.x*2.22+p.y)+.11*sin(p.x*3.59);
+ emit=base*vec3(1.39,.68,.21)*(.26+night*.86)*strip*(.82+.35*n.y);
+ }else if(mat==17||mat==20){
+ base*=.81+.22*grain+.12*grit;
+ emit=base*vec3(.076,.042,.014)*(1.-.65*night);
+ spec=.13;glass=mat==17?.033:0.;
+ }else if(mat==18){
+ emit=base*vec3(2.46,1.79,1.01);
+ }else if(mat==19){
+ base*=vec3(.7,.61,.58)*(.69+.31*grain);
+ nl=.054+.39*abs(dot(n,sun));
+ emit=base*vec3(1.24,1.07,.56)*solar*sh*(.012+.039*pow(max(0.,dot(rd,sun)),4.));
  }else if(mat==4){
  glass=.88;spec=.18;
  }else if(mat==1||mat==11||mat==10){
@@ -337,7 +374,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 center=vec3(21.,19.6,-38.4);
  float trainD=length((p-center)*vec3(.17,.79,.36));
  diffuse+=vec3(1.3,.548,.142)*(night*.97+.14)/(1.+trainD*trainD);
- if(mat==4&&abs(p.y-19.7)<2.4&&abs(p.x*.411-47.49-p.z)<2.7&&p.x>2.){
+ if(density<.5&&mat==4&&abs(p.y-19.7)<2.4&&abs(p.x*.411-47.49-p.z)<2.7&&p.x>2.){
  float q1=cells(vec2(floor(p.x*.94),1.));
  emit+=vec3(1.,.37,.073)*night*(.056+1.15*step(.38,q1));
  }
