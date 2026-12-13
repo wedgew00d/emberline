@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0170.html').resolve().as_uri()
+url=Path('output/Emberline-v0180.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,27 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ for n,mode in enumerate([0,1,2,4,7]):
+  p.locator('#wetMode button').nth(n).click()
+  assert p.evaluate('wetMode()')==mode
+ for percent in [0,150,100]:
+  p.locator('#wetGain').fill(str(percent))
+  assert p.evaluate('opt.wetGain')==percent/100
+ p.locator('#wetShots button').first.click()
+ assert p.evaluate("study==='wet'&&index===40&&opt.freeze&&progress===.5&&opt.light===4")
+ p.keyboard.press('F8')
+ assert p.evaluate('wetMode()===0&&opt.freeze&&interiorMode()===7')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('wetMode()===7&&opt.freeze')
+ p.keyboard.press('F4')
+ assert p.evaluate("study==='wet'&&!playing&&!opt.freeze")
+ p.locator('#settings').click()
+ p.locator('#wetTime').click()
+ assert p.evaluate('opt.freeze&&index===40&&progress===.5')
+ p.locator('#settings').click()
+ p.locator('#wetShots button').nth(1).click()
+ assert p.evaluate("study==='wet'&&index===41&&opt.freeze&&progress===.5&&opt.light===4")
+ p.locator('#settings').click()
  for n,mode in enumerate([0,1,2,4,7]):
   p.locator('#fitMode button').nth(n).click()
   assert p.evaluate('interiorMode()')==mode

@@ -109,6 +109,41 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   surfaceRelief(p,geom,v,footprint,depth,stone,coat,gap,rust,chip,wet,pool,sh,wear,line,
                 base,n,rough,metal,diffuse);
  }
+ // Capillary darkening and a wet clear coat are separate responses:
+ // damp concrete absorbs light before the pores fill and a specular film forms.
+ float varnish=0.,beading=0.;
+ #ifndef MIRROR
+ if(drench.x>.5&&drench.w>0.&&depth<93.&&(stone||iron||coat||window)){
+  float reach=(1.-smoothstep(48.,93.,depth))*nearMask;
+  float height=p.y-.29*(broad.g-.5)-.18*(pores-.5);
+  float wick=(1.-smoothstep(.09,1.38,height))*(stone?1.:.37);
+  float run=smoothstep(.28,.73,.43*line+.32*broad.g+.25*pores);
+  float exposureWet=sat(drench.w*(.45+.57*up+.43*run)+.2*gap+.14*sill);
+  float soak=max(wick,smoothstep(.17,.88,exposureWet))*reach;
+  float hollow=smoothstep(.42,.59,.52*broad.b+.29*runoff.b+.19*pores);
+  float skin=up*smoothstep(.41,.94,exposureWet)*(.16+.84*hollow);
+  varnish=reach*sat(skin+mix(.38,.77,(iron||coat?1.:0.))*run*exposureWet*(1.-up))*(1.-.78*rust);
+  if(stone)base*=mix(vec3(1.),vec3(.52,.612,.653),soak);
+  if(coat||iron)base*=1.-.22*soak;
+  wet=max(wet,soak);pool=max(pool,varnish*up);
+  rough=mix(rough,stone?.59:.36,.36*soak);
+  rough=mix(rough,.084+.077*(1.-micro),varnish);
+  n=normalize(mix(n,geom,varnish*up*.73));
+  if((coat||iron||window)&&footprint<.014){
+   // Pin droplets to the panel. Vary their size with the smoothness of the finish.
+   vec2 q=uv0*vec2(34.,29.);
+   vec3 id=textureLod(noiseMap,(floor(q)+.5)/512.,0.).rgb;
+   vec2 cap=(fract(q)-.18-.64*id.rg)*vec2(1.,.83)/(.06+.117*id.b);
+   float a=length(cap);
+   float w=clamp(195.*footprint,.1,.94);
+   beading=(1.-smoothstep(1.-w,1.+w,a))*smoothstep(.08,.57,exposureWet-.58*id.g)
+     *(1.-smoothstep(.005,.014,footprint))*(1.-rust);
+   vec3 T=normalize(cross(abs(geom.y)<.91?vec3(0.,1.,0.):vec3(0.,0.,1.),geom));
+   n=normalize(n+(T*cap.x+cross(geom,T)*cap.y)*.68*beading);
+   rough=mix(rough,.103,beading);varnish=max(varnish,beading);
+  }
+ }
+ #endif
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);
@@ -220,6 +255,16 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
  if(coat||iron||wet>.23){
   float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);
   color+=env*(.14*gloss+.52*pool)*band*skyOcclusion;
+ }
+ if(varnish>.0001){
+  // Broader across abrasion lines than along them. Preserve the oxide underneath.
+  float streak=exp(-abs(r.y-.18)*9.)*(.26+.74*line);
+  float edgeF=.031+.73*rim;
+  vec3 skyFilm=env*(edgeF+.38*streak)*(.38+.62*skyVis);
+  float sparkle=pow(sat(dot(r,sun)),136.)*sh;
+  float peak=pow(sat(dot(r,normalize(vec3(.26,.46,.88)))),25.);
+  color+=varnish*skyOcclusion*(skyFilm+solar*(.24*sparkle+.047*peak));
+  color+=beading*(vec3(.059,.044,.025)+.18*env)*(.29+.71*sh);
  }
  return max(color,vec3(0.));
 }

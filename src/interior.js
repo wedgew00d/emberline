@@ -360,7 +360,7 @@ function drawInterior(c,shadow,mirror=false){
  if(!interiorMode())return;
  const masks=fitMasks(c,shadow);
  for(let i=0;i<3;i++){
-  if(!masks[i])continue;
+  if(!masks[i]||c.deck&&c.deck!==saloons[i])continue;
   const {centre,axes}=saloons[i],v=sub(centre,c.eye);
   if(!shadow){
    const d=dot(v,c.b[2]);

@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜車内の形状と質感</title>
+<title>EMBERLINE　水没線｜濡れ・反射・水滴</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -78,17 +78,17 @@ nav img{max-width:80px}
  .intro{flex-direction:row;align-items:center;gap:3px}
  .tools{display:flex;width:auto} .tools button{padding:5px 7px;font-size:11px}
  h1{font-size:12px} h1 em{display:none}
- nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav button{padding:5px 0;font-size:10px}
+ nav{grid-template-columns:repeat(5,minmax(0,1fr))}nav button{padding:5px 0;font-size:10px}
  main{width:min(96vw,calc((100dvh - 88px)*16/9))}
 }
 @media(min-width:651px){
- nav{grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+ nav{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
  nav button{flex-direction:column;justify-content:center;gap:4px;font-size:clamp(10px,.92vw,13px)}
  nav img{width:100%;max-width:none;max-height:56px;object-fit:cover}
 }
 @media(min-width:651px) and (max-width:790px){nav button{font-size:10px;letter-spacing:0;padding:2px}}
 @media(max-height:530px) and (orientation:landscape){
- nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(6,minmax(0,1fr))}
+ nav{width:min(96vw,828px);position:relative;left:50%;transform:translateX(-50%);gap:3px;grid-template-columns:repeat(5,minmax(0,1fr))}
  nav button{font-size:10px;letter-spacing:0;padding:5px 0;white-space:normal;line-height:1.3}
 }
 #layers:not([hidden]){display:flex;align-items:center;gap:6px;margin:6px 0;color:var(--mute);font-size:12px}
@@ -116,22 +116,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.17.0　 /　 WEBGL 2　 /　 車内の形状と質感の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.18.0　 /　 WEBGL 2　 /　 濡れ・反射・水滴の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.16.0</button><button>v0.17.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.17.0</button><button>v0.18.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.17.0 ブラウザ描画"><img id="old" alt="更新前の v0.16.0">
-<div class="tag" id="before">v0.16.0</div>
-<div class="tag" id="after">v0.17.0</div>
+<img id="next" alt="v0.18.0 ブラウザ描画"><img id="old" alt="更新前の v0.17.0">
+<div class="tag" id="before">v0.17.0</div>
+<div class="tag" id="after">v0.18.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="座面と吊り革を横に移動しながら見る"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="通路の波紋と雨粒の動き"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.16.0</button><button>座席</button><button>吊り革</button><button>内張り</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 車内映像</button>
+ <button>v0.17.0</button><button>材質</button><button>反射</button><button>水滴</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 雨の映像</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -145,12 +145,15 @@ const shots=[
  ['36','宙を渡る線','逆光の橋脚を下から見上げる画角。橋桁から垂れる蔦と藤の房が見えます。'],
  ['13','車窓の蔦','雨樋を伝う主茎と、窓を横切る葉の連なり。右側の茂みを透かして朱色の車体が見えます。'],
  ['25','藤の房','高架の外側の照明を確認するための対照カットです。'],
- ['27','風の花野','車内用の照明が別の場所の草花に影響しないことを確認するカットです。'],
+ ['27','風の花野','室内の映り込みが離れた花野に影響しないことを確認するカットです。'],
  ['37','雨樋の若葉','中央の若葉を透かす光、奥の葉の深い緑、赤い塗装に落ちる影を見比べてください。'],
  ['37','雨上がりの蔦','雨樋の外から、窓の奥の背もたれに落ちた葉の影をご覧ください。'],
  ['39','雨上がりの客室','左右の吊り革、足元の台座、窓の下に続く金具を見比べてください。'],
- ['40','窓辺の座席','手前の座面にある布の破れと縫い目に注目。新旧比較では左側を部品ごとの表示に切り替えられます。'],
- ['39','月夜の車内','天井灯を受ける吊り革と、暗い通路の手すりを比べてください。']
+ ['40','窓辺の座席','窓枠の反射と、座面の縁の濡れ色を見比べてください。'],
+ ['39','月夜の車内','暗い通路に残る天井灯の反射と、手すりの艶を見比べてください。'],
+ ['41','雨の残る通路','水たまりに映る天井灯と手すり、手前に広がる波紋に注目。左側は材質・反射・水滴の各単独表示に切り替えられます。'],
+ ['42','車窓を伝う雫','窓に残る雫の中で、外の葉や空の色が変わります。視点41の「雨の映像」後半で動きも確認できます。'],
+ ['35','濡れた床版','雨上がりのコンクリートに残る水と、欠けた縁の吸水による色の差を見比べてください。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -160,7 +163,7 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 車内映像';watch.setAttribute('aria-pressed','false');
+ watch.textContent='▶ 雨の映像';watch.setAttribute('aria-pressed','false');
  get('#caption').textContent=shots[scene][2]
 }
 watch.onclick=()=>{
@@ -168,7 +171,7 @@ watch.onclick=()=>{
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='窓辺を横に移動する WebGL 描画。風の強さ110%、水面の鏡像オフ。4秒間の動きを18コマ／秒で収録しています。';
+ get('#caption').textContent='通路の波紋と、窓に残る雨粒。カメラと背景を固定し、水の動きだけを毎秒18コマで描画した6秒の映像です。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -188,7 +191,7 @@ function select(i){
 function change(m){
  mode=m;
  stopMovie();
- const split=scene===10&&m===3;
+ const split=scene===12&&m===3;
  watch.hidden=!clip||!split;
  get('#layers').hidden=!split;
  get('#readout').hidden=split;
@@ -196,10 +199,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.16.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.17.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.16.0';
- get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.17.0 のブラウザ描画です。'):(m===3?'左が v0.16.0、右が v0.17.0。境界を動かして車内と車外で変化を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.17.0';
+ get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.18.0 のブラウザ描画です。'):(m===3?'左が v0.17.0、右が v0.18.0。境界を動かして車内と車外で変化を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -233,5 +236,5 @@ addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1);
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
   e.preventDefault();select((scene+(e.key==='ArrowRight'?1:-1)+shots.length)%shots.length)
  }});
-select(10);change(3);
+select(12);change(3);
 </script></html>

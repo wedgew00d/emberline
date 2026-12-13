@@ -11,7 +11,7 @@ function carLightOptions(){
   leadAxes:leadAxes.flat(),carCentre,bankRay,carGlass,carLens,carScreen,transoms}
 }
 const cabinCode=`
-uniform vec4 cabin;
+uniform vec4 cabin,drench;
 uniform float windowCast,fogOn;
 uniform vec3 carCentre,bankRay,carGlass,transoms;
 uniform mat3 leadAxes,carScreen;
@@ -285,6 +285,27 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
   float under=1.-smoothstep(0.,.195,length(max(off-vec2(.35,.24),0.)));
   glint*=1.-under*.87;
   lit*=1.-.64*under;
+ }
+ // Local response on upholstered edges, dull brass and chipped enamel.
+ if(drench.x>0.&&depth<24.){
+  float humid=drench.x*drench.w*(1.-smoothstep(10.,24.,depth));
+  if(cloth){
+   float wick=1.-smoothstep(1.415,1.59,p.y+.077*age+.041*sin(p.x*11.));
+   lit*=1.-humid*(.38*wick+.18*smoothstep(1.2,1.48,az));
+  }else if(metal||wall||ivory){
+   vec2 uv=vec2(p.x+.41*p.z,p.y-.24*p.z);
+   float stroke=noise(uv*vec2(187.,8.));
+   float nick=noise(uv*vec2(18.,344.));
+   float grit=textureLod(noiseMap,(uv*178.+.5)/512.,max(0.,log2(max(.01,foot*192.)))).r;
+   float fine=1.-smoothstep(.0028,.009,foot);
+   float film=humid*(.16+.84*fine)*smoothstep(.24,.79,.41*stroke+.35*grit+.24*age);
+   vec3 H=normalize(v+normalize(vec3(.48,.35,sign(n.z+.001))));
+   float line=pow(sat(dot(n,H)),19.);
+   lit*=1.-film*(metal?.09:.27);
+   glint*=1.+humid*(.24+.32*(nick-.46)*fine);
+   glint+=vec3(1.,.615,.287)*(.061+.66*lift+.51*day+.73*lamp)*film*
+     ((metal?.31:.09)*line+fine*smoothstep(.718,.91,grit)*(.022+.056*edge)*(.21+.79*line));
+  }
  }
  lit+=glint*atm;
  return mix(scene,max(lit,vec3(.0)),weight);

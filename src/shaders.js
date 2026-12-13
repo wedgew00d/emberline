@@ -24,6 +24,10 @@ flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
 uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
+#ifdef DECK
+uniform vec4 sole;
+out float heightOverDeck;
+#endif
 uniform float formed;
 uniform vec3 fitMask;
 #ifndef SHADOW
@@ -31,6 +35,13 @@ uniform vec3 fitMask;
 #endif
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
+ #ifdef DECK
+ heightOverDeck=dot(p,sole.xyz)-sole.w;
+ float extent=.5*(abs(dot(ax,sole.xyz))+abs(dot(bx,sole.xyz))+abs(dot(cx,sole.xyz)));
+ if(heightOverDeck+extent*(pigment.w>.5?.0009765625:1.)<=0.){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
+ #endif
  bool fine=pigment.w>.5;
  float scale=fine?.0009765625:1.;
  #ifndef SHADOW
@@ -112,6 +123,9 @@ void main(){
   float w=1.-smoothstep(0.,18.,world.y);
   world.xz+=w*vec2(.076,.093)*sin(dot(p.xz,vec2(8.7,.9))+sprayTime*3.1);
  }
+ #ifdef DECK
+ heightOverDeck=dot(world,sole.xyz)-sole.w;
+ #endif
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
@@ -122,6 +136,9 @@ void main(){
 }
 `;
 const boxesFrag=`
+#ifdef DECK
+in float heightOverDeck;
+#endif
 flat in vec3 N;
 flat in vec4 mat;
 in vec2 sideUV;
@@ -132,6 +149,9 @@ layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
 `+plantFragment+`
 void main(){
+ #ifdef DECK
+ if(heightOverDeck<=0.)discard;
+ #endif
  if(sideSize.x<0.){plantInk();return;}
  vec2 gap=(.5-abs(sideUV))*sideSize;
  float d=min(gap.x,gap.y);

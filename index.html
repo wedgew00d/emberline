@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.17.0</title>
+<title>EMBERLINE　水没線　v0.18.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -180,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>濡れ・反射・水滴</h3>
+<div class="selects" id="wetShots"></div>
+<div class="selects" id="wetMode"></div>
+<div class="line"><label for="wetGain">雨の残り方</label><input id="wetGain" type="range" min="0" max="150" step="5" value="100"><output id="wetLevel">100%</output></div>
+<p class="desc">41 は床の反射、42 は車窓の水滴です。F8 で v0.17 と比較。F4 で視点を保ったまま水の動きを再生・停止します。軽量画質では反射を簡略化します。</p>
 <h3>座席・吊り革・内装</h3>
 <div class="selects" id="fitShots"></div>
 <div class="selects" id="fitMode"></div>
@@ -274,7 +279,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.17.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.18.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -3059,6 +3064,41 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   surfaceRelief(p,geom,v,footprint,depth,stone,coat,gap,rust,chip,wet,pool,sh,wear,line,
                 base,n,rough,metal,diffuse);
  }
+ // Capillary darkening and a wet clear coat are separate responses:
+ // damp concrete absorbs light before the pores fill and a specular film forms.
+ float varnish=0.,beading=0.;
+ #ifndef MIRROR
+ if(drench.x>.5&&drench.w>0.&&depth<93.&&(stone||iron||coat||window)){
+  float reach=(1.-smoothstep(48.,93.,depth))*nearMask;
+  float height=p.y-.29*(broad.g-.5)-.18*(pores-.5);
+  float wick=(1.-smoothstep(.09,1.38,height))*(stone?1.:.37);
+  float run=smoothstep(.28,.73,.43*line+.32*broad.g+.25*pores);
+  float exposureWet=sat(drench.w*(.45+.57*up+.43*run)+.2*gap+.14*sill);
+  float soak=max(wick,smoothstep(.17,.88,exposureWet))*reach;
+  float hollow=smoothstep(.42,.59,.52*broad.b+.29*runoff.b+.19*pores);
+  float skin=up*smoothstep(.41,.94,exposureWet)*(.16+.84*hollow);
+  varnish=reach*sat(skin+mix(.38,.77,(iron||coat?1.:0.))*run*exposureWet*(1.-up))*(1.-.78*rust);
+  if(stone)base*=mix(vec3(1.),vec3(.52,.612,.653),soak);
+  if(coat||iron)base*=1.-.22*soak;
+  wet=max(wet,soak);pool=max(pool,varnish*up);
+  rough=mix(rough,stone?.59:.36,.36*soak);
+  rough=mix(rough,.084+.077*(1.-micro),varnish);
+  n=normalize(mix(n,geom,varnish*up*.73));
+  if((coat||iron||window)&&footprint<.014){
+   // Pin droplets to the panel. Vary their size with the smoothness of the finish.
+   vec2 q=uv0*vec2(34.,29.);
+   vec3 id=textureLod(noiseMap,(floor(q)+.5)/512.,0.).rgb;
+   vec2 cap=(fract(q)-.18-.64*id.rg)*vec2(1.,.83)/(.06+.117*id.b);
+   float a=length(cap);
+   float w=clamp(195.*footprint,.1,.94);
+   beading=(1.-smoothstep(1.-w,1.+w,a))*smoothstep(.08,.57,exposureWet-.58*id.g)
+     *(1.-smoothstep(.005,.014,footprint))*(1.-rust);
+   vec3 T=normalize(cross(abs(geom.y)<.91?vec3(0.,1.,0.):vec3(0.,0.,1.),geom));
+   n=normalize(n+(T*cap.x+cross(geom,T)*cap.y)*.68*beading);
+   rough=mix(rough,.103,beading);varnish=max(varnish,beading);
+  }
+ }
+ #endif
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);
@@ -3170,6 +3210,16 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
  if(coat||iron||wet>.23){
   float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);
   color+=env*(.14*gloss+.52*pool)*band*skyOcclusion;
+ }
+ if(varnish>.0001){
+  // Broader across abrasion lines than along them. Preserve the oxide underneath.
+  float streak=exp(-abs(r.y-.18)*9.)*(.26+.74*line);
+  float edgeF=.031+.73*rim;
+  vec3 skyFilm=env*(edgeF+.38*streak)*(.38+.62*skyVis);
+  float sparkle=pow(sat(dot(r,sun)),136.)*sh;
+  float peak=pow(sat(dot(r,normalize(vec3(.26,.46,.88)))),25.);
+  color+=varnish*skyOcclusion*(skyFilm+solar*(.24*sparkle+.047*peak));
+  color+=beading*(vec3(.059,.044,.025)+.18*env)*(.29+.71*sh);
  }
  return max(color,vec3(0.));
 }
@@ -4606,7 +4656,7 @@ function carLightOptions(){
   leadAxes:leadAxes.flat(),carCentre,bankRay,carGlass,carLens,carScreen,transoms}
 }
 const cabinCode=`
-uniform vec4 cabin;
+uniform vec4 cabin,drench;
 uniform float windowCast,fogOn;
 uniform vec3 carCentre,bankRay,carGlass,transoms;
 uniform mat3 leadAxes,carScreen;
@@ -4881,6 +4931,27 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
   glint*=1.-under*.87;
   lit*=1.-.64*under;
  }
+ // Local response on upholstered edges, dull brass and chipped enamel.
+ if(drench.x>0.&&depth<24.){
+  float humid=drench.x*drench.w*(1.-smoothstep(10.,24.,depth));
+  if(cloth){
+   float wick=1.-smoothstep(1.415,1.59,p.y+.077*age+.041*sin(p.x*11.));
+   lit*=1.-humid*(.38*wick+.18*smoothstep(1.2,1.48,az));
+  }else if(metal||wall||ivory){
+   vec2 uv=vec2(p.x+.41*p.z,p.y-.24*p.z);
+   float stroke=noise(uv*vec2(187.,8.));
+   float nick=noise(uv*vec2(18.,344.));
+   float grit=textureLod(noiseMap,(uv*178.+.5)/512.,max(0.,log2(max(.01,foot*192.)))).r;
+   float fine=1.-smoothstep(.0028,.009,foot);
+   float film=humid*(.16+.84*fine)*smoothstep(.24,.79,.41*stroke+.35*grit+.24*age);
+   vec3 H=normalize(v+normalize(vec3(.48,.35,sign(n.z+.001))));
+   float line=pow(sat(dot(n,H)),19.);
+   lit*=1.-film*(metal?.09:.27);
+   glint*=1.+humid*(.24+.32*(nick-.46)*fine);
+   glint+=vec3(1.,.615,.287)*(.061+.66*lift+.51*day+.73*lamp)*film*
+     ((metal?.31:.09)*line+fine*smoothstep(.718,.91,grit)*(.022+.056*edge)*(.21+.79*line));
+  }
+ }
  lit+=glint*atm;
  return mix(scene,max(lit,vec3(.0)),weight);
 }
@@ -4948,6 +5019,10 @@ flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
 uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
+#ifdef DECK
+uniform vec4 sole;
+out float heightOverDeck;
+#endif
 uniform float formed;
 uniform vec3 fitMask;
 #ifndef SHADOW
@@ -4955,6 +5030,13 @@ uniform vec3 fitMask;
 #endif
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
+ #ifdef DECK
+ heightOverDeck=dot(p,sole.xyz)-sole.w;
+ float extent=.5*(abs(dot(ax,sole.xyz))+abs(dot(bx,sole.xyz))+abs(dot(cx,sole.xyz)));
+ if(heightOverDeck+extent*(pigment.w>.5?.0009765625:1.)<=0.){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
+ #endif
  bool fine=pigment.w>.5;
  float scale=fine?.0009765625:1.;
  #ifndef SHADOW
@@ -5036,6 +5118,9 @@ void main(){
   float w=1.-smoothstep(0.,18.,world.y);
   world.xz+=w*vec2(.076,.093)*sin(dot(p.xz,vec2(8.7,.9))+sprayTime*3.1);
  }
+ #ifdef DECK
+ heightOverDeck=dot(world,sole.xyz)-sole.w;
+ #endif
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
@@ -5046,6 +5131,9 @@ void main(){
 }
 `;
 const boxesFrag=`
+#ifdef DECK
+in float heightOverDeck;
+#endif
 flat in vec3 N;
 flat in vec4 mat;
 in vec2 sideUV;
@@ -5056,6 +5144,9 @@ layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
 `+plantFragment+`
 void main(){
+ #ifdef DECK
+ if(heightOverDeck<=0.)discard;
+ #endif
  if(sideSize.x<0.){plantInk();return;}
  vec2 gap=(.5-abs(sideUV))*sideSize;
  float d=min(gap.x,gap.y);
@@ -7467,7 +7558,7 @@ function drawInterior(c,shadow,mirror=false){
  if(!interiorMode())return;
  const masks=fitMasks(c,shadow);
  for(let i=0;i<3;i++){
-  if(!masks[i])continue;
+  if(!masks[i]||c.deck&&c.deck!==saloons[i])continue;
   const {centre,axes}=saloons[i],v=sub(centre,c.eye);
   if(!shadow){
    const d=dot(v,c.b[2]);
@@ -7482,12 +7573,309 @@ function drawInterior(c,shadow,mirror=false){
  G.bindVertexArray(null)
 }
 
+// Only the small area around the nearest coach needs a second resolve.
+// Pass flags are independent of the canal and of the user's cloud setting.
+const wetGlass={mirrored:false,active:false,car:-1};
+function wetMode(){return opt.pbr?opt.moisture:0}
+function moistureOptions(c){
+ const mode=wetMode();
+ const level=clamp(([.24,.09,.55,1,.89][opt.light]+opt.dampness)*opt.wetGain,0,1.25);
+ const drench=[mode&1,(mode>>1)&1,(mode>>2)&1,level];
+ wetGlass.mirrored=wetGlass.active=false;wetGlass.car=-1;
+ if(!(mode&6)||level<=.01||opt.inspect||opt.indirect||opt.lightDebug)return {drench};
+ if(opt.dense)for(const [index,deck] of saloons.entries()){
+  const d=sub(c.eye,deck.centre),[x,y,z]=deck.axes.map(a=>dot(d,a));
+  if(abs(x)>9.56||abs(z)>4.5||y<1.22||y>4.12)continue;
+  const h=deck.axes[1],ground=dot(c.b[2],h)-abs(dot(c.b[0],h))*c.tan[0]-abs(dot(c.b[1],h))*c.tan[1];
+  const inside=abs(z)<1.535&&y<3.34&&x> -7.69;
+  const floor=inside&&ground<-.01;
+  if(!floor&&!drench[2])continue;
+  wetGlass.car=index;wetGlass.active=true;
+  // The light tier keeps the directionally reflected strips and omits the second camera.
+  wetGlass.mirrored=floor&&!!drench[1]&&opt.quality>0;
+  return {drench,deck,floor:+!!floor,mirror:wetGlass.mirrored,resolve:true}
+ }
+ // Restrict the screen-space trace to wet, near-ground exterior shots.
+ wetGlass.active=!!(drench[1]&&level>.29&&opt.quality&&c.eye[1]<32);
+ return {drench,resolve:wetGlass.active}
+}
+function reflectedCoach(c,deck){
+ const normal=deck.axes[1],plane=dot(normal,deck.centre)+1.18;
+ const reflect=v=>sub(v,mul(normal,2*dot(normal,v)));
+ const eye=sub(c.eye,mul(normal,2*(dot(normal,c.eye)-plane)));
+ return {...c,eye,b:c.b.map(reflect),deck,plane:[...normal,plane+.0015]}
+}
+function initMoisture(){
+ wetGlass.clip=createProgram(boxesVert,boxesFrag,'#define DECK');
+ wetGlass.program=createProgram(screen,rainGlass);
+}
+function resolveMoisture(layer,c,t,args,scene){
+ const {deck=saloons[0],floor=0,mirror=false}=layer;
+ // Water already consumed its mirror. Reuse that storage for the tilted floor.
+ const g=target.mirrorG,lit=target.mirror;
+ if(mirror){
+  const ref=reflectedCoach(c,deck);
+  gpass(g,ref,true,t);
+  quad(lit,mirrorLit,{...args,fitMask:fitMasks(ref),eye:ref.eye,cam:ref.b.flat(),depthTex:g.z,
+   albedo:g.t[0],normTex:g.t[1],hasMirror:0,mirrorTex:noiseTex});
+  G.bindTexture(T,lit.t[0]);G.generateMipmap(T);
+ }
+ quad(target.light,wetGlass.program,{...args,wetView:[floor,+mirror,+!!layer.deck],
+  coachOrigin:deck.centre,coachAxes:deck.axes.flat(),litScene:scene.t[0],
+  deckMap:mirror?lit.t[0]:noiseTex});
+}
+const rainGlass=lightCode+`
+uniform vec3 coachOrigin,wetView;
+uniform mat3 coachAxes;
+uniform vec4 drench;
+uniform sampler2D litScene,deckMap,albedo,normTex;
+uniform vec2 res;
+vec3 sampleLit(vec2 tc){return unpackColor(textureLod(litScene,clamp(tc,.001,.999),0.));}
+vec3 hashPane(vec2 i){return textureLod(noiseMap,(mod(i,512.)+.5)/512.,0.).rgb;}
+// Wavefronts are in metres on the tread. The fall and the ring share a
+// period; a smooth envelope hides the reset even when time runs backwards.
+vec3 rainRings(vec2 q,float seed,float start,float rate,float pix){
+ float a=fract(tm*rate+seed);
+ float age=(a-start)*1.58;
+ vec2 off=q+.0028*sin(q.yx*vec2(87.,71.));
+ float r=length(off);
+ float front=r-.236*age;
+ float mask=smoothstep(.0,.06,age)*(1.-smoothstep(.78,1.21,age));
+ mask*=smoothstep(-.127,-.045,front)*(1.-smoothstep(.0,.028,front));
+ mask*=1.-smoothstep(.008,.033,pix);
+ float ridge=sin(front*216.);
+ return vec3(off/max(.013,r)*ridge,pow(max(0.,ridge),6.))*mask;
+}
+vec3 wetFloor(vec3 col,vec3 p,vec3 dir,float depth){
+ vec2 st=p.xz;
+ float size=depth*2.*lens.y/res.y,wet=drench.w;
+ float lod=max(0.,log2(91.*size));
+ vec3 rip=textureLod(noiseMap,st*vec2(5.2,19.)/512.,.0).rgb;
+ vec3 fine=textureLod(noiseMap,st*vec2(38.,113.)/512.,lod).rgb;
+ vec3 grain=textureLod(noiseMap,st*vec2(124.,243.)/512.,lod+.76).rgb;
+ vec3 field=textureLod(noiseMap,(st*vec2(1.07,2.03)+.38*rip.rb)/512.,0.).rgb;
+ float ridges=cos(194.779*st.y)*(1.-smoothstep(.006,.019,size));
+ float strip=1.-smoothstep(.0,.47,abs(st.y));
+ float bed=.46*field.g+.21*field.b+.15*rip.r+.12*fine.g+.06*grain.r+.025*ridges;
+ // Runoff collects between ribs and near the open windows, with islands of dry rubber.
+ float bias=bed+.33*wet+.072*strip-.771;
+ float pool=smoothstep(-.051,.049,bias);
+ float damp=smoothstep(-.247,-.041,bias);
+ float meniscus=1.-smoothstep(.0,.018+size*.4,abs(bias-.011));
+ float fresh=sat(1.17*wet);
+ float contact=1.-smoothstep(.61,.97,abs(st.y));
+ vec3 rings=vec3(0.);
+ if(drench.z>.5&&size<.032){
+  rings=rainRings(st-vec2(-4.956,-.408),.178,.048,.501,size)
+       +rainRings(st-vec2(-5.23,.423),.29,.093,.347,size)
+       +rainRings(st-vec2(-3.72,.169),.31,.027,.7,size)
+       +rainRings(st-vec2(-1.6,-.38),.85,.05,.437,size)
+       +rainRings(st-vec2(2.03,.46),.28,.032,.535,size);
+  pool=max(pool,.74*length(rings.xy));
+ }
+ if(drench.y<.5){
+  return col+vec3(.43,.285,.134)*rings.z*fresh*.81;
+ }
+ float opacity=(.089+.32*damp+.57*pool)*fresh*contact;
+ vec2 slope=(.0035*(rip.rg-.5)+.0055*(fine.gb-.5)+.0015*(grain.rr-.5));
+ slope+=vec2(.0024*ridges,.0016*sin(st.x*101.))+.024*rings.xy;
+ float smoothness=.36*pool+.33*damp+.31*grain.g;
+ vec2 spread=slope*(1.48-.85*pool)*min(1.,3.1/depth);
+ vec2 stR=clamp(uv+spread,.001,.999);
+ vec3 reflection;
+ if(wetView.y>.5){
+  float mip=.09+1.82*(1.-smoothness)+.24*lod;
+  reflection=unpackColor(textureLod(deckMap,stR,mip));
+  vec2 smear=vec2(.0008,.0074)*(.45+.64*fine.g);
+  vec3 broad=unpackColor(textureLod(deckMap,stR+smear,mip+1.37));
+  broad+=unpackColor(textureLod(deckMap,stR-smear,mip+1.37));
+  reflection=reflection*.77+broad*.16;
+ }else{
+  // Mobile fallback: trace the reflected ray to the ceiling and window planes.
+  vec3 r=reflect(dir,normalize(vec3(slope.y,1.,slope.x)));
+  float t=(3.206-p.y)/max(.01,r.y);
+  vec3 lamp=p+t*r;
+  float i=floor((lamp.x+8.31)/1.64+.5);
+  float hot=(i==3.||i==7.||i==10.)?1.:.062;
+  float lobe=(1.-smoothstep(.08,.29,abs(lamp.x+8.31-i*1.64)))*(1.-smoothstep(.41,.85,abs(lamp.z)));
+  vec3 w=p+r*(1.54-sign(r.z)*p.z)/max(.01,abs(r.z));
+  float pane=smoothstep(2.16,2.37,w.y)*(1.-smoothstep(3.09,3.32,w.y))*(1.-night);
+  reflection=vec3(.17,.25,.32)*pane+vec3(1.,.51,.13)*(hot*lobe*1.27+.017);
+ }
+ float grazing=pow(sat(1.+dir.y),4.);
+ float weight=opacity*(.32+.64*grazing);
+ float val=dot(reflection,vec3(.25,.62,.13));
+ float shiny=smoothstep(.052,.42,val);
+ col*=1.-opacity*.52;
+ col+=reflection*weight*(.63+.78*shiny)*(.87+.38*fine.r+.16*ridges);
+ col+=vec3(1.,.68,.32)*fresh*contact*(.017+val*.51)*(.47*meniscus+.16*ridges*ridges*pool);
+ col+=vec3(.43,.285,.134)*rings.z*(.21+shiny*.86)*fresh;
+ return max(col,vec3(0.));
+}
+// Projected beads on actual window planes. The signed distance is in bead radii;
+// the XY channels give the local slope for magnification and the light on the rim.
+vec4 bead(vec2 st,vec2 grid,float density,float pixel){
+ vec2 id=floor(st*grid);
+ vec3 h=hashPane(id);
+ vec2 d=fract(st*grid)-(.19+.62*h.rg);
+ float radius=mix(.048,.191,h.b*h.b);
+ d.y*=.78+.21*h.g;
+ d.x*=1.+.24*d.y/radius;
+ float r=length(d)/radius;
+ float edge=clamp(pixel*grid.x/radius,.022,.88);
+ float a=(1.-smoothstep(1.-edge,1.+edge,r))*smoothstep(.0,.18,density-h.r*.52-h.g*.39);
+ a*=1.-smoothstep(.83,2.,pixel*grid.x/radius);
+ return vec4(d/radius*a,a,0.);
+}
+vec4 rivulet(vec2 st,float seed,float pixel){
+ float stripe=floor(st.x*8.);
+ vec3 h=hashPane(vec2(stripe,seed));
+ float phase=fract(tm*(.105+.223*h.x)+h.y*13.);
+ // Interrupted motion with a pinned contact line and a curved capillary trail.
+ float u=phase+.063*sin(phase*12.56637+6.28*h.z);
+ float y=3.14-1.093*u;
+ float dx=(fract(st.x*8.)-.23-.54*h.z)/8.;
+ dx-=sin(st.y*27.+h.x*13.)*.0046+sin(st.y*67.+h.y*31.)*.0017;
+ float r=.0042+.0059*h.y;
+ vec2 v=vec2(dx,st.y-y)/vec2(r,r*1.57);
+ v.x*=1.+.13*clamp(v.y,-2.,2.);
+ float aa=clamp(pixel/r,.028,.75);
+ float a=1.-smoothstep(1.-aa,1.+aa,length(v));
+ float line=(1.-smoothstep(.00069,.0026+pixel,abs(dx)))*smoothstep(.0,.033,st.y-y)
+            *(1.-smoothstep(.056,.48,st.y-y))*(.81+.155*sin(st.y*136.+h.x*17.));
+ float alive=smoothstep(.02,.09,phase)*(1.-smoothstep(.80,.996,phase));
+ return vec4(v*a+vec2(clamp(dx*477.,-1.,1.)*line,0.),a+.66*line,line)*alive;
+}
+vec3 windowDrops(vec3 col,vec3 start,vec3 dir,float limit){
+ if(abs(dir.z)<.09)return col;
+ // One pane remains in each pair. The windows on the leaf-heavy side
+ // have a different set of surviving panes. Mullions stay dry in this pass.
+ float side=abs(start.z)>1.61?sign(start.z):sign(dir.z);
+ float t=(side*1.61-start.z)/dir.z;
+ if(t<.045||t>=limit-.002||t>8.)return col;
+ vec2 st=start.xy+t*dir.xy;
+ float a=abs(st.x);
+ if(a<1.081||a>4.918||st.y<2.193||st.y>3.018)return col;
+ bool inner=a<3.;
+ float centre=inner?1.99:4.01;
+ float keep=side<0.?1.:-1.;
+ if((a-centre)*keep<.029||abs(a-3.)<.139)return col;
+ float border=min(min(abs(a-centre)-.029,abs(a-3.)-.139),min(min(a-1.081,4.918-a),min(st.y-2.193,3.018-st.y)));
+ float pixel=t*2.*lens.y/(res.y*max(.25,abs(dir.z)));
+ float density=sat(drench.w*(.94+.14*rain));
+ float daylight=(1.-night)*(1.-.42*rain);
+ float coverage=(1.-smoothstep(3.6,8.,t))*smoothstep(.045,.59,density);
+ if(coverage<=0.)return col;
+ // The optical map stays on the pane when the viewer moves. Offset the
+ // mobile drops along gravity on the rolled coach; leave pinned droplets fixed.
+ vec2 q=vec2(st.x+side*8.3,st.y);
+ vec4 large=bead(q,vec2(21.,17.),density,pixel);
+ vec4 small=bead(q+25.121,vec2(49.,45.),density*.93,pixel);
+ vec4 dust=bead(q-11.359,vec2(118.,109.),density*.81,pixel);
+ vec4 flow=rivulet(vec2(q.x-.102*st.y*coachAxes[0].y/.101823,st.y),side*61.,pixel);
+ vec4 b=mix(small,large,large.z);
+ b=mix(dust*.74,b,b.z);
+ b=mix(b,flow,sat(flow.z*1.71));
+ vec2 n=b.xy;
+ float edge=1.-smoothstep(.0,.048,border);
+ float smear=noise(vec2(q.x*118.,q.y*2.1));
+ float dirt=noise(q*372.);
+ float veil=.026+.046*smoothstep(.62,.93,smear)+edge*(.06+.16*dirt);
+ vec3 tint=vec3(.196,.242,.24)*(.48+.52*(1.-night));
+ vec3 sheet=mix(col*vec3(.947,.976,.956),tint,veil);
+ sheet+=vec3(.26,.153,.053)*edge*edge*(.35+.65*dirt)*(.19+daylight);
+ if(b.z>.003){
+  vec3 worldAxis=coachAxes*vec3(n,0.);
+  vec2 axis=(worldAxis*cam).xy;
+  vec2 shift=-axis*vec2(lens.y/lens.x,1.)*clamp(.048/t,.018,.094);
+  vec2 tc=clamp(uv+shift,.001,.999);
+  // Reject foreground leakage at a post, window edge or a nearby ivy leaf.
+  float z=dist(textureLod(depthTex,tc,0.).r);
+  if(z*length(ray(tc))<t-.001)tc=uv;
+  vec3 under=sampleLit(tc);
+  float lobe=smoothstep(.42,1.,dot(n,vec2(.32,.95)));
+  float caustic=smoothstep(.29,.85,dot(n,vec2(-.29,-.96)));
+  vec3 ref=mix(under*.51,col*.84,.16);
+  ref*=1.-.54*smoothstep(.42,.83,length(n));
+  ref+=vec3(1.,.8,.47)*(pow(lobe,2.)*1.64+.97*caustic+.13*b.w)*(.16+.84*daylight);
+  sheet=mix(sheet,ref,sat(b.z+.24*b.w));
+ }
+ return mix(col,sheet,coverage);
+}
+// A bounded depth march fills only confident hits on upward exterior surfaces.
+// Never replace the fallback sky with clamped off-screen colour.
+vec3 traceWet(vec3 col,vec3 p,vec3 n,float depth){
+ float farWeight=1.-smoothstep(15.,34.,depth);
+ vec3 field=textureLod(noiseMap,p.xz*1.41/512.,0.).rgb;
+ vec3 grain=textureLod(noiseMap,p.xz*17./512.,max(0.,log2(depth*.071))).rgb;
+ float pool=smoothstep(.39,.61,.49*field.b+.31*field.g+.2*grain.r+.28*(drench.w-.78));
+ if(pool<.025)return col;
+ vec3 h=normalize(mix(n,vec3(0.,1.,0.),.63)+.028*(grain-.5));
+ vec3 v=normalize(eye-p);
+ vec3 r=reflect(-v,h);
+ if(r.y<=.073)return col;
+ float thick=.028+.0017*depth;
+ vec3 a=p-eye+h*thick;
+ float previous=.0;
+ for(int j=0;j<15;j++){
+  float t=.14+.073*float(j*(j+1));
+  vec3 q=(a+t*r)*cam;
+  if(q.z<=nearP)break;
+  vec2 tc=.5+.5*(q.xy/(lens*q.z)+jit);
+  float border=min(min(tc.x,tc.y),min(1.-tc.x,1.-tc.y));
+  if(border<.004)break;
+  float gap=q.z-dist(textureLod(depthTex,tc,0.).r);
+  if(gap>.0){
+   float fade=1.-smoothstep(.08,.29+t*.107,gap);
+   if(fade<.01)break;
+   for(int i=0;i<3;i++){
+    float mid=.5*(previous+t);
+    q=(a+mid*r)*cam;
+    vec2 tap=.5+.5*(q.xy/(lens*q.z)+jit);
+    if(q.z>dist(textureLod(depthTex,tap,0.).r)){tc=tap;t=mid;}
+    else previous=mid;
+   }
+   float fresnel=.09+.47*pow(1.-sat(dot(v,h)),3.);
+   float confidence=fade*farWeight*smoothstep(.003,.084,border)*(1.-smoothstep(8.,15.,t));
+   vec3 reflected=(sampleLit(tc)*2.+sampleLit(tc+vec2(1.,1.6)/res)+sampleLit(tc-vec2(1.,1.6)/res))*.25;
+   return mix(col,min(reflected,vec3(2.4)),confidence*fresnel*pool);
+  }
+  previous=t;
+ }
+ return col;
+}
+void main(){
+ float depth=dist(texture(depthTex,uv).r);
+ vec3 r=ray(uv),dir=normalize(r)*coachAxes;
+ vec3 eyeLocal=(eye-coachOrigin)*coachAxes;
+ vec3 col=sampleLit(uv);
+ float limit=length(r)*depth;
+ if(wetView.x>.5&&limit<21.&&dir.y<-.001){
+  vec3 p=eyeLocal+limit*dir;
+  if(abs(p.y-1.18)<.004&&abs(p.z)<1.45&&abs(p.x)<9.35&&
+    (int(255.*texture(albedo,uv).a+.5)&31)==16&&
+    dot(texture(normTex,uv).xyz*2.-1.,coachAxes[1])>.82)
+   col=wetFloor(col,p,dir,depth);
+ }
+ if(wetView.z>.5){
+  if(drench.z>.5)col=windowDrops(col,eyeLocal,dir,limit);
+ }else if(depth<34.){
+  int m=int(texture(albedo,uv).a*255.+.5)&31;
+  vec3 n=texture(normTex,uv).xyz*2.-1.;
+  vec3 p=eye+r*depth;
+  if(p.y>.02&&n.y>.74&&(m==0||m==1||m==13||m==17||m==20||m==25))
+   col=traceWet(col,p,normalize(n),depth);
+ }
+ outC=packColor(col,1.);
+}
+`;
+
 const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:"high-performance",preserveDrawingBuffer:false});
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -7640,9 +8028,13 @@ function drawCity(c,isShadow=0,reflection=false){
  if(a.edition&&a.edition!==(opt.dense&&opt.ruins?2:1))continue;
  if(a.growth&&!opt.grove)continue;
  if(!fine&&opt.dense&&a.proxy)continue;
- if(fine&&(reflection||isShadow)&&a.lod>0)break;
+ if(fine&&(reflection||isShadow)&&a.lod>(c.deck?2:0))break;
  v[0]=a.center[0]-p[0];v[1]=a.center[1]-p[1];v[2]=a.center[2]-p[2];
  let R=a.rad;
+ if(c.deck){
+  const range=fine?(a.lod?13:25):46;
+  if(dot(v,v)>(range+R)**2||dot(a.center,c.deck.axes[1])+R<=c.plane[3])continue
+ }
  if(fine&&a.lod>0&&dot(v,v)>(radii[a.lod]*gain+R)**2)continue;
  let Z=dot(v,f);
  if(reflection&&(a.lod===3||a.lod===2&&Z>95+R))continue;
@@ -7699,6 +8091,7 @@ const lights=[
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
 function initGPU(){
  geo=createProgram(boxesVert,boxesFrag);
+ initMoisture();
  shadow=createProgram(boxesVert,'void main(){}','#define SHADOW');
  mirrorLit=createProgram(screen,shadeFrag+shadeEnd,'#define MIRROR');
  fastLit=createProgram(screen,shadeFrag+shadeEnd,'#define FAST');
@@ -7735,7 +8128,8 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(c.deck?wetGlass.clip:geo,{sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ if(c.deck){drawInterior(c,false,true);return}
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
  drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t)
 }
@@ -7756,7 +8150,8 @@ function render(p,look,fov,t){
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
  const power=opt.local?opt.power:0;
- let args={fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
+ const layer=moistureOptions(c);
+ let args={drench:layer.drench,fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
  proximity:[opt.amb&&opt.crevice?power:0,opt.spill&&(opt.gi||opt.indirect)?power*opt.gain:0,+useWorks(),opt.lightDebug],organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
@@ -7774,8 +8169,10 @@ function render(p,look,fov,t){
   quad(tar.softAir,cleanAir,{sourceAir:tar.fog.t[0]});
   args.fogTex=tar.softAir.t[0]
  }
- quad(tar.light,fast?fastLit:lightLit,args);
  const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
+ // Reuse the new history target until resolve. The previous frame is never overwritten here.
+ quad(layer.resolve?dst:tar.light,fast?fastLit:lightLit,args);
+ if(layer.resolve)resolveMoisture(layer,c,t,args,dst);
  let weight=opt.taa?Math.min(.895,history/(history+1)):0;
  if(walker&&previous)weight*=1.-.88*clamp((1-dot(c.b[2],previous.b[2]))*1120);
  quad(dst,fast?cheapTAA:combine,{...args,inputTex:tar.light.t[0],oldTex:old.t[0],lastEye:last.eye,lastCam:last.b.flat(),lastJit:last.jit,lastLens:last.tan,blend:weight});
@@ -7833,6 +8230,8 @@ const paths=[
 const cabinViews=[["雨上がりの客室", [4.9170606, 17.9679776, -45.6868975], [8.3814373, 18.0201963, -43.4735816], 67, [6.0199414, 18.1478171, -45.2984241], [9.3471618, 18.1220195, -43.2063583], 65],
  ["窓辺の座席", [9.8795235, 18.564977, -43.192954], [9.0946209, 17.9655993, -45.06169], 54, [9.1460076, 18.4210099, -43.2998556], [8.8971107, 17.8197489, -45.2293726], 56]];
 paths.push(...cabinViews);
+const wetViews=[["雨の残る通路", [5.77060643, 17.30482109, -44.91438019], [9.70955754, 17.78425522, -43.46824496], 65, [6.27253948, 17.34194604, -44.66481065], [10.19823618, 17.88106833, -43.20249996], 67], ["車窓を伝う雫", [9.75563919, 18.59827215, -44.61914761], [9.68032867, 18.42695333, -46.87518799], 64, [9.95341908, 18.6375849, -44.52919972], [9.80573516, 18.45712542, -46.81823311], 66]];
+paths.push(...wetViews);
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
  const [,a,b,c,x,y,z]=paths[i],p=mix3(a,x,u),q=mix3(b,y,u);
@@ -8312,7 +8711,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -8350,7 +8749,7 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study='fit',lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
+let study='wet',lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
 const cabinPresets=[0,1,2,4,7];
 const cabinLabels=['v0.15 の描画','室内の陰影のみ','窓の透過光のみ','局所照明のみ','すべて'];
 const cabinShots=[
@@ -8358,11 +8757,23 @@ const cabinShots=[
  [36,.55,4,'蔦越しの車内'],[38,.78,2,'月夜の車内'],
  [12,.82,1,'午後の車窓'],[38,.3,3,'雨音と灯り']
 ];
+const wetShots=[
+ [40,.5,4,'雨の残る通路'],[41,.5,4,'車窓を伝う雫'],[38,.5,4,'雨上がりの客室'],[40,.46,2,'月夜の水たまり'],
+ [34,.7,4,'濡れたコンクリート'],[36,.55,3,'雨の車体'],[39,.5,4,'窓辺の座席'],[41,.5,3,'降り続く雨']
+];
+const wetLabels=['v0.17 の描画','湿潤材質のみ','反射のみ','水滴・波紋','すべて'];
+function setWet(mode,flash=false){
+ study='wet';if(mode)lastWet=mode;
+ Object.assign(opt,{moisture:mode,interior:7,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(wetLabels[cabinPresets.indexOf(mode)],1000)
+}
+function toggleWet(){setWet(wetMode()?0:lastWet,true)}
 const fitShots=[cabinShots[1],cabinShots[0],[39,.1,4,'吊り革と窓枠'],cabinShots[3],cabinShots[2],cabinShots[5]];
 const fitLabels=['v0.16 の描画','座席のみ','吊り革・手すり','内張り・金具','内装すべて'];
 function setFit(mode,flash=false){
  study='fit';if(mode)lastFit=mode;
- Object.assign(opt,{interior:mode,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{moisture:0,interior:mode,cabin:7,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(fitLabels[cabinPresets.indexOf(mode)],1000)
 }
@@ -8370,13 +8781,13 @@ function toggleFit(){setFit(interiorMode()?0:lastFit,true)}
 function cabinMode(){return opt.dense&&opt.pbr?opt.cabin:0}
 function setCabin(mode,flash=false){
  study='cabin';if(mode)lastCabin=mode;
- Object.assign(opt,{interior:0,cabin:mode,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{moisture:0,interior:0,cabin:mode,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(cabinLabels[cabinPresets.indexOf(mode)],1000)
 }
 function toggleCabin(){setCabin(cabinMode()?0:lastCabin,true)}
 function cabinTime(){
- if(study!=='fit')study='cabin';
+ if(study!=='fit'&&study!=='wet')study='cabin';
  playing=false;opt.freeze=!opt.freeze;
  resumeAfterFreeze=false;history=0;sync();panel(false);
  notify(opt.freeze?'時間停止　F4':'カメラ固定　光と風を再生中',1000)
@@ -8390,7 +8801,7 @@ const windViews=[
 ];
 function windMode(){return canopyMode()===3?opt.foliage:0}
 function setWind(mode,flash=false){
- study='wind';opt.interior=0;opt.cabin=0;if(mode)lastWind=mode;
+ study='wind';opt.moisture=0;opt.interior=0;opt.cabin=0;if(mode)lastWind=mode;
  Object.assign(opt,{foliage:mode,leafLight:true,colonies:true,trained:true,organic:true,grove:true,dense:true,
   lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
@@ -8526,7 +8937,9 @@ function sync(){
  for(let [slider,label] of [['gustLevel','gustVal'],['breeze','breezeVal']]){
   $(slider).value=Math.round(opt.breeze*100);$(label).textContent=$(slider).value+'%';
  }
- $('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
+ $('wetGain').value=Math.round(opt.wetGain*100);
+ $('wetGain').disabled=!wetMode();$('wetLevel').textContent=$('wetGain').value+'%';
+ $('wetTime').textContent=$('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
  $('windowGain').disabled=!(cabinMode()&2);
  $('windowGain').value=Math.round(opt.windowGain*100);
  $('windowVal').textContent=$('windowGain').value+'%';
@@ -8534,17 +8947,17 @@ function sync(){
  $('ageAmount').disabled=!opt.aging||!opt.pbr;
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
- $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ const damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
- const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
+ $('swapFinish').setAttribute('aria-label',damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -8664,6 +9077,15 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ cabinPresets.forEach((m,i)=>button('wetMode',wetLabels[i],()=>setWet(m)));
+ button('wetMode','固定して再生',()=>{study='wet';cabinTime()}).id='wetTime';
+ $('wetGain').oninput=e=>{opt.wetGain=+e.target.value*.01;history=0;sync()};
+ for(const [i,u,l,name] of wetShots)button('wetShots','<small>'+(i+1)+'</small>'+name,()=>{
+  const mode=study==='wet'?opt.moisture:lastWet;
+  Object.assign(opt,{foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true});
+  setWet(mode);setSky(true);setLight(l,true);opt.freeze=true;resumeAfterFreeze=true;
+  select(i,u,false);panel(false)
+ });
  cabinPresets.forEach((m,i)=>button('fitMode',fitLabels[i],()=>setFit(m)));
  button('fitMode','固定して再生',()=>{study='fit';cabinTime()}).id='fitTime';
  for(const [i,u,l,name] of fitShots)button('fitShots','<small>'+(i+1)+'</small>'+name,()=>{
@@ -8673,7 +9095,7 @@ function makeControls(){
   select(i,u,false);panel(false)
  });
  cabinPresets.forEach((m,i)=>button('cabinMode',cabinLabels[i],()=>setCabin(m)));
- button('cabinMode','固定して再生',cabinTime).id='cabinTime';
+ button('cabinMode','固定して再生',()=>{study='cabin';cabinTime()}).id='cabinTime';
  for(const [i,u,l,name] of cabinShots)button('cabinShots','<small>'+(i+1)+'</small>'+name,()=>{
   const mode=study==='cabin'?opt.cabin:lastCabin;
   Object.assign(opt,{foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true});
@@ -8700,7 +9122,7 @@ function makeControls(){
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -8785,7 +9207,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -8861,7 +9283,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

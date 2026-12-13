@@ -26,7 +26,7 @@ const digest=crypto.createHash('sha256').update(Buffer.concat(baseline.sort(Buff
 assert.equal(digest,'80f5d855ec2ab8642662ee06ad9ae4cf7c61d80a2ac2155ab212ca7ba816f556');
 baseline.length=0;
 console.log({count,towers,trees,cells:bins.size,bounds});
-assert.equal(paths.length,40);
+assert.equal(paths.length,42);
 assert.equal(seed,13351254);
 assert.equal(proxyCount,478);
 assert.equal(fineCount,1834907);
@@ -148,7 +148,7 @@ for(let i=0;i<paths.length;i++){
    }
   }
   for(let bin of baseCells){
-   // Distant car proxies fill the interior and are never drawn on the two inside paths.
+   // Distant car proxies fill the interior and are never drawn on the four inside paths.
    if(i>=38&&bin.proxy)continue;
    if(p.some((x,k)=>x<bin.min[k]-4||x>bin.max[k]+4))continue;
    let arr=bin.items;
