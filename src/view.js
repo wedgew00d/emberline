@@ -54,7 +54,24 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study='close',lastClose=3;
+let study='canopy',lastClose=3,lastCanopy=3;
+const crownLabels=['v0.13 の描画','群生のみ','光のみ','光＋群生'];
+const crownViews=[
+ [36,.55,1,'雨樋の若葉'],[12,.82,1,'車窓の蔦'],[28,.16,1,'高架の緑'],[24,.66,1,'藤の房'],
+ [26,.54,0,'風の花野'],[22,.065,0,'黄葉の大樹'],[36,.55,4,'雨上がり'],[12,.82,2,'夜の車窓']
+];
+function canopyMode(){
+ return nearFoliage()?(+opt.colonies+2*opt.leafLight):0
+}
+function setCanopy(mode,flash=false){
+ study='canopy';
+ if(mode)lastCanopy=mode;
+ Object.assign(opt,{colonies:!!(mode&1),leafLight:!!(mode&2),trained:true,organic:true,grove:true,dense:true,
+  lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(crownLabels[mode],1050)
+}
+function toggleCanopy(){setCanopy(canopyMode()?0:lastCanopy,true)}
 const closeViews=[
  [12,.82,1,'車窓の蔦'],[36,.55,1,'雨樋の若葉'],[34,.7,1,'床版の裂け目'],[37,.46,1,'砕石と鉄筋'],
  [26,.54,0,'風の花野'],[28,.16,1,'高架の緑'],[24,.66,1,'藤の房'],[22,.065,0,'黄葉の大樹']
@@ -158,16 +175,16 @@ function sync(){
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
  $('swapFinish').hidden=!opt.freeze||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ const canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ $('swapFinish').setAttribute('aria-label',canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
  const viewId=(type,views)=>study!==type||free||walker||!opt.freeze?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -267,7 +284,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;study='local';Object.assign(opt,{lightDebug:0,local:true,crevice:true,spill:true,power:1,amb:true,gi:true,indirect:false,formed:true,organic:true,aging:true,patinaGain:1,pbr:true,dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;study='canopy';Object.assign(opt,{colonies:true,leafLight:true,trained:true,micro:true,lightDebug:0,local:true,crevice:true,spill:true,power:1,amb:true,gi:true,indirect:false,formed:true,organic:true,aging:true,patinaGain:1,pbr:true,dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -287,18 +304,19 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ crownLabels.forEach((label,i)=>button('crownMode',label,()=>setCanopy(i)));
  closeLabels.forEach((label,i)=>button('closeMode',label,()=>setClose(i)));
  ['従来の光','接触陰影のみ','局所間接光のみ','陰影＋間接光'].forEach((name,i)=>button('localMode',name,()=>setLocal(i)));
  ['完成画','接触マスク','反射光'].forEach((name,i)=>button('lightLayers',name,()=>inspectLocal(i)));
  $('localPower').oninput=e=>{opt.power=+e.target.value*.01;if(!localMode())setLocal(3);else{history=0;sync()}};
- for(const [container,views,activate] of [['closeShots',closeViews,()=>setClose(closeMode())],['localShots',workViews,()=>{opt.formed=true;opt.dense=true;setLocal(localMode()||3)}],['workShots',workViews,()=>setWorks(opt.formed)],['plantShots',botanicViews,()=>setOrganic(opt.organic)],['samples',finishViews,()=>setAging(opt.aging)]]){
+ for(const [container,views,activate] of [['crownShots',crownViews,()=>setCanopy(nearFoliage()?canopyMode():lastCanopy)],['closeShots',closeViews,()=>setClose(closeMode())],['localShots',workViews,()=>{opt.formed=true;opt.dense=true;setLocal(localMode()||3)}],['workShots',workViews,()=>setWorks(opt.formed)],['plantShots',botanicViews,()=>setOrganic(opt.organic)],['samples',finishViews,()=>setAging(opt.aging)]]){
   for(const [i,u,l,name] of views)button(container,'<small>'+(i+1)+'</small>'+name,()=>{
    activate();setGrove(true);setSky(true);setLight(l,true);opt.ruins=true;
    if(!opt.freeze)freeze();
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -383,7 +401,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -459,7 +477,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({canopy:{...canopyStats,mode:canopyMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

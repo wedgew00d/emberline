@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.13.0</title>
+<title>EMBERLINE　水没線　v0.14.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -134,14 +134,14 @@ body.locked .screen *{pointer-events:none!important}
 @media(min-width:720px){#swapFinish{position:static;margin-right:auto}}
 @media(max-width:550px){#swapFinish{bottom:65px;padding:0 9px}}
 #panel #study{grid-template-columns:1.56fr 1fr;margin-top:6px}
-#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots),#panel #edition,#panel #aging,#panel #plantMode,#panel #workMode,#panel #closeMode,#panel #localMode,#panel #skyMode{grid-template-columns:1fr 1fr}
-:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
-:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots) small,#picks small{font-size:10px;color:#dfb17f}
-:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
-:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots) div{text-align:left}
+#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots),#panel #edition,#panel #aging,#panel #plantMode,#panel #workMode,#panel #crownMode,#panel #closeMode,#panel #localMode,#panel #skyMode{grid-template-columns:1fr 1fr}
+:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
+:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots) small,#picks small{font-size:10px;color:#dfb17f}
+:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
+:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots) div{text-align:left}
 #panel :is(#airSettings,#garden) input{width:min(38vw,132px)}
 #panel :is(#airSettings,#garden) output{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-@media(max-width:360px){:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#closeShots) button,#picks button{gap:3px;padding:4px;font-size:11px}}
+@media(max-width:360px){:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#crownShots,#closeShots) button,#picks button{gap:3px;padding:4px;font-size:11px}}
 @media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
@@ -180,6 +180,10 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>葉の光と群生</h3>
+<div class="selects" id="crownMode"></div>
+<div class="selects" id="crownShots"></div>
+<p class="desc">視点を選ぶと時間が止まります。画面の切替ボタンか F2 で v0.13 と比較。T で風を再生します。</p>
 <h3>表面の凹凸と枝葉</h3>
 <div class="selects" id="closeMode"></div>
 <div class="selects" id="closeShots"></div>
@@ -256,7 +260,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.13.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.14.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});

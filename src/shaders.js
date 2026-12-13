@@ -390,16 +390,26 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+localCode+surfaceCode+`
+`+localCode+canopyCode+surfaceCode+`
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ receiverID=0.;
+ if(mat==3&&leafLight>.5&&edge>.12){
+  float bits=floor(edge*255.+.5);
+  receiverID=(1.+8.*(floor(bits/32.)-1.)+floor(sill*7.+.5))/255.;
+  sill=mod(bits,32.)/31.;
+  edge=0.;
+ }
  bool slender=mat==27;if(slender)mat=1;
  bool honey=mat==22,petal=mat==23;
  if(honey||petal||mat==24)mat=3;
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
- float sh=shade(p,n)*aperture(p);
+ vec2 lobes=crownCover(p);
+ vec2 cover=vec2(0.);
+ if(leafLight>.5&&mat==3&&receiverID==0.)cover=boughShade(p);
+ float sh=shade(p,n)*aperture(p)*(1.-.94*lobes.x)*(1.-.87*cover.x);
  #ifndef MIRROR
  // Screen-space refinement inside one shadow texel, plus a short range extension for thin structures.
  if(contactOn>.5 && sh>.02 && z<132. && nl>.02){
@@ -618,6 +628,47 @@ float sig=length(p-vec3(1.67,16.,60.7));
   else base*=vec3(.87,.83,.79);
  }
  if(giOnly>.5)return gi*base*2.6;
+ if(leafLight>.5){
+  // The train roof screens direct sunlight. Sky reflected from the open
+  // bank lights the outboard leaves, casting a softer second silhouette.
+  float day=(1.-night*.92)*(1.-.79*overcast);
+  float bank=sat(dot(n,openBank));
+  float bankLight=(1.-lobes.y)*day;
+  float local=leafRange*(1.-smoothstep(6.,11.,length(p-crownOrigin)));
+  if(mat==3||mat==19||mat==9){
+   float thin=smoothstep(.13,.96,sill);
+   float window=sat(.43+.57*dot(rd,sun));
+   float through=sat(-dot(n,sun)*.68+.32);
+   float cuticle=pow(sat(dot(refl,openBank)),25.);
+   float exposed=sat(.15+.85*ao);
+   float skySide=sat(.18+.62*bank+.27*max(n.y,0.));
+   float tips=thin*thin*(.3+.7*window);
+   vec3 dye=honey?vec3(1.,.59,.14):petal?vec3(.75,.52,1.):vec3(.82,.91,.18);
+   // Thin margins transmit more than the central rib. The interior of
+   // the crown receives a cool return even when both light paths close.
+   float inside=max(.72*lobes.x,lobes.y);
+   float fill=local*(1.-lobes.y)*(.74+.26*(1.-lobes.x))*(petal?.16:receiverID==0.?.41:1.);
+   diffuse*=mix(vec3(1.),vec3(.55,.65,.81),local)*mix(vec3(1.),vec3(.28,.35,.47),inside);
+   if(!honey&&!petal)base*=mix(vec3(1.),vec3(.69,.79,.86),.36+.64*local);
+   diffuse+=dye*solar*sh*(.034+.36*tips)*(1.-.71*max(al.r,al.g))*(.17+.8*through);
+   diffuse+=vec3(1.,.69,.27)*day*fill*skySide*(.31+.43*thin);
+   emit+=(petal?vec3(.71,.44,1.):vec3(1.,.81,.16))*day*fill*(.003+.38*tips)*(.23+.77*skySide);
+   emit+=day*vec3(1.,.85,.58)*(.16*pow(rs,36.)*sh+.32*cuticle*local*bankLight*(receiverID==0.?.39:1.))*exposed;
+   diffuse*=mix(vec3(1.),vec3(.19,.28,.35),cover.y*(honey?.79:1.));
+   emit*=1.-.72*cover.y;
+   float pack=1.-smoothstep(.21,.86,ao);
+   if(honey||petal||mat==19)diffuse*=1.-.34*pack;
+  }else if(local>0.){
+   diffuse*=1.-lobes.y*(.44+.32*day);
+   if(solid){
+    diffuse+=vec3(.81,.56,.29)*bankLight*local*(.23+.77*bank)*ao;
+    // A broad warm reflection from the open bank breaks up across paint.
+    if(mat==10||mat==11||mat==17||mat==20){
+     emit+=base*vec3(.39,.27,.12)*bankLight*local*(.25+.75*bank)*(.35+.65*ao);
+    }
+   }
+  }
+ }
  diffuse*=1.-tight*(.38-.23*sh*nl);
  if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
  vec3 color=base*diffuse+emit;

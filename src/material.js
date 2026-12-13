@@ -87,6 +87,7 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
    if(honey)base*=mix(vec3(1.),vec3(1.05,1.09,.91),amount);
    else if(petal)base*=mix(vec3(1.),vec3(1.37,1.021,.99),amount);
    else{
+    amount*=1.-.33*leafLight;
     float value=dot(base,vec3(.26,.66,.08));
     vec3 olive=mix(base,vec3(value),.27)*vec3(1.12,.76,.67);
     olive.r+=.139*base.g;

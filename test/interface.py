@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0130.html').resolve().as_uri()
+url=Path('output/Emberline-v0140.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,17 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ p.locator('#crownMode button').nth(1).click()
+ assert p.evaluate('canopyMode()===1&&!opt.leafLight')
+ p.locator('#crownMode button').nth(2).click()
+ p.locator('#crownShots button').first.click()
+ assert p.evaluate('canopyMode()===2&&index===36&&opt.freeze&&progress===.55')
+ p.keyboard.press('F2')
+ assert p.evaluate('canopyMode()===0&&opt.freeze')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('canopyMode()===2&&opt.freeze')
+ p.keyboard.press('g')
+ p.locator('#crownMode button').nth(3).click()
  p.locator('#closeMode button').nth(1).click()
  assert p.evaluate('closeMode()===1&&!opt.trained')
  p.locator('#closeMode button').nth(2).click()

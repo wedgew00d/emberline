@@ -101,7 +101,7 @@ function uploadBotany(){
 // three connected segments. Broadleaf tufts get three radial planes, fixed to
 // world-space branches. No billboarding and no per-frame CPU rebuilding.
 const plantVertex=`
-uniform float organic,trained,replaceNear;
+uniform float organic,trained,replaceNear,colonies;
 float budHash(vec3 p){
  vec3 q=fract(p*vec3(.7417,.5431,.6139));q+=dot(q,q.yzx+19.19);
  return fract((q.x+q.z)*q.y);
@@ -204,6 +204,13 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
   leafProject(p+outward*.5*f+axis*st.x+back*st.y+sway);return true;
  }
  // A broad crown, single heart-shaped leaf, drooping floret or hanging vine.
+ // Nearby shoots open into a common fan. Keep the three attachment
+ // points fixed while varying the extent and pitch of individual blades.
+ float stand=0.;
+ if(colonies>.5){
+  stand=.5+.25*sin(dot(p,vec3(2.31,1.78,.56)))+.25*cos(dot(p,vec3(-.78,.59,3.12)));
+  phi=mix(phi,stand*6.283,.54);
+ }
  float angle=phi+id*2.0944;
  vec3 radial=vec3(cos(angle),0.,sin(angle));
  vec3 right=vec3(-radial.z,0.,radial.x);
@@ -225,6 +232,13 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
    // the other two planes at the centre of the lamina.
    w*=.83;
   }
+ }
+ if(colonies>.5){
+  float flush=smoothstep(.17,.84,stand);
+  float habit=bloom?.75+.44*flush:ivy?.8+.32*flush:.61+.61*flush;
+  w*=habit*(.91+.18*fract(id*.73+s));
+  h*=mix(1.,habit,tassel?.47:.63);
+  ink.rgb*=mix(vec3(.76,.87,.91),vec3(1.09,1.04,.96),flush);
  }
  vec3 center=p+radial*size*(ivy?.13:spray?.201:.245);
  center.y+=span.y*(fract(strand+id*.41)-.5)*(ivy?.05:.53);
