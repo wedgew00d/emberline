@@ -1,7 +1,7 @@
 """Read back the shadow atlas and verify weather in a fixed, reproducible shot."""
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0100.html').resolve().as_uri()+'?test&q=0'
+url=Path('output/Emberline-v0110.html').resolve().as_uri()+'?test&q=0'
 with sync_playwright() as pw:
  b=launch(pw)
  p=b.new_page(viewport=dict(width=384,height=216))

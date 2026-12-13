@@ -148,6 +148,8 @@ function cab(front){
  for(let i=-6;i<=6;i++)box(i*.239,1.027,.387,.04,.04,.048,iron,STEEL)
 }
 function truck(x){
+ worksPlan.bogies.push([sitePoint([x,0,0]),basisM]);
+ proxyBlocks(()=>{
  box(x,.264,0,3.37,.421,1.92,0x2f302f,STEEL);
  for(let d of [-1,1]){
   let u=x+d*1.049;
@@ -164,6 +166,7 @@ function truck(x){
    for(let j=0;j<6;j++)box(x+d*.556,.143+.076*j,s*1.393,.284,.043,.28,0x8f7258,STEEL)
   }
  }
+ });
 }
 
 // Girder webs, expansion joints, conduits, insulated supports and shear faces.

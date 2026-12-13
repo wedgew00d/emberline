@@ -35,6 +35,7 @@ function packDetail(x,y,z,w,h,d,c,m,axes){
   cell.min[k]=Math.min(cell.min[k],p-r);cell.max[k]=Math.max(cell.max[k],p+r)
  }
  let t=i*4+30;page.u[t]=c>>16;page.u[t+1]=c>>8;page.u[t+2]=c;page.u[t+3]=m+128;page.u[t+4]=g?radii[g]:0;page.u[t+5]=flex;
+ if(meshProxy)(page.mesh??=[]).push(t+3);
  page.used+=9;cell.n++;fineCount++;detailHistogram[g]++
 }
 const census={base:0,detailed:0,living:0,delta:0,treeDelta:0};

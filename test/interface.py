@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0100.html').resolve().as_uri()
+url=Path('output/Emberline-v0110.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,13 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ p.locator('#workShots button').first.click()
+ assert p.evaluate("index===34&&progress===.7&&opt.freeze&&useWorks()")
+ p.keyboard.press('-')
+ assert p.evaluate("!useWorks()&&opt.organic&&opt.aging&&opt.freeze")
+ p.locator('#swapFinish').click()
+ assert p.evaluate("useWorks()&&index===34&&progress===.7")
+ p.keyboard.press('g')
  p.locator('#mask').select_option(index=6)
  assert p.evaluate("opt.inspect===6")
  p.locator('#plantShots button').nth(2).click()
@@ -62,7 +69,7 @@ def test(w,h,mobile,cut,b):
  p.keyboard.press('[')
  assert p.evaluate("!demo.stats().organic && progress===.66")
  p.keyboard.press(']')
- assert p.evaluate("opt.organic && plantStudy")
+ assert p.evaluate("opt.organic && study==='plants'")
  p.locator('#swapFinish').click()
  assert p.evaluate("!opt.organic && $('materialName').textContent==='ボクセル'")
  p.locator('#swapFinish').click()

@@ -24,6 +24,7 @@ flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
 uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
+uniform float formed;
 #ifndef SHADOW
 `+plantVertex+`
 #endif
@@ -50,6 +51,11 @@ void main(){
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
+ // Bit 6 marks only blocks replaced by the structural mesh. Bit 7 is LOD encoding.
+ if(ink.w>.19){
+  if(formed>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
+  ink.w-=64./255.;
+ }
  int i=gl_VertexID/4;
  vec3 A=i==0?b:i==1?c:a;
  vec3 B=i==0?c:i==1?a:b;

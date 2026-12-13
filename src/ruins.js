@@ -70,16 +70,43 @@ function planRuin(x,z,w,d,h){
 function splitOriginals(){
  for(let [key,b] of [...bins]){
   if(!b.retired)continue;
-  let keep=[],old=[];
-  for(let j=0;j<b.items.length;j+=14)
-   (b.retired.has(j)?old:keep).push(...b.items.slice(j,j+14));
-  delete b.retired;
+  let keep=[],old=[],mesh;
+  for(let j=0;j<b.items.length;j+=14){
+   const dst=b.retired.has(j)?old:keep;
+   if(dst===keep&&b.mesh?.has(j))(mesh??=new Set()).add(keep.length);
+   dst.push(...b.items.slice(j,j+14))
+  }
+  delete b.retired;delete b.mesh;
   bins.set(key+1e9,{...b,items:old,edition:1});b.items=keep;
+  if(mesh)b.mesh=mesh;
   if(!keep.length)bins.delete(key)
  }
 }
 const slate=[0x726860,0xa89e8b,0x9f9382,0xb2a691,0x8a837a,0x665e59],
  scaleRust=[0x57382e,0x80432d,0xa3542f,0x613626,0x594b3e];
+// Preserve the exact old blocks for collision, GI and a reversible render.
+// Retain only world-space anchors for the surface generator. No extra RNG here.
+const worksPlan={rocks:[],bars:[],cables:[],bogies:[]};
+function proxyBlocks(fn){
+ const old=meshProxy;meshProxy=true;
+ try{fn()}finally{meshProxy=old}
+}
+function sitePoint(p){return add(origin,apply(basisM,p))}
+function rubble(x,y,z,w,h,d,c){
+ worksPlan.rocks.push([sitePoint([x,y,z]),basisM,w,h,d,c]);
+ proxyBlocks(()=>box(x,y,z,w,h,d,c))
+}
+function captureCable(a,b,sag,w,color,steps,main=false){
+ worksPlan.cables.push([sitePoint(a),sitePoint(b),sag,w,color,main]);
+ if(main)return;
+ proxyBlocks(()=>{
+  let prev=a;
+  for(let i=1;i<=steps;i++){
+   let f=i/steps,p=mix3(a,b,f);p[1]-=4*sag*f*(1-f);
+   beam(prev,p,w,w,color);prev=p
+  }
+ })
+}
 function bent(a,b,r,c=iron,k=STEEL){beam(a,b,r,r,c,k)}
 function strut(a,b,w,h,c=iron){
  let u=norm(sub(b,a)),s=norm(cross(u,abs(u[2])>.93?I[0]:I[2]));
@@ -97,19 +124,26 @@ function tails(at,dir,n,L,scale=1){
   let k=add(p,mul(dir,l*.36));
   let q=add(k,[range(-.21,.18)*l,-l*range(.15,.61),range(-.22,.18)*l]);
   let tip=add(q,[range(-.16,.16)*l,-l*range(.15,.62),range(-.17,.22)*l]);
+  worksPlan.bars.push([[p,k,q,tip].map(sitePoint),r,c]);
+  proxyBlocks(()=>{
   layer(i===0?0:1,()=>{bent(p,k,r,c);bent(k,q,r,c);bent(q,tip,r*.88,c)});
   if(i%2===0)layer(2,()=>{for(let j=0;j<7;j++)box(...mix3(k,q,j/7),r*1.39,r*.52,r*1.39,tint(c,1.5),STEEL)});
+  });
   stats80.ribs++
  }
 }
 // The slab was cast in courses. Each fractured face has one correlated
 // profile for the top plane, two exposed strata, aggregate and bent steel.
+function deckBreak(sign,z){
+ return (sign<0?13:9)+.14+1.31*sin(z*.94+sign*.75)+.52*sin(2.33*z+.18)+.27*cos(z*5.32)
+}
 function spanEnd(sign){
  const L=sign<0?13:9,X=L+4.25;
- const edge=z=>L+.14+1.31*sin(z*.94+sign*.75)+.52*sin(2.33*z+.18)+.27*cos(z*5.32);
+ const edge=z=>deckBreak(sign,z);
  const steps=35,dz=10.36/steps;
  for(let i=0;i<steps;i++){
   let z=-5.18+(i+.5)*dz,e=edge(z);
+  proxyBlocks(()=>{
   for(let j=0;j<4;j++){
    let offset=[.69,.2,.06,-.16][j],x=e+offset+range(-.34,.27),y=14.82+j*.465;
    let c=tint(pick(slate),[.64,.84,.79,1.13][j]);
@@ -125,6 +159,7 @@ function spanEnd(sign){
     }))
    }
   }
+  });
   if(i%2===0)tails([sign*(e+.12),i%4?15.21:16.41,z],[-sign,.02,.08],int(2,4),range(1.27,3.37));
   if(i%4===0){
    let p=[sign*(e+.38),15.34,z],q=[sign*(e-.58),14.3,z-.22];
@@ -136,10 +171,10 @@ function spanEnd(sign){
   let z=range(-4.98,5.02),x=edge(z)+range(.03,1.55),size=range(.21,.85);
   if(sign>0&&abs(z-.55)<1.94)continue;
   layer(0,()=>place([x*sign,16.72,z],compose(yaw(range(-.56,.56)),roll(range(-.71,.6))),()=>{
-   box(0,0,0,size*1.73,size*.69,size,pick(slate));
+   rubble(0,0,0,size*1.73,size*.69,size,pick(slate));
    for(let j=0;j<7;j++){
     let u=range(.09,.45)*size;
-    layer(2,()=>box(range(-.76,.76)*size,size*.33,range(-.5,.5)*size,u,u*.81,u,pick(slate)))
+    layer(2,()=>rubble(range(-.76,.76)*size,size*.33,range(-.5,.5)*size,u,u*.81,u,pick(slate)))
    }
   }))
  }
@@ -150,7 +185,7 @@ function spanEnd(sign){
    strut([sign*X,14.78,z],[sign*(e+.42),14.04,z],.32,.42);
    for(let k=0;k<8;k++){
     let f=k/8,p=mix3(a,b,f),s=range(.31,1.01);
-    box(...add(p,[0,-.45,0]),s,range(.64,1.28),.27,pick(slate));
+    rubble(...add(p,[0,-.45,0]),s,range(.64,1.28),.27,pick(slate));
     if(k%2===0)tails(p,[-sign,0,.32*side],2,2.35)
    }
   });
@@ -173,10 +208,11 @@ function spanEnd(sign){
 function stitchGap(){
  for(let j=0;j<4;j++){
   let z=3.84-j*1.22,a=[-14.7,15.06,z],b=[10.66,15.31,z+.6],sag=[4.68,8.5,6.1,7.25][j],last=a;
+  captureCable(a,b,sag,.081+.019*j,0x2c2726,37,true);
   for(let i=1;i<=37;i++){
    let t=i/37,p=mix3(a,b,t);p[1]-=4*sag*t*(1-t);
-   layer(0,()=>bent(last,p,.081+.019*j,0x2c2726));
-   if(i%8===3)layer(1,()=>box(...p,.23,.24,.22,pick(scaleRust),STEEL));
+   proxyBlocks(()=>layer(0,()=>bent(last,p,.081+.019*j,0x2c2726)));
+   if(i%8===3)proxyBlocks(()=>layer(1,()=>box(...p,.23,.24,.22,pick(scaleRust),STEEL)));
    if(i===6+j*2||i===29-j)tails(p,[.21,0,.19],2,range(.42,2.17),.59);
    last=p
   }
@@ -304,7 +340,7 @@ function brokenFloor({cuts,W,D,h,roof}){
      box(0,0,-4,length,.48,8.24,pick(slate));
      box(0,-.36,-1.3,length,.32,.36,iron,STEEL);
      for(let a=-length/2;a<length/2;a+=.53){
-      box(a,0,range(-.14,.13),.59,range(.15,.56),range(.18,.72),pick(slate))
+      rubble(a,0,range(-.14,.13),.59,range(.15,.56),range(.18,.72),pick(slate))
      }
     }));
     if(near){
@@ -312,7 +348,7 @@ function brokenFloor({cuts,W,D,h,roof}){
      layer(1,()=>{
       for(let j=0;j<9;j++){
        let s=range(.21,.91);
-       box(px+range(-.43,.43)*length,y+s*.23,e-range(.1,2.1),s,s*.73,s*1.12,pick(slate))
+       rubble(px+range(-.43,.43)*length,y+s*.23,e-range(.1,2.1),s,s*.73,s*1.12,pick(slate))
       }
      });
      if(chance(.45))cable([-w*.54,y+3,0],[w*.54,y+2.93,-.28],range(.9,4.2),.074,iron,12)
@@ -331,11 +367,11 @@ function lip(x,y,z,w,c,broken){
  for(let k=0;k<12;k++){
   let p=x+w*((k+.5)/12-.5),s=w/12;
   let d=broken?range(-.21,.46):.1;
-  layer(0,()=>box(p,y-.11,z+d*.5,s+.003,.51+range(-.16,.14),.65+d,tint(c,range(.67,1.08))));
+  layer(0,()=>rubble(p,y-.11,z+d*.5,s+.003,.51+range(-.16,.14),.65+d,tint(c,range(.67,1.08))));
   layer(1,()=>{
    for(let j=0;j<5;j++){
     let t=range(.077,.24);
-    box(p+range(-.19,.19),y+range(-.37,.16),z+.31+d,t,t*.74,t,pick(slate))
+    rubble(p+range(-.19,.19),y+range(-.37,.16),z+.31+d,t,t*.74,t,pick(slate))
    }
   })
  }
@@ -407,7 +443,7 @@ function annex(levels,right){
    if(ripped)layer(1,()=>{
     for(let k=0;k<16;k++){
      let s=range(.11,.72);
-     place([x+range(-2.45,2.45),y+.17,z-range(.16,2.7)],yaw(rand()*3),()=>box(0,0,0,s*1.25,s*.58,s,pick(slate)))
+     place([x+range(-2.45,2.45),y+.17,z-range(.16,2.7)],yaw(rand()*3),()=>rubble(0,0,0,s*1.25,s*.58,s,pick(slate)))
     }
     cable([x-2.61,y+3.84,-.32],[x+2.61,y+3.73,-.44],range(1,3.8),.041,iron,12)
    });
@@ -476,16 +512,16 @@ function riverside(){
     }
     for(let i=0;i<7;i++){
      let a=s<0?-17.2:13.4;
-     box(a+i*s*.9,16.48,5.54,.88,range(.34,.72),.51,pick(slate))
+     rubble(a+i*s*.9,16.48,5.54,.88,range(.34,.72),.51,pick(slate))
     }
     for(let i=0;i<7;i++){
      let u=s*((s<0?13.35:9.84)+i*.6);
      place([u,15.96+range(-.39,.27),5.11],compose(yaw(range(-.26,.32)),roll(range(-.7,.55))),()=>{
       const stone=pick([0xad9a81,0x978775,0xc8bba5,0x82776c]);
-      box(0,0,0,range(.6,1.38),range(.71,1.81),range(.98,1.54),stone);
+      rubble(0,0,0,range(.6,1.38),range(.71,1.81),range(.98,1.54),stone);
       for(let a=0;a<11;a++){
        const w=range(.12,.52);
-       box(range(-.43,.44),range(-.64,.65),range(.4,.71),w,w*.8,w,tint(stone,range(.62,1.22)))
+       rubble(range(-.43,.44),range(-.64,.65),range(.4,.71),w,w*.8,w,tint(stone,range(.62,1.22)))
       }
       if(i%3===1)tails([0,-.44,.41],[-s*.65,-.54,.3],3,1.78)
      })

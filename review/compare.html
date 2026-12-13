@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜植生の形を比べる</title>
+<title>EMBERLINE　水没線｜構造物を比べる</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -83,15 +83,15 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.10.0　 /　 WEBGL 2　 /　 植生の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.11.0　 /　 WEBGL 2　 /　 構造物の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.9.0</button><button>v0.10.0</button><button>目標画</button><button>形状を比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.10.0</button><button>v0.11.0</button><button>目標画</button><button>形状を比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.10.0 ブラウザ描画"><img id="old" alt="更新前の v0.9.0">
-<div class="tag" id="before">v0.9.0</div>
-<div class="tag" id="after">v0.10.0</div>
+<img id="next" alt="v0.11.0 ブラウザ描画"><img id="old" alt="更新前の v0.10.0">
+<div class="tag" id="before">v0.10.0</div>
+<div class="tag" id="after">v0.11.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
 </div>
@@ -101,12 +101,12 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['23','黄葉の大樹','夕景の中で、光が透ける樹冠の縁と、幹の奥に見える空の形を見比べられます。'],
- ['29','高架の緑','左の屋根から垂れる蔦と、崩れた床版に広がる下草。列車と建築は同じボクセルのままです。'],
- ['13','車窓の蔦','車両の赤い塗膜を背景に、葉先の曲がりと葉脈が見えます。ガラスや車内の見え方にも注目してください。'],
- ['25','藤の房','ひと房の輪郭、花の間から透けて見える鋼材、周囲の緑との明暗差を比較できます。'],
- ['11','橋脚の下','橋脚の上を伝う蔦の流れと、長く伸びた藤の房を下から見上げます。'],
- ['27','風の花野','逆光を受ける穂先、花びら、草の葉をホームの床すれすれから見比べられます。']
+ ['23','夕景の全景','橋の間を渡るケーブルの太さと垂れ方、両端の床版の輪郭を確認できます。'],
+ ['29','崩れた高架','藤の左にあるコンクリートの断面と、朱色の列車の下にのぞく車輪を見比べてください。'],
+ ['35','床版の裂け目','左は台車のばねと車軸、右は割れたコンクリートと露出した鉄筋。両方の版で同じ位置にカメラを置いています。'],
+ ['36','宙を渡る線','ケーブルの芯に巻いた6本の線と、金具の端でほどけた細い線を観察できます。'],
+ ['30','西棟の断面','床の縁と窓の奥の瓦礫に注目。鉄筋の曲がりや先端に当たる光も比較できます。'],
+ ['33','橋桁の真下','下から見上げて、橋脚の暗がりに垂れる鉄筋とケーブルを比較できます。']
 ];
 const plates=/*DATA*/;
 const get=s=>document.querySelector(s),nav=get('nav'),bar=get('input'),buttons=[...document.querySelectorAll('.tools button')];
@@ -127,10 +127,10 @@ function change(m){
  mode=m;
  const target=m===2||m===4;
  get('#old').src=plates[target?2:0][scene];
- get('#old').alt=target?'目標画　生成イメージ':'v0.9.0 ブラウザ描画';
+ get('#old').alt=target?'目標画　生成イメージ':'v0.10.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=target?'目標画 · i2i':'v0.9.0';
- get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'高架の近景の目標画です。画像生成による参考画像です。'):'左は画像生成による目標画、右は v0.10.0 のブラウザ描画です。'):(m===3?'左はボクセル植生、右はハイブリッド植生。境界を左右に動かして比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=target?'目標画 · i2i':'v0.10.0';
+ get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'高架の近景の目標画です。画像生成による参考画像です。'):'左は画像生成による目標画、右は v0.11.0 のブラウザ描画です。'):(m===3?'左はボクセル、右はメッシュを併用した構造物です。境界を左右に動かして比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -159,5 +159,5 @@ shots.forEach((s,i)=>{
  img.src=plates[1][i];img.alt='';b.append(img,s[1]);b.onclick=()=>select(i);nav.append(b)
 });
 addEventListener('keydown',e=>{if(/^[1-6]$/.test(e.key))select(+e.key-1)});
-select(1);change(3);
+select(2);change(3);
 </script></html>

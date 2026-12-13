@@ -6,7 +6,7 @@ leaf=[0x91a83c,0x4f8326,0x396e3b,0x61983b,0x9fac3c,0x356042,0x7b9f51,0x467642],
 autumn=[0xcf570c,0xaf320f,0x932607,0xc97113],mistSources=[];
 // The unmodified generators retain the v0.7 random sequence. Only the
 // objects cut by a demolition volume need an alternate representation.
-let edition=0,cutSet=null;
+let edition=0,cutSet=null,meshProxy=false;
 const bins=new Map(),plantOrder=new Set();let count=0,towers=0,trees=0,origin=[0,0,0],basisM=I,farLevel=0;
 function place(p,m,fn){const a=origin,b=basisM;origin=add(a,apply(b,p));basisM=compose(b,m);fn();origin=a;basisM=b}
 function put(x,y,z,w,h,d,c,m=0,axes=basisM){
@@ -22,6 +22,7 @@ function put(x,y,z,w,h,d,c,m=0,axes=basisM){
  let cell=lod>=2?20:64;let key=edition*1e9+(carProxy?1e8:0)+(floor(x/cell)+100)*100000+(floor(z/cell)+100)*100+floor(y/cell)*5+lod,bin=bins.get(key);
  if(!bin){plantOrder.add(carProxy?key-1e8:key);bin={edition,proxy:carProxy,items:[],min:[1e5,1e5,1e5],max:[-1e5,-1e5,-1e5],lod};bins.set(key,bin)}
  let a=axes[0],b=axes[1],e=axes[2];
+ if(meshProxy)(bin.mesh??=new Set()).add(bin.items.length);
  if(replace)(bin.retired??=new Set()).add(bin.items.length);
  bin.items.push(x,y,z,a[0]*w,a[1]*w,a[2]*w,b[0]*h,b[1]*h,b[2]*h,e[0]*d,e[1]*d,e[2]*d,c,m);
  let p=[x,y,z];for(let i=0;i<3;i++){let r=.5*(abs(a[i]*w)+abs(b[i]*h)+abs(e[i]*d));bin.min[i]=Math.min(bin.min[i],p[i]-r);bin.max[i]=Math.max(bin.max[i],p[i]+r)}
@@ -36,6 +37,9 @@ function beam(p,q,w,d,c,m=STEEL){
  put(...add(origin,apply(basisM,mix3(p,q,.5))),w,Math.hypot(...v)+w*.25,d,c,m,compose(basisM,[r,u,cross(r,u)]))
 }
 function cable(p,q,k,t=.053,c=dark,N=16){
+ if(typeof captureCable==='function'&&!cutSet&&(edition===2||Math.hypot(...sub(p,q))>32&&p[1]===23.82)){
+  captureCable(p,q,k,t,c,N);return
+ }
  let a=p;for(let i=1;i<=N;i++){let f=i/N,b=mix3(p,q,f);b[1]-=4*k*f*(1-f);beam(a,b,t,t,c);a=b}
 }
 function pole(x,y,z,h=9){
