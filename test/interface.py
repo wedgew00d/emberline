@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v070.html').resolve().as_uri()
+url=Path('output/Emberline-v080.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -22,7 +22,9 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate('!opt.dense && demo.stats().count===177569 && opt.freeze')
  if w>450:p.locator('#density').click()
  else:p.keyboard.press('v')
- assert p.evaluate('opt.dense && demo.stats().count===2227764 && opt.freeze')
+ assert p.evaluate('opt.dense && demo.stats().ruins && demo.stats().count===2151514 && opt.freeze')
+ p.keyboard.press('.')
+ assert p.evaluate('!demo.stats().ruins && demo.stats().count===2227764 && opt.freeze')
  p.keyboard.press(',')
  assert p.evaluate('opt.dense && !opt.grove && demo.stats().count===2011998 && opt.freeze')
  p.keyboard.press(',')
@@ -51,6 +53,17 @@ def test(w,h,mobile,cut,b):
  p.screenshot(path=f'test/menu{w}.jpg',quality=93)
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
+ p.locator('#breaks button').first.click()
+ assert p.evaluate('opt.ruins && index===28 && opt.light===1 && $("panel").hidden')
+ p.keyboard.press("g")
+ p.locator("#frame23").click()
+ assert p.evaluate('opt.freeze && !playing && index===22 && opt.light===0 && progress===.065')
+ p.keyboard.press("g")
+ for i in [0,1]:
+  p.locator("#edition button").nth(i).click()
+  assert p.evaluate('i=>opt.ruins===!!i && opt.freeze && progress===.065 && index===22',i)
+ p.locator('#holdStudy').click()
+ assert p.evaluate('!opt.freeze && playing')
  p.locator('#garden summary').click()
  p.locator('#breeze').focus()
  p.keyboard.press('End')

@@ -2,7 +2,7 @@
 from chrome import *
 from pathlib import Path
 
-url=Path("output/Emberline-v070.html").resolve().as_uri()+"?test&q=0"
+url=Path("output/Emberline-v080.html").resolve().as_uri()+"?test&q=0"
 with sync_playwright() as pw:
  b=launch(pw)
  for fallback in [False,True]:

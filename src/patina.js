@@ -83,11 +83,12 @@ function smallGrowth(){
  let dx=range(-.61,.61),dy=range(-.37,.56),dz=range(-.63,.63);
  if(j%3==0)dy=.51;else if(j%3==1)dz=pick([-1,1])*.497;else dx=pick([-1,1])*.51;
  let k=s*range(.112,.41);
- clusters.push([x+dx*s,y+dy*h,z+dz*d,k*range(.7,1.48),k*range(.53,1.34),k*range(.78,1.32),tint(a[i+12],range(.56,1.17)+dy*.28),LEAF])
+ clusters.push([b.retired?.has(i)?1:0,x+dx*s,y+dy*h,z+dz*d,k*range(.7,1.48),k*range(.53,1.34),k*range(.78,1.32),tint(a[i+12],range(.56,1.17)+dy*.28),LEAF])
  }
  }
  }
- for(let v of clusters)box(...v);
+ const retiredCluster={clip:()=>true};
+ for(let [e,...v] of clusters){cutSet=e?retiredCluster:null;box(...v)}cutSet=null;
 }
 function roots(){
  for(let i=0;i<178;i++){

@@ -16,7 +16,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -50,11 +50,17 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
+function setRuins(on,feedback=false){
+ opt.dense=true;opt.ruins=!!on;history=0;sync();
+ if(feedback)notify(on?'v0.8.0　崩落後':'v0.7.0　旧構造',1050)
+}
 function switchDensity(){
  opt.dense=!opt.dense;history=0;sync();
  notify((opt.dense?'超高密度':'元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
 }
 function sync(){
+ $('holdStudy').textContent=opt.freeze?'時間を進める':'時間を止める';
+ press($('holdStudy'),opt.freeze);
  $('density').textContent=opt.dense?'細密':'標準';press($('density'),opt.dense);
  press($('gi'),opt.gi);press($('walk'),!!walker);body.classList.toggle('walk',!!walker);
  $('gi').textContent=opt.indirect?'GIのみ':'GI';
@@ -71,7 +77,7 @@ function sync(){
  for(const k of ['fall','lichen'])buttons[k].disabled=!opt.dense||!opt.grove||k==='lichen'&&!opt.pbr;
  $('breeze').disabled=!opt.wind;
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -170,7 +176,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;Object.assign(opt,{dense:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;Object.assign(opt,{dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -181,10 +187,17 @@ function makeControls(){
  initPilot(button);
  for(let i=16;i<paths.length;i++){
   const light=skies[i-16];
-  button(i<22?'skyscapes':'forest','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
-   if(i>=22)setGrove(true);setSky(true);setLight(light,i>=22);select(i);panel(false)
+  button(i<22?'skyscapes':i<28?'forest':'breaks','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
+   if(i>=28)opt.ruins=true;if(i>=22)setGrove(true);setSky(true);setLight(light,i>=22);select(i);panel(false)
   })
  }
+ ['v0.7.0　旧構造','v0.8.0　崩落後'].forEach((label,i)=>button('edition',label,()=>setRuins(i)));
+ control($('holdStudy'),freeze);
+ control($('frame23'),()=>{
+  setGrove(true);setSky(true);setLight(0,true);
+  if(!opt.freeze)freeze();
+  select(22,.065,false);resumeAfterFreeze=true;panel(false)
+ });
  ['従来の空','立体雲と霧'].forEach((label,i)=>button('skyMode',label,()=>setSky(i)));
  control($('restoreSky'),resetSky);
  $('breeze').oninput=e=>{opt.breeze=+e.target.value*.01;$('breezeVal').textContent=e.target.value+'%';history=0};
@@ -258,7 +271,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -333,8 +346,8 @@ function show(i=0,t=0,n=1,light=0,u=0){
  return {count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,W,H,err:G.getError()}
 }
 function init(){
- makeCity();plantCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ makeCity();plantCity();rebuildCity();buildSolids();initGPU();
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

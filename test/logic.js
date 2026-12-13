@@ -1,7 +1,7 @@
 // Run in node from project root. No browser or npm modules needed.
 const fs=require('node:fs'),vm=require('node:vm');
 const assert=require('node:assert/strict');
-const src=['math','city','patina','detail','rail','habitat','growth','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const src=['math','city','patina','detail','rail','habitat','growth','ruins','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
 const checks=`
 makeCity();
 assert.equal(count,177569);
@@ -26,7 +26,7 @@ const digest=crypto.createHash('sha256').update(Buffer.concat(baseline.sort(Buff
 assert.equal(digest,'80f5d855ec2ab8642662ee06ad9ae4cf7c61d80a2ac2155ab212ca7ba816f556');
 baseline.length=0;
 console.log({count,towers,trees,cells:bins.size,bounds});
-assert.equal(paths.length,28);
+assert.equal(paths.length,34);
 assert.equal(seed,13351254);
 assert.equal(proxyCount,478);
 assert.equal(fineCount,1834907);
@@ -60,7 +60,24 @@ assert.notEqual(check,motes(2.9,0));
 assert.notEqual(check,motes(2.2,2));
 assert.equal(check,motes(2.2,0));
 assert.equal(seed,13351254);
+rebuildCity();
+assert.equal(seed,13351254);assert.equal(fineSeed,oldFine);
+assert.equal(worldCount(),2227764);
+assert.ok(edition===0&&grade===-1&&!growing&&cutSet===null);
+opt.ruins=true;
+console.log({stats80,census,active:worldCount()});
+assert.equal(worldCount(),2151514);
+assert.equal(stats80.cuts,90);assert.equal(stats80.bays,54);
+assert.ok(stats80.blocks>4000);
+for(const dense of [false,true])for(const grove of [false,true])for(const ruins of [false,true]){
+ Object.assign(opt,{dense,grove,ruins});
+ let present=b=>!b.edition||b.edition===(dense&&ruins?2:1),n=0;
+ for(const cell of bins.values())if(present(cell)&&!(dense&&cell.proxy))n+=cell.items.length/14;
+ if(dense)for(const cell of craft.values())if(present(cell)&&(!cell.growth||grove))n+=cell.n;
+ assert.equal(n,worldCount());
+}
 let packed=0;
+const jointPlates=[],members=[];
 for(const cell of craft.values()){
  let before=packed;
  for(let a of cell.parts){
@@ -69,6 +86,13 @@ for(const cell of craft.values()){
    if(!Number.isFinite(a.f[i]+a.f[i+1]+a.f[i+2]))throw Error("position");
    const id=a.u[i*4+33]-128;
    if(id<0||id>25)throw Error("palette");
+   if(cell.edition===2&&id===STEEL&&cell.lod<=1){
+    const c=a.u[i*4+30]*65536+a.u[i*4+31]*256+a.u[i*4+32];
+    const axes=[6,9,12].map(j=>Array.from(a.s.subarray(2*i+j,2*i+j+3),v=>v/1024));
+    const pos=Array.from(a.f.subarray(i,i+3)),size=axes.map(v=>Math.hypot(...v));
+    if(c===0x784026&&abs(size[0]-.69)<.003)jointPlates.push({pos,axes});
+    if(size[1]>4&&size[2]>.6)members.push({pos,size,axes:axes.map(norm)});
+   }
    for(let k=2*i+6;k<i*2+15;k+=3){
     if(!(a.s[k]||a.s[k+1]||a.s[k+2]))throw Error("zero size")
    }
@@ -78,6 +102,22 @@ for(const cell of craft.values()){
  assert.equal(packed-before,cell.n)
 }
 assert.equal(packed,fineCount);
+// Sample the face of each splice plate, including the two flanges of I-beams.
+assert.equal(jointPlates.length,58);
+for(const {pos,axes} of jointPlates){
+ let contact=false;
+ for(const member of members){
+  const d=sub(pos,member.pos);
+  if(Math.hypot(...d)>member.size[1]*.5+1)continue;
+  for(let i=-6;i<=6&&!contact;i++)for(let j=-6;j<=6;j++){
+   const v=add(d,add(mul(axes[0],i/12),mul(axes[1],j/12)));
+   if(member.axes.every((ax,k)=>abs(dot(ax,v))<=member.size[k]*.5+(k===2?.061:.002))){contact=true;break}
+  }
+  if(contact)break
+ }
+ assert.ok(contact,'Detached plate '+pos)
+}
+console.log('Connected pier joints',jointPlates.length);
 console.log({fineCount,proxyCount,detailHistogram,measure});
 const detail=[...craft.values()];
 const staticCells=[...bins.values()];
@@ -104,7 +144,7 @@ for(let i=0;i<paths.length;i++){
      d+=u*u/L;
      if(d>.09)break
     }
-    if(d<.09){bad++;mark=[j,page.f.slice(k,k+3)]}
+    if(d<.09){if(!bad)console.log('hit',i+1,j,Array.from(page.f.slice(k,k+3)),cell.edition);bad++;mark=[j,page.f.slice(k,k+3)]}
    }
   }
   for(let bin of baseCells){

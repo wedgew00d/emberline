@@ -156,7 +156,7 @@ function plantCity(){
  fineSeed=734952;growing=true;
  extra(()=>{
   place([0,0,-48],yaw(.39),()=>{
-   oldTree();pier(-22,true);pier(19,false)
+   edition=1;oldTree();edition=0;pier(-22,true);pier(19,false)
   });
   overhangs();meadows()
  });
@@ -174,6 +174,7 @@ function overhangs(){
   if(!(roof||apron||abs(h-.54)<.005&&abs(w-4)<.01&&d>3.6))continue;
   if(!chance(apron?.69:roof?.42:.48))continue;
   let far=Math.hypot(a[i],a[i+2])>150;
+  edition=cell.retired?.has(i)?1:0;
   place(a.slice(i,i+3),[norm(a.slice(i+3,i+6)),norm(a.slice(i+6,i+9)),norm(a.slice(i+9,i+12))],()=>{
    let x=range(-.18,.18)*w,y=h*.5,z=d*.5,H=range(4,11)*(roof?1:.59);
    if(chance(.62)){
@@ -198,7 +199,7 @@ function overhangs(){
      if(!far)layer(1,()=>box(X+.28,Y+.26,depth+.47,a*range(.49,1.17),a*.88,a*.82,pick(jade),LEAF))
     }
    }
-  })
+  });edition=0
  }
 }
 // Stems and plumes store the same root height. At a shared vertex the

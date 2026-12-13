@@ -168,6 +168,7 @@ function truck(x){
 
 // Girder webs, expansion joints, conduits, insulated supports and shear faces.
 function trestle(){
+ if(typeof planDeck==="function")cutSet=planDeck();
  for(let side of [-1,1]){
   let end=side<0?13:9;
   for(let i=end;i<102;i++){
@@ -219,6 +220,7 @@ function trestle(){
    }
   })
  }
+ cutSet=null;
  for(let p of [-86,-54,-22,19,51,83]){
   for(let sign of [-1,1])place([p,0,0],yaw(sign<0?PI:0),()=>{
    let pal=[0x626153,0x716858,0x918571,0x7d7465,0x927961];
@@ -232,11 +234,16 @@ function trestle(){
      box(k*(1.47-v),9.21,4.83,.164,10.23,.159,rust,STEEL);
      for(let j=0;j<7;j++)box(k*(1.47-v),4.57+j*1.49,4.84,.222,.166,.213,iron,STEEL)
     }
+    // Retire plates along with their old supports. Their replacements
+    // are positioned by matching brace endpoints in pierPlates().
+    const oldOnly=sign<0||p===-22&&k===1||p===19&&k===-1;
+    if(oldOnly)edition=1;
     for(let j=0;j<5;j++){
      let x=k*(3.44+j*1.87),y=8.72+j*1.377;
      box(x,y,4.64,.69,.721,.091,0x784026,STEEL);
      for(let dx of [-.23,.23])for(let dy of [-.212,.212])box(x+dx,y+dy,4.706,.079,.084,.072,alum,STEEL)
     }
+    if(oldOnly)edition=0
    }
    layer(1,()=>{
     for(let j=0;j<16;j++){

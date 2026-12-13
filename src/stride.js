@@ -10,11 +10,11 @@ const starts=[
  ['水没街路',[-7.65,-.17,13],.08,.117],
  ['列車の屋根',railPoint(40,21.31,-.34),.39-PI/2,-.075]
 ];
-function addCollider(x,y,z,axes,dims,mat){
+function addCollider(x,y,z,axes,dims,mat,version=0){
  const half=dims.map(v=>v*.5);
  const ext=[0,1,2].map(j=>axes.reduce((sum,a,i)=>sum+abs(a[j])*half[i],0));
  if(x+ext[0]<-177||x-ext[0]>177||z+ext[2]<-238||z-ext[2]>137||y+ext[1]<-.25)return;
- let o={x,y,z,lo:y-ext[1],hi:y+ext[1],axes,half,mat,radii:axes.map(a=>Math.hypot(a[0],a[2]))};
+ let o={x,y,z,version,lo:y-ext[1],hi:y+ext[1],axes,half,mat,radii:axes.map(a=>Math.hypot(a[0],a[2]))};
  let R=feetRadius+.12;
  for(let i=floor((x-ext[0]-R)/6);i<=floor((x+ext[0]+R)/6);i++){
   for(let k=floor((z-ext[2]-R)/6);k<=floor((z+ext[2]+R)/6);k++){
@@ -39,7 +39,7 @@ function buildSolids(){
    if(mat===TRUNK&&sorted[1]<.195)continue;
    if(mat===STEEL&&sorted[1]<.16&&Math.abs(a[k+7]/dims[1])<.87&&dims[0]<1.36)continue;
    if(mat===ROAD&&dims[0]>44)dims[1]+=.108;
-   addCollider(a[k],a[k+1],a[k+2],axes.map(norm),dims,mat)
+   addCollider(a[k],a[k+1],a[k+2],axes.map(norm),dims,mat,cell.edition)
   }
  }
  // Thick woody cores only. The flexible leaves never catch the player.
@@ -49,7 +49,7 @@ function buildSolids(){
    const a=i*2+6,axes=[0,3,6].map(k=>Array.from(page.s.subarray(a+k,a+k+3),v=>v/1024));
    const size=axes.map(v=>Math.hypot(...v));
    if(size[0]<.52)continue;
-   addCollider(page.f[i],page.f[i+1],page.f[i+2],axes.map(norm),size,25)
+   addCollider(page.f[i],page.f[i+1],page.f[i+2],axes.map(norm),size,25,cell.edition)
   }
  }
  // Sealed hulls and roof vents are shared by both display densities.
@@ -63,6 +63,7 @@ function buildSolids(){
 // Project a vertical cylinder onto each oriented slab. Solve the vertical
 // interval and the shallowest lateral exit. Decorative leaves are not solid.
 function span(o,x,z,r){
+ if(o.version&&o.version!==(opt.dense&&opt.ruins?2:1))return false;
  if(o.mat===25&&(!opt.dense||!opt.grove))return false;
  let lo=-1e7,hi=1e7,dx=x-o.x,dz=z-o.z;
  for(let j=0;j<3;j++){

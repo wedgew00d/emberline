@@ -1,10 +1,11 @@
 // One world-fixed grid. Static channels encode bathymetry, shore distance
 // and the two horizontal transport components (signed metres per second).
 const basin={w:400,h:800,step:.4,x:-80,z:-216};
-function survey(){
+function survey(version=2){
  const {w,h,step,x:x0,z:z0}=basin,grid=new Uint8Array(w*h*4),shore=new Float32Array(w*h);
  shore.fill(250);
  for(const cell of bins.values()){
+  if(version&&cell.edition&&cell.edition!==version)continue;
   if(cell.proxy||cell.min[1]>.12||cell.max[1]<-.15)continue;
   const a=cell.items;
   for(let k=0;k<a.length;k+=14){
@@ -107,10 +108,21 @@ void main(){
  outC=vec4(clamp(next,.008,.992),prev.r,min(1.,foam),1.);
 }`;
 let waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
+// Both shorelines are baked before CPU geometry is released. Do not carry
+// a wave history through walls that only exist in the other edition.
+const beds=[];
+function chooseBed(){
+ const map=beds[opt.dense&&opt.ruins?2:1];
+ atlas=map.texture;openPixels=map.water
+}
 function prepareCanal(){
- const {w,h}=basin,data=survey();openPixels=data.water;
- atlas=tex(w,h,G.RGBA8,G.LINEAR);
- G.bindTexture(T,atlas);G.texSubImage2D(T,0,0,0,w,h,G.RGBA,G.UNSIGNED_BYTE,data.grid);
+ const {w,h}=basin;
+ for(const version of [1,2]){
+  const {grid,water}=survey(version),texture=tex(w,h,G.RGBA8,G.LINEAR);
+  G.bindTexture(T,texture);G.texSubImage2D(T,0,0,0,w,h,G.RGBA,G.UNSIGNED_BYTE,grid);
+  beds[version]={texture,water}
+ }
+ chooseBed();
  waveSolver=createProgram(screen,waveCode);
  simulation=[0,1].map(()=>fbo(w/2,h/2,[hdr],false,G.LINEAR,true));
  resetCanal()
@@ -120,6 +132,7 @@ function resetCanal(){
  waterIndex=0;waterClock=-1
 }
 function advanceCanal(t){
+ const oldBed=atlas;chooseBed();if(atlas!==oldBed)resetCanal();
  if(!opt.tide||opt.inspect||opt.indirect)return;
  const tick=floor(t*30+.00001);
  if(tick===waterClock)return;

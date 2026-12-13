@@ -130,7 +130,7 @@ in vec2 uv;out vec4 outC;
 uniform sampler2D depthTex,noiseMap;
 uniform sampler2DShadow nearSh,farSh;
 uniform mat3 sunCam;
-uniform float density,tideOn;
+uniform float density,tideOn,reliefOn;
 uniform vec3 sun,solar,ambient,skyTop,horizon,fogCol;
 uniform float tm,night,overcast,haze,phase,rain;
 uniform vec2 shStep;
@@ -492,6 +492,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  base=mix(base,vec3(.051,.113,.024),moss*.88);
  base=mix(base,base*vec3(.49,.32,.21),.63*smoothstep(.58,.93,streak*.6+.4*large));
  }
+ if(reliefOn>.5&&honey){base*=vec3(.86,.78,.84);emit*=.74;}
  base*=1.+edge*mix(.49,.21,pbrOn);
  if(mat==0||mat==13||mat==1){
  float stain=1.-smoothstep(.68,1.19,p.y+pat*.22);
@@ -512,6 +513,10 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 bounce=mix(vec3(.64,.77,.68),vec3(1.05),sat(n.y*.54+.49));
  float skyLight=.66+.36*n.y;
  vec3 diffuse=ambient*bounce*(skyLight*ao)+solar*(nl*sh*.55+.009*ao*max(0.,n.x+.43));
+ if(reliefOn>.5&&(mat==0||mat==1||mat==13||mat==25)){
+  float access=smoothstep(.09,.86,ao)*(1.-smoothstep(60.,156.,z));
+  diffuse+=vec3(.21,.169,.134)*access*(1.-night*.86)*(.54+.46*abs(n.x))*(.76+.52*abs(n.y)+.55*edge);
+ }
  diffuse+=vec3(.019,.061,.056)*(1.-night*.79)*exp(-p.y*.114)*ao;
  vec3 refl=reflect(rd,n);
  float rs=max(dot(refl,sun),0.);
@@ -653,6 +658,7 @@ void main(){
  }
  float exact=1.-exp(-max(0.,len)*haze*dens(eye+rd*len*.5));
  a=mix(vec3(exact,exact*.32,0.),a/max(1.e-7,sum),smoothstep(.00003,.002,sum));
+ if(reliefOn>.5&&!air)a*=.69+.31*smoothstep(40.,132.,len);
  float fog=a.r,ins=a.g;
  if(air){
  float d=.10+.84*exp(-max(0.,rd.y)*9.);

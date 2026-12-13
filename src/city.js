@@ -4,17 +4,25 @@ const stone=[0xb9b19e,0x918d7d,0xb6b3a4,0x9da19a,0xa39582,0xadab97,0x797d78,0x92
 iron=0x48423c,rust=0x99502e,dark=0x303834, bone=0xd5c7a7,verm=0xdf3b14,
 leaf=[0x91a83c,0x4f8326,0x396e3b,0x61983b,0x9fac3c,0x356042,0x7b9f51,0x467642],
 autumn=[0xcf570c,0xaf320f,0x932607,0xc97113],mistSources=[];
+// The unmodified generators retain the v0.7 random sequence. Only the
+// objects cut by a demolition volume need an alternate representation.
+let edition=0,cutSet=null;
 const bins=new Map(),plantOrder=new Set();let count=0,towers=0,trees=0,origin=[0,0,0],basisM=I,farLevel=0;
 function place(p,m,fn){const a=origin,b=basisM;origin=add(a,apply(b,p));basisM=compose(b,m);fn();origin=a;basisM=b}
 function put(x,y,z,w,h,d,c,m=0,axes=basisM){
  if(w<=0||h<=0||d<=0)return;
- if(adding)return packDetail(x,y,z,w,h,d,c,m,axes);
+ let replace=cutSet&&!carProxy&&cutSet.clip(x,y,z,w,h,d,c,m,axes,adding);
+ if(adding){
+  let e=edition;if(replace)edition=1;
+  packDetail(x,y,z,w,h,d,c,m,axes);edition=e;return
+ }
  if(carProxy)proxyCount++;
  let longest=Math.max(w,h,d),mid=Math.max(Math.min(w,h),Math.min(w,d),Math.min(h,d));
  let lod=farLevel|| (longest>=6||mid>2?0:longest>1.8||mid>.63?1:longest>.58?2:3);
- let cell=lod>=2?20:64;let key=(carProxy?1e8:0)+(floor(x/cell)+100)*100000+(floor(z/cell)+100)*100+floor(y/cell)*5+lod,bin=bins.get(key);
- if(!bin){plantOrder.add(carProxy?key-1e8:key);bin={proxy:carProxy,items:[],min:[1e5,1e5,1e5],max:[-1e5,-1e5,-1e5],lod};bins.set(key,bin)}
+ let cell=lod>=2?20:64;let key=edition*1e9+(carProxy?1e8:0)+(floor(x/cell)+100)*100000+(floor(z/cell)+100)*100+floor(y/cell)*5+lod,bin=bins.get(key);
+ if(!bin){plantOrder.add(carProxy?key-1e8:key);bin={edition,proxy:carProxy,items:[],min:[1e5,1e5,1e5],max:[-1e5,-1e5,-1e5],lod};bins.set(key,bin)}
  let a=axes[0],b=axes[1],e=axes[2];
+ if(replace)(bin.retired??=new Set()).add(bin.items.length);
  bin.items.push(x,y,z,a[0]*w,a[1]*w,a[2]*w,b[0]*h,b[1]*h,b[2]*h,e[0]*d,e[1]*d,e[2]*d,c,m);
  let p=[x,y,z];for(let i=0;i<3;i++){let r=.5*(abs(a[i]*w)+abs(b[i]*h)+abs(e[i]*d));bin.min[i]=Math.min(bin.min[i],p[i]-r);bin.max[i]=Math.max(bin.max[i],p[i]+r)}
  count++;
@@ -98,6 +106,7 @@ function backdrop(x,z,w,d,h,depth){
 function ruin(x,z,nx,nz,levels,a=0,detail=1,style=0){
  towers++;const s=4,w=nx*s,d=nz*s,h=levels*s,C=pick(stone),trim=tint(C,range(.85,1.28)),glass=pick([0x526568,0x486060,0x334846,0x525954]),green=pick(leaf);
  place([x,0,z],compose(yaw(a),roll(x==60?.166:x==-68?-.117:x==81?.071:x==-62?.081:0)),()=>{
+ if(detail&&typeof planRuin==='function')cutSet=planRuin(x,z,w,d,h);
  if(detail)reclaim(x,z,w,d,h);
  let cut=pick([-1,1]),steep=range(.21,.7),top=[],max=0;
  for(let i=0;i<nx;i++){
@@ -105,6 +114,7 @@ function ruin(x,z,nx,nz,levels,a=0,detail=1,style=0){
  top[i]=Math.max(1,levels-floor(Math.max(0,(j/nx-.27))*levels*steep)-int(0,Math.max(1,floor(levels*.09))));
  max=Math.max(top[i],max)
  }
+ if(cutSet)quarries[quarries.length-1].roof=top;
  // Core walls with exposed ends.
  for(let i=0;i<nx;i++){
  let t=top[i]*s,u=(i+.5)*s-w/2;
@@ -175,6 +185,7 @@ function ruin(x,z,nx,nz,levels,a=0,detail=1,style=0){
  })
  }
  })
+ cutSet=null
 }
 // The old intake towers, a pair of hollow pylons linked by service galleries.
 function intake(){
@@ -270,7 +281,9 @@ function railbridge(){
  box(p+k*2.12,8,.26,.87,14,10.16,0xa49a84);
  box(p+k*2.6,13,0,1.45,4.9,9.42,0xb4ac9d);
  for(let i=0;i<4;i++)box(p+k*(3.3+i*1.15),11+i*1.02,0,1.34,5-i*.21,8.6,0x827a6b);
- beam([p+k*2,7.7,4.27],[p+k*13,15.8,4.27],.67,.66,rust)
+ if(p===19&&k===-1||p===-22&&k===1)cutSet={clip:()=>true};
+ beam([p+k*2,7.7,4.27],[p+k*13,15.8,4.27],.67,.66,rust);
+ cutSet=null
  }
  box(p,14.66,0,13,1.32,10.26,0xa19987);
  box(p,7,4.67,3.14,4.66,.23,0x773f26,PAINT);
@@ -278,6 +291,7 @@ function railbridge(){
  for(let k=0;k<10;k++)bush(p+range(-3,3),3.36,range(3.7,6.3),range(.5,2.37))
  for(let k=0;k<6;k++)ivy(p+range(-4,4),14.71,5.17,range(2,11),1.1);
  }
+ if(typeof planDeck==="function")cutSet=planDeck();
  for(let side of [-1,1]){
  let L=side<0?13:9,W=102-L,x=side*(L+W*.5);
  for(let j=0;j<6;j++){let a=range(-3,3);box(x+side*a/2,15.76,j*1.7-4.25,W-a,1.85,1.74,pick(stone))}
@@ -306,6 +320,7 @@ function railbridge(){
  }
  for(let i=0;i<24;i++)box(side*(L+range(-2,3)),15.86,range(-5,5),range(.6,2.2),range(.7,2.48),1.2,pick(stone))
  }
+ cutSet=null;
  for(let x of [-70,-41,-19,26,52,79]){
  for(let z of [-4.7,4.7]){
  for(let dx of [-.26,.26])box(x+dx,20.67,z,.17,8.18,.21,iron,STEEL);
@@ -317,9 +332,13 @@ function railbridge(){
  for(let [a,b] of [[-70,-41],[-41,-19],[-19,26],[26,52],[52,79]]){
  for(let z of [-2.1,1.9,4.68])cable([a,23.82,z],[b,23.82,z],a==-19?range(8,17):range(.5,1.9),.055)
  }
- for(let j=0;j<6;j++)cable([-14,15,4-j],[10,15.1,3.8-j],range(4,12),range(.074,.156));
+ for(let j=0;j<6;j++){
+  if(j!==2&&j!==5)cutSet={clip:()=>true};
+  cable([-14,15,4-j],[10,15.1,3.8-j],range(4,12),range(.074,.156));
+  cutSet=null
+ }
  car(12.9,16.26,.55,.102,0);car(32.66,17.19,.55,0,1);car(52.5,17.19,.55,0,2);
- tree(-22,16.73,2,10,false,2);tree(-35,16,-2,6,true,1);
+ cutSet={clip:()=>true};tree(-22,16.73,2,10,false,2);cutSet=null;tree(-35,16,-2,6,true,1);
  for(let i=0;i<190;i++){let x=range(-53,-13);box(x,17,range(-4,4),range(.15,.92),range(.2,1.1),range(.36,1.44),pick(stone))}
  })
 }

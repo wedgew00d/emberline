@@ -5,7 +5,7 @@ let fluxKey='',fluxStats={};
 function lightGrid(nx,ny,nz,s,origin){
  const size=nx*ny*nz,base=new Uint32Array(size),cover=new Uint8Array(size);
  const direction=new Float32Array(size),rgba=new Uint8Array(size*4);
- return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:[[],[],[]]}
+ return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:Array.from({length:9},()=>[])}
 }
 function stampBlock(grid,a,off,edit){
  const {nx,ny,nz,s,origin:o,base,cover}=grid;
@@ -42,7 +42,7 @@ function fillGrids(volumes){
  for(let grid of volumes){
   for(let b of bins.values()){
    if(b.lod>2&&grid.s>1&&!b.proxy)continue;
-   for(let i=0;i<b.items.length;i+=14)stampBlock(grid,b.items,i,b.proxy?grid.edits[0]:null)
+   for(let i=0;i<b.items.length;i+=14)stampBlock(grid,b.items,i,b.proxy?grid.edits[0]:b.edition?grid.edits[b.edition+2]:null)
   }
   let a=Array(14);
   for(let cell of craft.values()){
@@ -51,7 +51,7 @@ function fillGrids(volumes){
     for(let j=0;j<3;j++)a[j]=page.f[k+j];
     for(let j=0;j<9;j++)a[3+j]=page.s[k*2+6+j]/1024;
     let n=k*4+30;a[12]=page.u[n]*65536+page.u[n+1]*256+page.u[n+2];a[13]=page.u[n+3]-128;
-    stampBlock(grid,a,0,grid.edits[cell.growth?2:1])
+    stampBlock(grid,a,0,grid.edits[cell.edition?cell.edition+(cell.growth?4:6):cell.growth?2:1])
    }
   }
   if(grid===volumes[0]){
@@ -106,11 +106,16 @@ function solarSweep(g,sun,coarse){
 }
 // Pack outgoing diffuse radiance premultiplied by optical coverage.
 // One unit of texture brightness corresponds to four linear radiance units.
-function inject(g,light,sun,dense,coarse,grove=false){
+function inject(g,light,sun,dense,coarse,grove=false,ruins=false){
  const {nx,ny,nz,rgba,base,cover,direction:vis}=g,save=[];
- // Apply the two sparse layers in order, undoing them in reverse later.
+ // Layers 3/4 hold static changes, 5/6 their plants and 7/8 their
+ // fine geometry. Exclude fine-only casters when showing the coarse city.
  // Keep the two arrays in place during weather changes.
- for(let layer=+dense;layer<=(dense&&grove?2:+dense);layer++){
+ const layers=dense?[1]:[0],alt=dense&&ruins?4:3;
+ layers.push(alt);
+ if(dense)layers.push(alt+4);
+ if(dense&&grove)layers.push(2,alt+2);
+ for(let layer of layers){
   const edits=g.edits[layer];
   for(let k=0;k<edits.length;k+=3){
   const i=edits[k],color=edits[k+1],m=color>>>24,w=edits[k+2];
@@ -162,11 +167,11 @@ function inject(g,light,sun,dense,coarse,grove=false){
  return {occupied,energy,lamps}
 }
 function relight(light,sun,dense){
- const key=opt.light+'-'+dense+(dense&&opt.grove?'g':'');
+ const key=opt.light+'-'+dense+(dense&&opt.grove?'g':'')+(dense&&opt.ruins?'r':'');
  if(fluxKey===key)return;
  const start=performance.now(),stats=[];
  for(let g of fields){
-  stats.push(inject(g,light,sun,dense,g===fields[1]?fields[0]:null,opt.grove));
+  stats.push(inject(g,light,sun,dense,g===fields[1]?fields[0]:null,opt.grove,opt.ruins));
   let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);
   G.texSubImage3D(t,0,0,0,0,g.nx,g.ny,g.nz,G.RGBA,G.UNSIGNED_BYTE,g.rgba);
   G.generateMipmap(t)

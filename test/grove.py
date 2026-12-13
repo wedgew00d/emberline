@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(300000)
     errors=[]
     p.on('pageerror',lambda e:(errors.append(str(e)),print(e,flush=True)))
-    p.goto(Path('index.html').resolve().as_uri()+'?test&q=0&bare')
+    p.goto(Path('index.html').resolve().as_uri()+'?test&q=0&bare&original')
     assert not p.evaluate('opt.grove')
     read="""([grove,fall,lichen,breeze])=>{
         Object.assign(opt,{grove,fall,lichen,breeze});

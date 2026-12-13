@@ -13,10 +13,10 @@ function layer(g,fn){let old=grade;grade=g;fn();grade=old}
 // Keep short pages in sparse cells and concatenate by layer only at GPU upload.
 function packDetail(x,y,z,w,h,d,c,m,axes){
  const scale=Math.max(w,h,d),g=grade<0?(scale>=2.1?1:scale>=.46?2:scale>=.125?3:4):grade;
- const l=[48,32,20,12,8][g],key=((floor(x/l)+1024)*2048+floor(z/l)+1024)*2048+floor(y/l)+g*1e10+(growing?1e11:0);
+ const l=[48,32,20,12,8][g],key=((floor(x/l)+1024)*2048+floor(z/l)+1024)*2048+floor(y/l)+g*1e10+(growing?1e11:0)+edition*3e11;
  let cell=craft.get(key);
  if(!cell){
-  cell={lod:g,growth:growing,min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity],n:0,parts:[]};
+  cell={lod:g,edition,growth:growing,min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity],n:0,parts:[]};
   craft.set(key,cell)
  }
  let page=cell.tail;
@@ -37,7 +37,12 @@ function packDetail(x,y,z,w,h,d,c,m,axes){
  let t=i*4+30;page.u[t]=c>>16;page.u[t+1]=c>>8;page.u[t+2]=c;page.u[t+3]=m+128;page.u[t+4]=g?radii[g]:0;page.u[t+5]=flex;
  page.used+=9;cell.n++;fineCount++;detailHistogram[g]++
 }
-function worldCount(){return count+(opt.dense?fineCount-proxyCount-(opt.grove?0:growthCount):0)}
+const census={base:0,detailed:0,living:0,delta:0,treeDelta:0};
+function worldCount(){
+ const d=opt.dense,g=d&&opt.grove,r=d&&opt.ruins;
+ return (census.base||count)+(d?(census.detailed||fineCount)-proxyCount:0)
+  -(d&&!g?(census.living||growthCount):0)+(r?census.delta+(g?census.treeDelta:0):0)
+}
 // Merge equal adjacent horizontal cells before emitting relief, omitting empty spans.
 function relief(cols,rows,s,field,emit){
  for(let j=0;j<rows;j++){

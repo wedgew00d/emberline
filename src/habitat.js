@@ -6,6 +6,7 @@ function canopies(){
    let m=a[i+13],x=a[i],y=a[i+1],z=a[i+2];
    if((m!==LEAF&&m!==MOSS)||abs(x)>142||z< -264||z>146)continue;
    let c=a[i+12],w=Math.hypot(a[i+3],a[i+4],a[i+5]),h=Math.hypot(a[i+6],a[i+7],a[i+8]),d=Math.hypot(a[i+9],a[i+10],a[i+11]);
+   edition=cell.retired?.has(i)?1:0;
    if(m===MOSS){
     if(h>.68)vine(x,y+h*.5,z,h,w,c);
     continue
@@ -27,6 +28,7 @@ function canopies(){
    }
   }
  }
+ edition=0
 }
 function vine(x,y,z,h,w,c){
  const dir=pick([-1,1]),offset=range(.03,.18),n=Math.min(36,Math.ceil(h*4));
