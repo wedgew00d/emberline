@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0120.html').resolve().as_uri()
+url=Path('output/Emberline-v0130.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,21 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ p.locator('#closeMode button').nth(1).click()
+ assert p.evaluate('closeMode()===1&&!opt.trained')
+ p.locator('#closeMode button').nth(2).click()
+ assert p.evaluate('closeMode()===2&&!opt.micro')
+ p.locator('#closeShots button').nth(1).click()
+ assert p.evaluate("index===36&&opt.freeze&&progress===.55&&opt.light===1&&closeMode()===2")
+ p.keyboard.press('Backspace')
+ assert p.evaluate('closeMode()===0&&opt.freeze&&opt.organic&&opt.pbr')
+ p.locator('#swapFinish').click()
+ assert p.evaluate("closeMode()===2&&progress===.55")
+ p.keyboard.press('g')
+ p.locator('#closeMode button').nth(3).click()
+ p.locator('#closeShots button').nth(3).click()
+ assert p.evaluate("closeMode()===3&&progress===.46&&index===37&&opt.freeze")
+ p.keyboard.press('g')
  p.locator('#localShots button').nth(1).click()
  assert p.evaluate("index===35&&opt.freeze&&progress===.37&&opt.light===0&&localMode()===3")
  p.keyboard.press('Enter')

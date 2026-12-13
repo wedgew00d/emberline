@@ -132,17 +132,25 @@ function makeDischarge(){
   }
  }
  fork(244,-2,.41,175,2.58,0);
- const tex0=G.createTexture();G.bindTexture(T,tex0);
+ const tex0=G.createTexture(),target=G.TEXTURE_2D_ARRAY;
+ G.bindTexture(target,tex0);
  // Lightning samples only alpha. Bake the wall atlas into the same allocation.
  const rgba=ctx.getImageData(0,0,c.width,c.height).data;
  packWeathering(rgba,c.width,c.height);
- G.texImage2D(T,0,G.RGBA8,c.width,c.height,0,G.RGBA,G.UNSIGNED_BYTE,new Uint8Array(rgba.buffer));
- G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+ // Additional slices use the existing sampler slot, with independent mip chains.
+ G.texStorage3D(target,11,G.RGBA8,c.width,c.height,4);
+ for(let i=0;i<4;i++){
+  const data=i===3?canopyTile(c.width,c.height):i?reliefTile(c.width,c.height,i===2):new Uint8Array(rgba.buffer);
+  G.texSubImage3D(target,0,0,0,i,c.width,c.height,1,G.RGBA,G.UNSIGNED_BYTE,data)
+ }
+ G.generateMipmap(target);G.texParameteri(target,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  return tex0
 }
 
 const airLibrary=cloudFunctions+`
-uniform sampler2D cloudShade,boltMap;
+uniform sampler2D cloudShade;
+uniform highp sampler2DArray boltMap;
+vec4 patinaAt(vec2 p,float lod){return textureLod(boltMap,vec3(p,0.),lod);}
 uniform float airOn,windClock,veil,sunMask,spark,afterRain;
 uniform vec2 cloudShift;
 vec3 deckUVW(vec3 p){
@@ -198,7 +206,7 @@ vec3 lightning(vec3 rd){
  vec2 u=vec2(.5+(p.x-64.)/224.,(448.-p.y)/448.);
  float f=0.;
  if(t>0.&&all(greaterThan(u,vec2(0)))&&all(lessThan(u,vec2(1)))){
-  f=textureLod(boltMap,u,1.19).a*smoothstep(.0,.14,u.y)*smoothstep(.0,.2,1.-u.y);
+  f=patinaAt(u,1.19).a*smoothstep(.0,.14,u.y)*smoothstep(.0,.2,1.-u.y);
  }
  return incident(rd)+f*vec3(3.3,4.25,6.)*spark;
 }

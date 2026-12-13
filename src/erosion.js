@@ -94,14 +94,14 @@ vec3 ageSurface(vec3 p,vec3 g,vec2 st,int m,float sill,float gap,float footprint
  // The second projection breaks repetition and makes broad porous damage
  // visible even after fine chips shrink below the pixel footprint.
  vec2 ref=st*vec2(1.,.5)/7.;
- vec3 coarse=textureLod(boltMap,ref*vec2(.347,.283)+.47,max(0.,lod-1.68)).rgb;
+ vec3 coarse=patinaAt(ref*vec2(.347,.283)+.47,max(0.,lod-1.68)).rgb;
  vec2 tc=ref+vec2(.051,.019)*(coarse.r-.5);
- vec3 pat=textureLod(boltMap,tc,max(0.,lod)).rgb;
- vec3 small=textureLod(boltMap,ref*3.37-.173,max(0.,lod+1.75)).rgb;
+ vec3 pat=patinaAt(tc,max(0.,lod)).rgb;
+ vec3 small=patinaAt(ref*3.37-.173,max(0.,lod+1.75)).rgb;
  float grain=.56*small.r+.28*pat.b+.16*pores;
  float wear=.56*pat.r+.25*coarse.r+.19*grain;
  vec2 flowUV=vec2(st.x*.37+.009*pat.r,st.y*.011+.037*coarse.r);
- vec3 flow=textureLod(boltMap,flowUV,max(0.,lod+1.23)).rgb;
+ vec3 flow=patinaAt(flowUV,max(0.,lod+1.23)).rgb;
  float channel=.51*flow.r+.21*flow.b+.13*pat.r+.15*line;
  float streak=wall*smoothstep(.46,.71,channel);
  float trail=streak*(.34+.66*sill);
@@ -199,8 +199,8 @@ vec3 ageSurface(vec3 p,vec3 g,vec2 st,int m,float sill,float gap,float footprint
  #ifndef MIRROR
  if(fade>.0){
   vec2 e=vec2(exp2(max(0.,lod)),0.);
-  vec3 fx=textureLod(boltMap,tc+e.xy/512.,max(0.,lod)).rgb;
-  vec3 fy=textureLod(boltMap,tc+e.yx/1024.,max(0.,lod)).rgb;
+  vec3 fx=patinaAt(tc+e.xy/512.,max(0.,lod)).rgb;
+  vec3 fy=patinaAt(tc+e.yx/1024.,max(0.,lod)).rgb;
   vec3 heights=vec3(.59,stone?-.86:-.33,.31+.54*relief);
   vec2 slope=vec2(dot(pat-fx,heights),dot(pat-fy,heights));
   vec3 a=abs(g.y)>.7||abs(g.z)>=abs(g.x)?vec3(1,0,0):vec3(0,0,1);

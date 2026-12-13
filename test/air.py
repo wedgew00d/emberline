@@ -1,7 +1,7 @@
 """Read back the shadow atlas and verify weather in a fixed, reproducible shot."""
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0120.html').resolve().as_uri()+'?test&q=0'
+url=Path('output/Emberline-v0130.html').resolve().as_uri()+'?test&q=0'
 with sync_playwright() as pw:
  b=launch(pw)
  p=b.new_page(viewport=dict(width=384,height=216))
@@ -22,7 +22,7 @@ with sync_playwright() as pw:
   let a=airParams(1,norm(lights[0].sun));
   let b=airParams(51,norm(lights[0].sun));
   let samples=Object.values(fastLit.uniforms).filter(([_,type])=>
-    [G.SAMPLER_2D,G.SAMPLER_3D,G.SAMPLER_2D_SHADOW].includes(type)).length;
+    [G.SAMPLER_2D,G.SAMPLER_2D_ARRAY,G.SAMPLER_3D,G.SAMPLER_2D_SHADOW].includes(type)).length;
   return {trans,samples,limit:G.getParameter(G.MAX_TEXTURE_IMAGE_UNITS),distance:
    (a.cloudShift[0]-b.cloudShift[0])*deck.period,err:G.getError()}
  }""")

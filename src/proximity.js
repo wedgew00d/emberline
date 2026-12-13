@@ -197,4 +197,3 @@ vec4 nearby(vec3 p,vec3 n,float z){
 }
 #endif
 `;
-

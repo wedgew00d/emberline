@@ -2,7 +2,7 @@
 // with the original city. No external maps and no change to the base layout.
 const surfaceCode=`
 uniform float pbrOn,dampness,inspect,lichen;
-`+erosionCode+`
+`+erosionCode+reliefCode+`
 float fifth(float a){float x=a*a;return x*x*a;}
 vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
@@ -104,6 +104,10 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
    diffuse=max(vec3(0.),diffuse+solar*sh*(sat(dot(n,sun))-sat(dot(geom,sun)))*(.49*min(1.,amount)));
   }
  }
+ if(microOn>.5&&(stone||iron||coat)){
+  surfaceRelief(p,geom,v,footprint,depth,stone,coat,gap,rust,chip,wet,pool,sh,wear,line,
+                base,n,rough,metal,diffuse);
+ }
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);
@@ -188,10 +192,26 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   float roof=15.+26.*cells(vec2(row,18.));
   float blur=.66+rough*3.;
   float buildings=smoothstep(roof-blur,roof+blur,plane.y);
-  float canopy=textureLod(boltMap,plane*vec2(.041,.023),1.8+rough*2.).r;
+  float canopy=patinaAt(plane*vec2(.041,.023),1.8+rough*2.).r;
   float vis=smoothstep(.39,.63,.46*canopy+.49*buildings+.23);
   float smear=damage.g;
   vec3 sky=mix(vec3(.018,.037,.034)*(1.-.85*night),ambient*vec3(1.18,1.31,1.51),vis);
+  #ifndef MIRROR
+  if(m==4&&microOn>.5&&depth<30.){
+   // Project a distant thicket into a virtual plane across the tracks.
+   // Scratches and pinholes are locked to the glass, not to its reflection.
+   vec3 panePoint=p+r*6.;
+   vec2 canopyUV=vec2(dot(panePoint,vec3(.924909,0.,.380188))*.173,(panePoint.y-18.)*.084+.36);
+   float level=max(0.,log2(max(.001,footprint*193.))+.38*rough);
+   vec4 leaves=textureLod(boltMap,vec3(canopyUV,3.),level);
+   vec3 reflectance=leaves.rgb*leaves.rgb*ambient;
+   vec3 park=mix(sky*vec3(1.14,1.15,1.06),reflectance*1.38+sky*.082,leaves.a);
+   float dust=textureLod(boltMap,vec3(uv0*vec2(2.03,.973),2.),max(0.,level+1.)).a;
+   float nearPane=1.-smoothstep(10.,30.,depth);
+   sky=mix(sky,park,nearPane*(.96-.31*smear));
+   color=mix(color,color*.54+vec3(.032,.024,.015)*dust*(1.-night),nearPane);
+  }
+  #endif
   env=mix(env,sky,sat(ageGain*(m==4?.83:.51)*(1.-.61*smear)));
   color+=env*(.086+.088*smear)*glazing*ageGain;
  }

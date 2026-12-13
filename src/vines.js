@@ -112,43 +112,61 @@ void main(){
 }
 `;
 
-let ivyShader,ivyVAO,ivyBuf,ivyGroups,ivyVisible=0,ivyPasses=0;
+let classicIvy,trainedIvy,ivyVisible=0,ivyPasses=0;
 function prepareIvy(){
- ivyShader=createProgram(vineVert,vineFrag);
- const {plants,groups}=ivyGeometry();ivyGroups=groups;
- ivyVAO=G.createVertexArray();G.bindVertexArray(ivyVAO);
- ivyBuf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,ivyBuf);
- G.bufferData(G.ARRAY_BUFFER,plants,G.STATIC_DRAW);
- for(let i=0;i<5;i++){
-  G.enableVertexAttribArray(i);G.vertexAttribDivisor(i,1)
+ function upload({plants,groups},shader,cols,rows){
+  const vao=G.createVertexArray();G.bindVertexArray(vao);
+  const buffer=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buffer);
+  G.bufferData(G.ARRAY_BUFFER,plants,G.STATIC_DRAW);
+  for(let i=0;i<5;i++){
+   G.enableVertexAttribArray(i);G.vertexAttribDivisor(i,1)
+  }
+  const indices=[];
+  for(let row=0;row<rows;row++)for(let col=0;col<cols-1;col++){
+   let i=row*cols+col;
+   indices.push(i,i+cols,i+1,i+1,i+cols,i+cols+1)
+  }
+  const full=indices.length;
+  if(cols===5){
+   // Retain the major notches of the leaf silhouette on small screens.
+   const levels=[0,1,3,5,6,8,10,12];
+   for(let i=1;i<levels.length;i++)for(let s of [0,2]){
+    let a=levels[i-1]*cols+s,b=levels[i]*cols+s;
+    indices.push(a,b,a+2,a+2,b,b+2)
+   }
+  }
+  G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());
+  G.bufferData(G.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),G.STATIC_DRAW);
+  G.bindVertexArray(null);
+  return {vao,buffer,groups,shader,full,reduced:indices.length-full}
  }
- let triangles=[];
- for(let row=0;row<8;row++)for(let col=0;col<2;col++){
-  let i=row*3+col;
-  triangles.push(i,i+3,i+1,i+1,i+3,i+4)
- }
- G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());
- G.bufferData(G.ELEMENT_ARRAY_BUFFER,new Uint16Array(triangles),G.STATIC_DRAW);
- G.bindVertexArray(null)
+ classicIvy=upload(ivyGeometry(),createProgram(vineVert,vineFrag),3,8);
+ trainedIvy=upload(runnerGeometry(),createProgram(shootVert,shootFrag),5,12)
 }
 function drawIvy(c,mirror,t){
+ const {vao,buffer,groups,shader,full,reduced}=opt.trained?trainedIvy:classicIvy;
+ function batch(start,count,n,offset=0){
+  for(let j=0;j<5;j++)G.vertexAttribPointer(j,j===4?1:3,G.FLOAT,false,52,52*start+j*12);
+  G.drawElementsInstanced(G.TRIANGLES,n,G.UNSIGNED_SHORT,offset,count);
+  if(!mirror){ivyVisible+=count;ivyPasses++;calls++}
+ }
  if(!mirror)ivyVisible=ivyPasses=0;
  if(!(opt.organic&&opt.dense&&opt.grove))return;
  let bound=false;
  const [x,y,z]=c.b,range=[39,65,87][opt.quality]*(mirror?.61:1);
- for(let {center,radius,start,count} of ivyGroups){
+ for(let {center,radius,start,count,first,links} of groups){
   let v=sub(center,c.eye),d=Math.hypot(...v),depth=dot(v,z);
   if(d>range||depth< -radius||abs(dot(x,v))>depth*c.tan[0]+radius*Math.hypot(1,c.tan[0])||
     abs(dot(y,v))>depth*c.tan[1]+radius*Math.hypot(1,c.tan[1]))continue;
   if(!bound){
-   G.bindVertexArray(ivyVAO);G.bindBuffer(G.ARRAY_BUFFER,ivyBuf);bound=true;
-   use(ivyShader,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
+   G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,buffer);bound=true;
+   use(shader,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
     breeze:opt.breeze*(opt.light===3?1.48:1),windTime:opt.wind?t:-1,gain:1})
   }
-  for(let j=0;j<5;j++)G.vertexAttribPointer(j,j===4?1:3,G.FLOAT,false,52,52*start+j*12);
-  G.uniform1f(ivyShader.uniforms.gain[0],clamp((range-d)/9));
-  G.drawElementsInstanced(G.TRIANGLES,96,G.UNSIGNED_SHORT,0,count);
-  if(!mirror){ivyVisible+=count;ivyPasses++;calls++}
+  G.uniform1f(shader.uniforms.gain[0],clamp((range-d)/9));
+  if(links)batch(first,links,24);
+  if(reduced&&opt.quality===0)batch(start,count,reduced,full*2);
+  else batch(start,count,full)
  }
  if(bound)G.bindVertexArray(null)
 }

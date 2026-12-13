@@ -2,7 +2,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -52,8 +52,8 @@ function use(shader,args){
  let [loc,type]=shader.uniforms[k],val=k==='nearP'?(walker ? .069 : .29):args[k];
  if(val===undefined)throw Error("uniform "+k);
  switch(type){
- case G.SAMPLER_2D:case G.SAMPLER_3D:case G.SAMPLER_2D_SHADOW:
- G.activeTexture(G.TEXTURE0+i);G.bindTexture(type==G.SAMPLER_3D?G.TEXTURE_3D:T,val);G.uniform1i(loc,i++);break;
+ case G.SAMPLER_2D_ARRAY:case G.SAMPLER_2D:case G.SAMPLER_3D:case G.SAMPLER_2D_SHADOW:
+ G.activeTexture(G.TEXTURE0+i);G.bindTexture(type==G.SAMPLER_2D_ARRAY?G.TEXTURE_2D_ARRAY:type==G.SAMPLER_3D?G.TEXTURE_3D:T,val);G.uniform1i(loc,i++);break;
  case G.FLOAT:G.uniform1f(loc,val);break;
  case G.FLOAT_VEC2:G.uniform2fv(loc,val);break;
  case G.FLOAT_VEC4:G.uniform4fv(loc,val);break;
@@ -247,7 +247,7 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
  drawWorks(c,0,mirror);drawIvy(c,mirror,t)
 }
@@ -268,7 +268,7 @@ function render(p,look,fov,t){
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
  const power=opt.local?opt.power:0;
- let args={...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
+ let args={microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
  proximity:[opt.amb&&opt.crevice?power:0,opt.spill&&(opt.gi||opt.indirect)?power*opt.gain:0,+useWorks(),opt.lightDebug],organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,

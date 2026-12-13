@@ -28,7 +28,7 @@ with sync_playwright() as pw:
     if(debug===1&&a[i]<175)mask++;
     if(debug===2&&Math.abs(a[i]-a[i+2])>10)tinted++
    }
-   const samplerCount=Object.values(lightLit.uniforms).filter(v=>[G.SAMPLER_2D,G.SAMPLER_3D,G.SAMPLER_2D_SHADOW].includes(v[1])).length;
+   const samplerCount=Object.values(lightLit.uniforms).filter(v=>[G.SAMPLER_2D,G.SAMPLER_2D_ARRAY,G.SAMPLER_3D,G.SAMPLER_2D_SHADOW].includes(v[1])).length;
    return {mode,debug,mean:sum/(3*W*H),down,up,max,mask,tinted,fluxKey,shadowKey,
     err:frame.err,gl:G.getError(),calls:frame.calls,tris:works.triangles,samplerCount}
   }""",[mode,debug])

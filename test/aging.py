@@ -30,7 +30,7 @@ with sync_playwright() as pw:
      if(pixels[i]>90)visible++;
     }
     const samplers=Object.values(fastLit.uniforms).filter(([_,type])=>
-      [gl.SAMPLER_2D,gl.SAMPLER_3D,gl.SAMPLER_2D_SHADOW].includes(type)).length;
+      [gl.SAMPLER_2D,gl.SAMPLER_2D_ARRAY,gl.SAMPLER_3D,gl.SAMPLER_2D_SHADOW].includes(type)).length;
     return {gl:gl.getError(),err:data.err,calls:data.calls,count:data.count,submitted:data.submitted,
             max,changed,strong,hash,visible,samplers}
    }""",[on,mask,gain])

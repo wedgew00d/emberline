@@ -42,7 +42,8 @@ with sync_playwright() as pw:
     assert a[field]==b1[field]==a2[field]
  assert a['ivyVisible']==a2['ivyVisible']==a['ivyPasses']==a2['ivyPasses']==0
  assert b1['ivyVisible']==b2['ivyVisible']>0
- assert 0<b1['ivyPasses']==b1['calls']-a['calls']<=11
+ # At most two batches (stems and leaves) per visible group, 22 groups.
+ assert 0<b1['ivyPasses']==b1['calls']-a['calls']<=44
  assert b1['old']['big']>2500
  assert c['leaves']['big']>100
  assert a2['old']['peak']<=1 and b2['leaves']['peak']<=1

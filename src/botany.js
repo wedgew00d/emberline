@@ -101,7 +101,7 @@ function uploadBotany(){
 // three connected segments. Broadleaf tufts get three radial planes, fixed to
 // world-space branches. No billboarding and no per-frame CPU rebuilding.
 const plantVertex=`
-uniform float organic;
+uniform float organic,trained,replaceNear;
 float budHash(vec3 p){
  vec3 q=fract(p*vec3(.7417,.5431,.6139));q+=dot(q,q.yzx+19.19);
  return fract((q.x+q.z)*q.y);
@@ -113,6 +113,24 @@ void leafProject(vec3 world){
 }
 bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
  int m=int(ink.w*255.+.5);
+ // Thin the original scatter only where attached shoots replace it.
+ // Keep distant coverage, as well as bare / voxel / low density comparisons.
+ if(replaceNear>.5&&m==10&&abs(p.y-17.64)<.002&&abs(length(a)-.23)<.003&&abs(length(b)-.22)<.003){
+  gl_Position=vec4(2.,2.,2.,1.);return true;
+ }
+ if(replaceNear>.5&&(m==3||m==9||m==6)&&p.y>15.7&&p.y<22.){
+  vec3 rel=p+vec3(0.,0.,48.);
+  float x=dot(rel,vec3(.924909,0.,.380188)),z=dot(rel,vec3(-.380188,0.,.924909));
+  float y=p.y-16.26-.10235*(x-12.9);
+  bool roof=x>3.25&&x<22.54&&z>2.05&&z<2.96&&y>1.26&&y<4.38;
+  bool parapet=x>7.73&&x<13.77&&z>2.97&&z<6.42&&p.y>16.45&&m==3;
+  // Secondary leaves on the original trailing vines were suspended beside
+  // the new petioles, particularly below the lip of the first parapet.
+  if(x>9.1&&x<12.42&&z>5.36&&z<6.22&&p.y<17.26&&(m==3||m==6))parapet=true;
+  if(roof||parapet){
+   gl_Position=vec4(2.,2.,2.,1.);return true;
+  }
+ }
  if(organic<.5||!(m==3||m==9||m==19||m==22||m==23||m==24))return false;
  vec3 span=vec3(length(a),length(b),length(c));
  if(min(span.x,min(span.y,span.z))<.00025){
@@ -139,6 +157,20 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
   if(!petal&&span.x<.022)w=max(w,span.x*.44);
   vec3 q=p+b*(u-.5)+lateral*st.x*w;
   q+=front*(span.y*(.11+.065*s)*u*(1.-u));
+  if(trained>.5){
+   bool grain=petal&&ink.g>.55&&ink.r>ink.b*1.2&&span.y>span.x*1.1;
+   bool upper=!petal&&(m==19?abs(span.x-.022)<.00075:span.x<.023&&abs(axis.y)<.85);
+   vec3 drift=vec3(axis.x,0.,axis.z);
+   float lean=length(drift);
+   vec3 outDir=drift/max(.0001,lean);
+   float blade=upper?u*u:0.;
+   float width=petal?sin(3.14159*(.04+.92*u))*(grain?.57:1.51):
+               (upper?.91*(1.-u*u)+.017:.68+.18*sin(3.14159*u));
+   q=p+b*(u-.5)+lateral*st.x*width*span.x;
+   q+=front*(span.y*.137*u*(1.-u));
+   q+=span.y*(outDir*(.63*blade)-vec3(0.,.78*blade,0.))*smoothstep(.12,.4,lean);
+   if(grain)q+=lateral*(u-.5)*span.x*.51;
+  }
   float h=m==24?max(0.,q.y-p.y+reach.y/80.):max(0.,q.y-(q.y>15.?16.74:q.y>9.?11.21:q.y>2.9?3.4:.48));
   if(windTime>=0.){
    // Evaluate at the rest position. Adjacent strips and buds share the
@@ -152,6 +184,7 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
   N=dot(face,n)<0.?-n:n;
   tangentX=lateral;tangentY=axis;
   sideUV=vec2(st.x+.5,u);sideSize=vec2(-18.,0.);
+  if(trained>.5)ink.rgb*=petal?vec3(.93,.91,.88):mix(vec3(.68,.85,.78),vec3(1.12,1.18,.91),u);
   mat=vec4(ink.rgb*(.78+.21*s+.15*u),float(petal?23:24)/255.);
   leafProject(q);return true;
  }
@@ -184,8 +217,21 @@ bool plantPart(vec3 a,vec3 b,vec3 c,vec4 ink,int k,vec2 st){
  float size=max(span.x,span.z);
  float w=ivy?1.91*size:bloom?1.5*size:spray?1.61*size:1.72*size;
  float h=ivy?span.y*1.04:bloom?1.7*span.y:spray?max(1.64*span.y,1.14*size):1.69*size;
+ if(trained>.5&&!bloom){
+  float trim=ivy?.79:spray?(gold?.95:.81):.81;
+  w*=trim;h*=ivy?1.:trim;
+  if(!ivy&&!spray){
+   // Offset the root of each fan towards its node instead of intersecting
+   // the other two planes at the centre of the lamina.
+   w*=.83;
+  }
+ }
  vec3 center=p+radial*size*(ivy?.13:spray?.201:.245);
  center.y+=span.y*(fract(strand+id*.41)-.5)*(ivy?.05:.53);
+ if(trained>.5&&!ivy&&!bloom){
+  center=p+tip*h*(spray?.21:.38)+radial*size*.075;
+  center.y+=span.y*(strand-.26)*.37;
+ }
  vec3 q=center+across*st.x*w+tip*st.y*h;
  q+=sway;
  float bend=(flutter*.062+gust*.087)*min(.84,size)*v;

@@ -391,7 +391,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 }
 
 `+localCode+surfaceCode+`
-uniform float organic;
+uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  bool slender=mat==27;if(slender)mat=1;
@@ -609,6 +609,11 @@ float sig=length(p-vec3(1.67,16.,60.7));
   if(!honey&&!petal){
    base=mix(base,vec3(.16,.234,.043)*(.46+.58*sill),.215);
    base*=vec3(.95,1.02,.96);
+   if(trained>.5){
+    float live=(1.-smoothstep(11.,44.,z));
+    diffuse+=live*(solar*pass*.24+ambient*(.32+.42*sill)*ao);
+    base*=mix(vec3(1.),vec3(.88,1.045,.94),live);
+   }
   }else if(petal){base*=vec3(.86,.76,.94);emit*=.65;}
   else base*=vec3(.87,.83,.79);
  }
