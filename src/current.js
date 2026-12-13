@@ -64,11 +64,11 @@ function survey(version=2){
 }
 // Reflected boundary conditions for the height field. Advect foam with the
 // measured current. RGBA8 stores relative elevation with a neutral value of 128.
-const waveCode=spillField+`
+const waveCode=spillField+eddyCode+`
 precision highp float;
 in vec2 uv;
 uniform sampler2D stateTex,bedMap;
-uniform float clockSec,storm;
+uniform float clockSec,storm,bankOn;
 uniform vec4 events[4];
 out vec4 outC;
 float neighbor(vec2 q,float center){
@@ -81,6 +81,7 @@ void main(){
  if(map.r<.018){outC=vec4(level,level,0.,1.);return;}
  vec2 p=uv*vec2(160.,320.)-vec2(80.,216.);
  vec2 flow=(map.ba*255.-128.)/74.;
+ if(bankOn>.5){vec3 e=bankFlow(p);flow=flow*(1.-.98*e.z)+e.xy;}
  vec3 prev=texture(stateTex,uv).rgb;
  float lap=neighbor(uv+d.xy*vec2(1,0),prev.r)+neighbor(uv-d.xy*vec2(1,0),prev.r)
           +neighbor(uv+d.xy*vec2(0,1),prev.r)+neighbor(uv-d.xy*vec2(0,1),prev.r)-4.*prev.r;
@@ -131,7 +132,8 @@ function prepareCanal(){
  for(const version of [1,2]){
   const {grid,water}=survey(version),texture=tex(w,h,G.RGBA8,G.LINEAR);
   G.bindTexture(T,texture);G.texSubImage2D(T,0,0,0,w,h,G.RGBA,G.UNSIGNED_BYTE,grid);
-  beds[version]={texture,water}
+  beds[version]={texture,water};
+  if(version===2)shoreScene.tracks=driftPaths(grid)
  }
  chooseBed();
  waveSolver=createProgram(screen,waveCode);
@@ -144,7 +146,7 @@ function resetCanal(){
 }
 function advanceCanal(t){
  const oldBed=atlas;chooseBed();
- const torrent=flowMask(),key=torrent[2]?torrent[3]:0;
+ const torrent=flowMask(),bankOn=marginMask()[1],key=(torrent[2]?torrent[3]:0)+4*bankOn;
  if(atlas!==oldBed||key!==forceKey){resetCanal();forceKey=key}
  if(!opt.tide||opt.inspect||opt.indirect)return;
  const tick=floor(t*30+.00001);
@@ -154,7 +156,7 @@ function advanceCanal(t){
  }
  while(waterClock<tick){
   const dest=1-waterIndex;
-  quad(simulation[dest],waveSolver,{torrent,stateTex:simulation[waterIndex].t[0],bedMap:atlas,
+  quad(simulation[dest],waveSolver,{torrent,bankOn,stateTex:simulation[waterIndex].t[0],bedMap:atlas,
     clockSec:++waterClock/30,storm:+(opt.light===3),'events[0]':waves});
   waterIndex=dest
  }

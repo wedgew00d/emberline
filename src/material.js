@@ -2,7 +2,7 @@
 // with the original city. No external maps and no change to the base layout.
 const surfaceCode=`
 uniform float pbrOn,dampness,inspect,lichen;
-`+erosionCode+reliefCode+`
+`+erosionCode+reliefCode+strandGL+`
 float fifth(float a){float x=a*a;return x*x*a;}
 vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
@@ -144,6 +144,9 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   }
  }
  #endif
+ if((margin.x+margin.y)>.5&&p.y<5.1&&depth<94.&&(stone||iron||m==25)){
+  highWater(p,geom,uv0,depth,footprint,stone,m==25,pores,line,micro,base,n,metal,rough,wet,varnish,diffuse);
+ }
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);

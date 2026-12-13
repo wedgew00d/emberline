@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜落水・飛沫・水面</title>
+<title>EMBERLINE　水没線｜水際の侵食・濡れ・漂流物</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -116,22 +116,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.20.0　 /　 WEBGL 2　 /　 落水・飛沫・水面の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.21.0　 /　 WEBGL 2　 /　 水際の侵食・濡れ・漂流物の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.19.0</button><button>v0.20.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.20.0</button><button>v0.21.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.20.0 ブラウザ描画"><img id="old" alt="更新前の v0.19.0">
-<div class="tag" id="before">v0.19.0</div>
-<div class="tag" id="after">v0.20.0</div>
+<img id="next" alt="v0.21.0 ブラウザ描画"><img id="old" alt="更新前の v0.20.0">
+<div class="tag" id="before">v0.20.0</div>
+<div class="tag" id="after">v0.21.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="水が縁を越え、落下し、水際で広がる様子"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="水際を漂う葉と小枝"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.19.0</button><button>落水</button><button>＋飛沫</button><button>＋波紋</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 水流</button>
+ <button>v0.20.0</button><button>侵食</button><button>濡れ</button><button>漂流物</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 水際</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -139,14 +139,14 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['45','白波の河岸','水の筋が裂け、滝壺から泡が広がります。「＋飛沫」「＋波紋」で落水に片方ずつ効果を重ねられます。'],
- ['44','滝壺の飛沫','東の滝を正面から。流れの間の暗い壁と、白く盛り上がる波頭を見比べてください。'],
- ['46','北の放水口','上流の細い泡の線が、縁を回り込んで縦に引き伸ばされます。'],
- ['47','水面の渦','斜め上から、着水点を離れた波が水面の反射を崩す様子を観察します。'],
- ['43','霧の放水路','奥と手前の滝。前回の放水路の目標画と新しい水の見え方を比較できます。'],
- ['45','夕照の白波','夕日を受けた水の筋と、影になった水の厚みを比較できます。'],
- ['47','晴天の渦','日差しを受けた白波と反射の変化を上から確認します。'],
- ['45','月下の放水','月明かりを受ける泡と、暗い水面に映る光を見比べてください。']
+ ['48','根を洗う水','上から古い水位の跡、ひびに根付くシダ、波に洗われた岩肌。左側の効果を選ぶと個別に見比べられます。'],
+ ['49','水煙と護岸','水煙の中に立つ鋼材に赤錆が浮き、手前の段に苔が垂れています。'],
+ ['50','満水の痕跡','水面から約2メートルの高さに残った赤茶の帯と、そこから流れた白い水垢を追ってください。'],
+ ['51','落ち葉の淀み','根の周りの緩い渦で落ち葉や小枝が向きを変え、波紋が重なります。'],
+ ['52','漂着した枝','水面まで視線を下げると、根の間を抜ける光と水に浮かぶ葉の反りを見比べられます。'],
+ ['48','夕日の橋脚','夕日に照らされた足元と、陰になったコンクリートの湿った質感を比較できます。'],
+ ['50','雨の運河','降り続く雨の中、護岸を伝う水の膜と細かな波が街の反射を崩します。'],
+ ['49','月下の水際','月下の泡と、光を拾う金属の濡れた面を見比べてください。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -156,7 +156,7 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 水流';watch.setAttribute('aria-pressed','false');
+ watch.textContent='▶ 水際';watch.setAttribute('aria-pressed','false');
  get('#caption').textContent=shots[scene][2]
 }
 watch.onclick=()=>{
@@ -164,7 +164,7 @@ watch.onclick=()=>{
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='放水口から滝壺へ。3つの視点で、落水と飛沫、白波が動く様子を収録しました。';
+ get('#caption').textContent='根元の淀み、滝の脇の護岸、漂流する葉と枝。3視点の連続描画です。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -192,10 +192,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.19.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.20.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.19.0';
- get('#readout').textContent=target?(m===2?(scene===4?'前回の放水路の目標画です。':'同じ視点を基に生成した目標画です。'):'左は画像生成による目標画、右は v0.20.0 のブラウザ描画です。'):(m===3?'左が v0.19.0、右が v0.20.0。境界を動かして滝壺と水面を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.20.0';
+ get('#readout').textContent=target?(m===2?'同じ視点を基に生成した目標画です。':'左は画像生成による目標画、右は v0.21.0 のブラウザ描画です。'):(m===3?'左が v0.20.0、右が v0.21.0。境界を動かして護岸と水面を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }

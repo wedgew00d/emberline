@@ -16,7 +16,7 @@ COUNT = RATE * 6
 
 def capture(page, dest):
     page.goto((ROOT / 'index.html').as_uri() + '?test&q=1')
-    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,falls:7,aerial:7})")
+    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,fringe:7,falls:7,aerial:7})")
     for i in range(COUNT):
         shot, j = divmod(i, RATE * 2)
         png = page.evaluate("""([id,j,fps])=>{
@@ -25,7 +25,7 @@ def capture(page, dest):
           shot(id,progress,1.27+j/fps);
           if(G.getError()!==G.NO_ERROR)throw Error('WebGL capture');
           return canvas.toDataURL().split(',')[1]
-        }""", [[45,44,46][shot],j,RATE])
+        }""", [[50,48,51][shot],j,RATE])
         (dest / f'flow-{i:03d}.png').write_bytes(base64.b64decode(png))
         print(f'Frame {i + 1}/{COUNT}', flush=True)
 
@@ -38,7 +38,7 @@ def soundtrack(page):
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<144;i++)sound.refresh(pose([45,44,46][Math.floor(i/48)],.39+.22*(i%48)/47,16/9)[0],1.27+(i%48)/24,i/24);
+      for(let i=0;i<144;i++)sound.refresh(pose([50,48,51][Math.floor(i/48)],.39+.22*(i%48)/47,16/9)[0],1.27+(i%48)/24,i/24);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -54,7 +54,7 @@ def soundtrack(page):
 def make_clip(folder, reuse, out):
     with sync_playwright() as pw:
         browser = launch(pw)
-        page = browser.new_page(viewport={'width': 960, 'height': 540})
+        page = browser.new_page(viewport={'width': 768, 'height': 432})
         page.set_default_timeout(1600000)
         if not reuse:
             capture(page, folder)
@@ -84,7 +84,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 108 captured flow-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Flow-v0200.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Drift-v0210.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.20.0</title>
+<title>EMBERLINE　水没線　v0.21.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -180,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>水際の侵食・濡れ境界・漂流物</h3>
+<div class="selects" id="shoreShots"></div>
+<div class="selects" id="shoreMode"></div>
+<div class="line"><label for="wrack">漂流物の量</label><input id="wrack" type="range" min="0" max="150" step="5" value="100"><output id="wrackLevel">100%</output></div>
+<p class="desc">48 は根元の白泡、49 は濡れた鋼材、51 は葉の流れ。Home で v0.20 と比較。F4 で視点を固定したまま再生・停止します。</p>
 <h3>滝・砕ける水流・水面</h3>
 <div class="selects" id="fallShots"></div>
 <div class="selects" id="fallMode"></div>
@@ -289,7 +294,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.20.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.21.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});

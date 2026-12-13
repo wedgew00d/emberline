@@ -1,13 +1,13 @@
 from pathlib import Path
 
 source = Path('src')
-scripts = ('math', 'city', 'patina', 'detail', 'rail', 'habitat', 'growth', 'ruins', 'radiance', 'erosion', 'relief', 'material', 'spillway', 'current', 'canal', 'weather', 'botany', 'proximity', 'canopy', 'cabin', 'shaders', 'runners', 'vines', 'structures', 'interior', 'moisture', 'aerial',
+scripts = ('math', 'city', 'patina', 'detail', 'rail', 'habitat', 'growth', 'ruins', 'radiance', 'erosion', 'relief', 'spillway', 'shore', 'material', 'current', 'canal', 'weather', 'botany', 'proximity', 'canopy', 'cabin', 'shaders', 'runners', 'vines', 'structures', 'interior', 'moisture', 'aerial',
            'pipeline', 'cameras', 'sound', 'stride', 'pilot', 'view')
 template = (source / 'page.html').read_text(encoding='utf-8')
 program = '\n'.join((source / f'{name}.js').read_text(encoding='utf-8') for name in scripts)
 assert template.count('/*MAIN*/') == 1
 standalone = template.replace('/*MAIN*/', program).encode('utf-8')
-out = Path('output/Emberline-v0200.html')
+out = Path('output/Emberline-v0210.html')
 out.parent.mkdir(exist_ok=True)
 out.write_bytes(standalone)
 Path('index.html').write_bytes(standalone)

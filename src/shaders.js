@@ -427,6 +427,7 @@ uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
+ if(mat==21)return wrackLight(p,n,al,rd,edge);
  int finishID=mat>=28?mat:0;
  if(finishID!=0)mat=16;
  receiverID=0.;

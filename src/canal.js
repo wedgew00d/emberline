@@ -1,6 +1,6 @@
 // One refracted ray to a variable-depth street bed, planar reflected colour,
 // atmospheric in-scatter on the camera side. All coordinates are in metres.
-const canalCode=`
+const canalCode=eddyCode+`
 uniform sampler2D bedMap,stateTex;
 uniform float foamOn,refractOn,waveGain;
 vec2 basinUV(vec2 p){return (p+vec2(80.,216.))/vec2(160.,320.);}
@@ -90,6 +90,13 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  float bottom=mix(4.1,max(.115,bed.r*5.),inside);
  float coast=mix(10.,bed.g*10.,inside);
  vec2 flow=mix(vec2(.07,.52),(bed.ba*255.-128.)/74.,inside);
+ vec4 prints=vec4(0.);
+ vec3 eddy=vec3(0.);
+ if(margin.y+margin.z>.5&&t<46.)prints=waterMarks(st);
+ if(margin.y>.5&&t<96.){
+  eddy=bankFlow(st);
+  flow=flow*(1.-.98*eddy.z)+eddy.xy;
+ }
  vec2 dx=vec2(.005,0.),dz=vec2(0.,.0025);
  vec4 wave=textureLod(stateTex,coord,0.);
  vec2 slope=vec2(textureLod(stateTex,coord+dx,0.).r-textureLod(stateTex,coord-dx,0.).r,
@@ -116,6 +123,22 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
    whitewater=breakingWaves(fall,R,flow);
    ripple+=whitewater.xy*waveGain;
   }
+ }
+ float fringe=margin.y*near*(1.-smoothstep(.12,3.86,coast));
+ float streaks=0.,curl=0.;
+ if(fringe+prints.a+eddy.z>.001){
+  vec2 roll=advected(st*2.16+field*.186,flow*1.86,tm)-.5;
+  vec3 sheen=textureLod(noiseMap,(st*vec2(27.,43.)+roll*2.56+field*5.4-tm*flow*7.73)/512.,0.).rgb-.5;
+  float bands=dot(st,vec2(6.14,14.02))-tm*3.3+5.65*roll.g+5.4*field.x;
+  float arch=sin(bands+1.91*field.r+sheen.x*.47);
+  float finger=length(eddy.xy);
+  vec2 whorl=vec2(-eddy.y,eddy.x);
+  float spiral=sin(6.2*finger+7.9*eddy.z+1.54*roll.g+2.2*field.r-1.34*tm);
+  float broken=smoothstep(.03,.29,roll.g*.42+sheen.b*.28+field.r*.64-.24);
+  curl=(1.-smoothstep(.017,.135,abs(spiral+.86*sheen.r)))*smoothstep(.065,.35,eddy.z)*broken;
+  streaks=(1.-smoothstep(.012,.19,abs(arch+roll.r+.83*sheen.y)))*broken;
+  ripple+=waveGain*(fringe*(vec2(arch*.047,arch*.072)+roll*.148+sheen.xy*.107)
+          +whorl*.13*spiral+(.047*prints.a+prints.x*.175)*vec2(arch+sheen.y,roll.y+sheen.x));
  }
  ripple*=1.-.83*smoothstep(109.,368.,t);
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
@@ -168,6 +191,26 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  float level=clamp(.21+1.56*breakage+.73*smoothstep(28.,140.,t)+.36*abs(field.r-.5),0.,3.3);
  vec3 mirror=hasMirror>.5?unpackColor(textureLod(mirrorTex,reflectUV,level)):mix(ambient*.59,skyTop,sat(r.y));
  col=mix(col,mirror,sat(reflection+.08+.081*breakage));
+ // Shore return: interrupt the rigid line where the planar reflection
+ // meets the occluder. Kill the bright shallow shelf under tangled roots.
+ float rimWash=0.;
+ float lee=sat(fringe+.77*eddy.z);
+ if(lee>.0){
+  col*=mix(vec3(1.),vec3(.96,.62,.438),lee);
+  col=mix(col,vec3(.022,.038,.035)*ambient+mirror*.48,lee*.26);
+ }
+ if(fringe+prints.a>.0){
+  float lap=max(0.,geomGap)*(.59+nv);
+  float damp=max(fringe*.58,prints.a);
+  vec3 dark=vec3(.009,.036,.031)*(.38+ambient);
+  col=mix(col,mix(dark,mirror,.29),fringe*(.54+.23*(1.-nv)));
+  col*=1.-.47*prints.g-.24*prints.a;
+  float live=.077+.073*(field.r-.32)+.57*runup(st);
+  float shut=1.-smoothstep(.025,.3,lap);
+  rimWash=sat(prints.b*.64+prints.r*.23+fringe*(1.-smoothstep(.0,.081,abs(lap-live)))*.94);
+  col*=1.-.51*shut*fringe;
+  col+=ambient*(.069*streaks+.013*field.g)*damp*(.2+.86*(1.-nv));
+ }
  float gleam=max(dot(sun,r),.0);
  col+=solar*sh*(pow(gleam,660.)*1.27+.071*pow(gleam,68.)+pow(gleam,3150.)*2.65);
  // Narrow advected capillary rims at obstacles, larger aerated patches at the weirs.
@@ -190,6 +233,16 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
   vec3 fizz=vec3(1.,1.,.94)*(ambient*(1.23+.84*lace)+solar*(.035+.08*sh));
   col=mix(col,fizz,scatter);
  }
+ foam*=1.-.93*fringe;
+ float beaded=0.;
+ if(rimWash+curl+streaks>.001){
+  vec3 drop=textureLod(noiseMap,(st*vec2(94.5,87.)+field*1.62-flow*tm*4.11)/512.,0.).rgb;
+  float cells=abs(.53*drop.r+.22*drop.b+.25*lace-.52);
+  float gaps=smoothstep(.31,.64,.53*lace+.47*field.g);
+  beaded=(1.-smoothstep(.044,.173,cells))*gaps+.43*smoothstep(.67,.91,drop.g);
+ }
+ float frothLine=fringe*(.107+.24*eddy.z)*streaks*smoothstep(.43,.68,field.r);
+ foam=max(foam,sat(rimWash*(.025+1.36*beaded)+frothLine+curl*(.13+.58*beaded)));
  col=mix(col,froth,foamOn*foam*.88);
  col+=vec3(.027,.45,.44)*smoothstep(.781,.934,lace*.51+field.r*.49)*night*(.19+foam);
  return col;

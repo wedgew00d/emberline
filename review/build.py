@@ -1,4 +1,4 @@
-"""Create the offline spillway, spray and whitewater comparison from fixed WebGL shots. No online services."""
+"""Create the offline shoreline, patina and drifting debris comparison from fixed WebGL shots. No online services."""
 from pathlib import Path
 import argparse
 import base64
@@ -8,8 +8,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / 'output'
 # (camera, seconds, sky, position). IDs below are zero-based.
-SHOTS = [(44, 2.47, 4, .5), (43, 2.47, 4, .5), (45, 2.47, 4, .5), (46, 2.47, 4, .5),
-         (42, 2.47, 4, .5), (44, 2.47, 0, .5), (46, 2.47, 1, .5), (44, 2.47, 2, .5)]
+SHOTS = [(47, 2.47, 4, .5), (48, 2.47, 4, .5), (49, 2.47, 4, .5), (50, 2.47, 4, .5),
+         (51, 2.47, 4, .5), (47, 2.47, 0, .5), (49, 2.47, 3, .5), (48, 2.47, 2, .5)]
 
 
 def capture(html, folder, version):
@@ -22,17 +22,17 @@ def capture(html, folder, version):
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.goto(html.resolve().as_uri() + '?test&q=1')
-        if version == '0190':
-            # Register only the three new paths with the old renderer.
-            js = (ROOT / 'src/cameras.js').read_text(encoding='utf8')
-            views = json.loads(js.split('const waterViews=')[1].split(';')[0])
-            page.evaluate('v=>{if(paths.length===44)paths.push(...v)}', views)
-        cuts = [(f'{version}-{i}', pose, 7) for i, pose in enumerate(SHOTS)]
         if version == '0200':
-            cuts += [(f'mode-{mode}', SHOTS[0], mode) for mode in (1, 3, 5)]
+            # Register only the five new paths with the old renderer.
+            js = (ROOT / 'src/cameras.js').read_text(encoding='utf8')
+            views = json.loads(js.split('const shoreViews=')[1].split(';')[0])
+            page.evaluate('v=>{if(paths.length===47)paths.push(...v)}', views)
+        cuts = [(f'{version}-{i}', pose, 7) for i, pose in enumerate(SHOTS)]
+        if version == '0210':
+            cuts += [(f'mode-{mode}', SHOTS[0], mode) for mode in (1, 2, 4)]
         for name, pose, mode in cuts:
             if mode != 7:
-                page.evaluate('m=>opt.falls=m', mode)
+                page.evaluate('m=>opt.fringe=m', mode)
             report, data = page.evaluate("""([id,t,sky,u])=>{
               resetCanal();frameNo=0;
               const result=show(id,t,3,sky,u);
@@ -55,27 +55,27 @@ def uri(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--old', type=Path, default=OUTPUT / 'Emberline-v0190.html')
+    parser.add_argument('--old', type=Path, default=OUTPUT / 'Emberline-v0200.html')
     parser.add_argument('--new', type=Path, default=ROOT / 'index.html')
     parser.add_argument('--folder', type=Path, default=OUTPUT / 'review')
     parser.add_argument('--reuse', action='store_true', help='Use the 19 existing WebP captures')
-    parser.add_argument('--bank', type=Path, help='Optional i2i reference for view 45')
-    parser.add_argument('--splash', type=Path, help='Optional i2i reference for view 44')
-    parser.add_argument('--lip', type=Path, help='Optional i2i reference for view 46')
-    parser.add_argument('--canyon', type=Path, help='Optional atmospheric reference for view 43')
+    parser.add_argument('--bank', type=Path, help='Optional i2i reference for view 48')
+    parser.add_argument('--weir', type=Path, help='Optional i2i reference for view 49')
+    parser.add_argument('--road', type=Path, help='Optional i2i reference for view 50')
+    parser.add_argument('--root', type=Path, help='Optional driftwood reference for view 52')
     parser.add_argument('--film', type=Path, help='Optional MP4 from review/wind.py')
-    parser.add_argument('--out', type=Path, default=OUTPUT / 'Emberline-Compare-v0200.html')
+    parser.add_argument('--out', type=Path, default=OUTPUT / 'Emberline-Compare-v0210.html')
     args = parser.parse_args()
     args.folder.mkdir(exist_ok=True, parents=True)
     images = []
-    for version, source in [('0190', args.old), ('0200', args.new)]:
+    for version, source in [('0200', args.old), ('0210', args.new)]:
         if not args.reuse:
             if not source.is_file():
                 parser.error(f'{source} missing. Supply a standalone build with --old or --new.')
             capture(source, args.folder, version)
         images.append([uri(args.folder / f'{version}-{i}.webp') for i in range(len(SHOTS))])
-    images.append([uri(args.bank), uri(args.splash), uri(args.lip), None, uri(args.canyon), None, None, None])
-    images.append([uri(args.folder / f'mode-{mode}.webp') for mode in (1, 3, 5)])
+    images.append([uri(args.bank), uri(args.weir), uri(args.road), None, uri(args.root), None, None, None])
+    images.append([uri(args.folder / f'mode-{mode}.webp') for mode in (1, 2, 4)])
     template = Path(__file__).with_name('compare.html').read_text(encoding='utf8')
     film = 'data:video/mp4;base64,' + base64.b64encode(args.film.read_bytes()).decode() if args.film else ''
     template = template.replace('/*FILM*/', json.dumps(film))
