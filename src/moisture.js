@@ -34,7 +34,7 @@ function initMoisture(){
  wetGlass.clip=createProgram(boxesVert,boxesFrag,'#define DECK');
  wetGlass.program=createProgram(screen,rainGlass);
 }
-function resolveMoisture(layer,c,t,args,scene){
+function resolveMoisture(layer,c,t,args,scene,dest){
  const {deck=saloons[0],floor=0,mirror=false}=layer;
  // Water already consumed its mirror. Reuse that storage for the tilted floor.
  const g=target.mirrorG,lit=target.mirror;
@@ -45,7 +45,7 @@ function resolveMoisture(layer,c,t,args,scene){
    albedo:g.t[0],normTex:g.t[1],hasMirror:0,mirrorTex:noiseTex});
   G.bindTexture(T,lit.t[0]);G.generateMipmap(T);
  }
- quad(target.light,wetGlass.program,{...args,wetView:[floor,+mirror,+!!layer.deck],
+ quad(dest,wetGlass.program,{...args,wetView:[floor,+mirror,+!!layer.deck],
   coachOrigin:deck.centre,coachAxes:deck.axes.flat(),litScene:scene.t[0],
   deckMap:mirror?lit.t[0]:noiseTex});
 }

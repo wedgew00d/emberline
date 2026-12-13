@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0180.html').resolve().as_uri()
+url=Path('output/Emberline-v0190.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,27 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ for n,mode in enumerate([0,1,2,4,7]):
+  p.locator('#airMode button').nth(n).click()
+  assert p.evaluate('airMode()')==mode
+ for percent in [0,150,100]:
+  p.locator('#airGain').fill(str(percent))
+  assert p.evaluate('opt.airGain')==percent/100
+ p.locator('#airShots button').first.click()
+ assert p.evaluate("study==='aerial'&&index===38&&opt.freeze&&progress===.5&&opt.light===4")
+ p.keyboard.press('F9')
+ assert p.evaluate('airMode()===0&&opt.freeze&&wetMode()===7')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('airMode()===7&&opt.freeze')
+ p.keyboard.press('F4')
+ assert p.evaluate("study==='aerial'&&!playing&&!opt.freeze")
+ p.locator('#settings').click()
+ p.locator('#airTime').click()
+ assert p.evaluate('opt.freeze&&index===38&&progress===.5')
+ p.locator('#settings').click()
+ p.locator('#airShots button').nth(1).click()
+ assert p.evaluate("study==='aerial'&&index===42&&opt.freeze&&progress===.5&&opt.light===4")
+ p.locator('#settings').click()
  for n,mode in enumerate([0,1,2,4,7]):
   p.locator('#wetMode button').nth(n).click()
   assert p.evaluate('wetMode()')==mode

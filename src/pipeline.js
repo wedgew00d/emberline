@@ -3,7 +3,7 @@ const params=new URLSearchParams(location.search),manual=params.has('test'),mobi
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -219,7 +219,7 @@ const lights=[
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
 function initGPU(){
  geo=createProgram(boxesVert,boxesFrag);
- initMoisture();
+ initMoisture();initAerial();
  shadow=createProgram(boxesVert,'void main(){}','#define SHADOW');
  mirrorLit=createProgram(screen,shadeFrag+shadeEnd,'#define MIRROR');
  fastLit=createProgram(screen,shadeFrag+shadeEnd,'#define FAST');
@@ -279,7 +279,7 @@ function render(p,look,fov,t){
  advanceCanal(t);
  const power=opt.local?opt.power:0;
  const layer=moistureOptions(c);
- let args={drench:layer.drench,fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
+ let args={...aerialPlan(c),drench:layer.drench,fitMask:fitMasks(c),...projectCanopy(c,t,sun),...carLightOptions(),microOn:+opt.micro,trained:+opt.trained,...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
  proximity:[opt.amb&&opt.crevice?power:0,opt.spill&&(opt.gi||opt.indirect)?power*opt.gain:0,+useWorks(),opt.lightDebug],organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
@@ -298,9 +298,13 @@ function render(p,look,fov,t){
   args.fogTex=tar.softAir.t[0]
  }
  const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
- // Reuse the new history target until resolve. The previous frame is never overwritten here.
- quad(layer.resolve?dst:tar.light,fast?fastLit:lightLit,args);
- if(layer.resolve)resolveMoisture(layer,c,t,args,dst);
+ // Alternate only between this frame's two full-size targets. TAA owns
+ // the other history target until the last read of the previous image.
+ const scatter=!!(aerial.mode&3),base=scatter?dst:tar.light;
+ quad(layer.resolve?(scatter?tar.light:dst):base,fast?fastLit:lightLit,args);
+ if(layer.resolve)resolveMoisture(layer,c,t,args,scatter?tar.light:dst,base);
+ if(scatter)drawAerial(base,args);
+ else drawGrains(base,args);
  let weight=opt.taa?Math.min(.895,history/(history+1)):0;
  if(walker&&previous)weight*=1.-.88*clamp((1-dot(c.b[2],previous.b[2]))*1120);
  quad(dst,fast?cheapTAA:combine,{...args,inputTex:tar.light.t[0],oldTex:old.t[0],lastEye:last.eye,lastCam:last.b.flat(),lastJit:last.jit,lastLens:last.tan,blend:weight});

@@ -291,6 +291,7 @@ void main(){
 `;
 const shadeFrag=lightCode+`
 uniform sampler2D albedo,normTex,mirrorTex,fogTex;
+uniform vec4 aero;
 uniform sampler3D voxel;
 uniform float ambientOn,hasMirror,contactOn;
 uniform vec2 res;
@@ -876,6 +877,11 @@ void main(){
    float highRay=smoothstep(.04,.38,rd.y);
    fog*=mix(.89,.5,highRay);
    inAir*=mix(.88,.48,highRay);
+  }
+  if(aero.x>0.&&fogOn>.5){
+   float clearPath=afterRain*min(1.,aero.w)*(1.-smoothstep(27.,65.,eye.y));
+   inAir*=1.-clearPath*.43;
+   fog*=1.-clearPath*.24;
   }
   scat=inAir;
  }

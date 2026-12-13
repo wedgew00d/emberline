@@ -1,4 +1,4 @@
-"""Capture two fixed-camera WebGL studies of floor ripples and rain on glass with the demo's sound from the interior."""
+"""Capture two fixed-camera WebGL studies of air shafts, floating dust and waterfall spray with environmental audio."""
 import argparse
 import base64
 from pathlib import Path
@@ -16,39 +16,39 @@ COUNT = RATE * 6
 
 def capture(page, dest):
     page.goto((ROOT / 'index.html').as_uri() + '?test&q=1')
-    # The entire city, the mirror, and the camera stay fixed for each take.
-    # Keep the HDR light buffer, depth, normals and the deck mip chain on
-    # the GPU. Run the real droplet shader, resolve, bloom and grade each tick.
+    # Hold the city, shadow maps and water still. Capture the HDR input of the
+    # air pass, then re-run scattering, particles and post for each movie frame.
     page.evaluate("""()=>{
-        Object.assign(opt,{light:4,taa:false,reflections:true,moisture:7});
-        const draw=quad,base=fbo(W,H,[hdr],false,G.LINEAR);
-        let queue=[];
+        Object.assign(opt,{light:4,taa:false,reflections:true,moisture:7,aerial:7});
+        const draw=quad,pass=drawAerial,base=fbo(W,H,[hdr],false,G.LINEAR);
+        let queue=[],sunArgs;
         window.prepareTake=id=>{
-          resetCanal();frameNo=0;history=0;queue=[];
+          resetCanal();frameNo=0;history=0;queue=[];sunArgs=null;
+          drawAerial=(src,args)=>{
+            bind(src);G.bindTexture(T,base.t[0]);
+            G.copyTexSubImage2D(T,0,0,0,0,0,W,H);
+            pass(src,args);sunArgs=args
+          };
           quad=(dest,program,args)=>{
-            if(program===wetGlass.program){
-              bind(target.hist[frameNo%2]);
-              G.bindTexture(T,base.t[0]);
-              G.copyTexSubImage2D(T,0,0,0,0,0,W,H);
-              queue.push([dest,program,{...args,litScene:base.t[0]}])
-            }else if(queue.length)queue.push([dest,program,args]);
+            if(sunArgs)queue.push([dest,program,args]);
             draw(dest,program,args)
           };
-          try {shot(id,.5,1.27)} finally {quad=draw}
-          if(queue.length<3||queue.at(-1)[1]!==display)throw Error('Missing water pass');
+          try {shot(id,.5,1.27)} finally {quad=draw;drawAerial=pass}
+          if(!sunArgs||queue.length<2||queue.at(-1)[1]!==display)throw Error('Missing volume pass');
           const original=canvas.toDataURL();
-          wetFrame(1.27);
-          if(original!==canvas.toDataURL())throw Error('Static and cached water passes differ')
+          airFrame(1.27);
+          if(original!==canvas.toDataURL())throw Error('Static and cached air passes differ')
         };
-        window.wetFrame=t=>{
-          for(const [dst,s,args] of queue)draw(dst,s,s===wetGlass.program?{...args,tm:t}:args)
+        window.airFrame=t=>{
+          pass(base,{...sunArgs,tm:t,windClock:sunArgs.windClock+t-1.27});
+          for(const [dst,s,args] of queue)draw(dst,s,args)
         }
     }""")
     for i in range(COUNT):
         if i % (COUNT // 2) == 0:
-            page.evaluate('id=>prepareTake(id)', 40 + i // (COUNT // 2))
+            page.evaluate('id=>prepareTake(id)', 38 if i == 0 else 42)
         png, err = page.evaluate("""sec=>{
-          wetFrame(1.27+sec);
+          airFrame(1.27+sec);
           return [canvas.toDataURL().split(',')[1],G.getError()]
         }""", (i % (COUNT // 2)) / RATE)
         if err:
@@ -65,7 +65,7 @@ def soundtrack(page):
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<144;i++)sound.refresh(pose(i<72?40:41,.5,16/9)[0],1.27+i/24,i/24);
+      for(let i=0;i<144;i++)sound.refresh(pose(i<72?38:42,.5,16/9)[0],1.27+i/24,i/24);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -82,7 +82,7 @@ def make_clip(folder, reuse, out):
     with sync_playwright() as pw:
         browser = launch(pw)
         page = browser.new_page(viewport={'width': 960, 'height': 540})
-        page.set_default_timeout(600000)
+        page.set_default_timeout(1600000)
         if not reuse:
             capture(page, folder)
         else:
@@ -111,7 +111,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 108 captured wind-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Rain-v0180.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Air-v0190.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

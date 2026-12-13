@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜濡れ・反射・水滴</title>
+<title>EMBERLINE　水没線｜空気遠近・光芒・浮遊粒子</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -116,22 +116,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.18.0　 /　 WEBGL 2　 /　 濡れ・反射・水滴の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.19.0　 /　 WEBGL 2　 /　 空気遠近・光芒・浮遊粒子の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.17.0</button><button>v0.18.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.18.0</button><button>v0.19.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.18.0 ブラウザ描画"><img id="old" alt="更新前の v0.17.0">
-<div class="tag" id="before">v0.17.0</div>
-<div class="tag" id="after">v0.18.0</div>
+<img id="next" alt="v0.19.0 ブラウザ描画"><img id="old" alt="更新前の v0.18.0">
+<div class="tag" id="before">v0.18.0</div>
+<div class="tag" id="after">v0.19.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="通路の波紋と雨粒の動き"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="窓を通る斜光と滝の水煙"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.17.0</button><button>材質</button><button>反射</button><button>水滴</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 雨の映像</button>
+ <button>v0.18.0</button><button>遠近</button><button>光芒</button><button>粒子</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 光と霧</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -139,21 +139,16 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['23','夕景の全景','夕日に透ける黄葉と、枝の間からのぞく空を比べてください。'],
- ['29','崩れた高架','列車の屋根を伝う蔦と、橋桁を透かす葉の隙間が見えます。'],
- ['35','床版の裂け目','床版の右端から伸びる蔦と、瓦礫の間に生える草に注目。'],
- ['36','宙を渡る線','逆光の橋脚を下から見上げる画角。橋桁から垂れる蔦と藤の房が見えます。'],
- ['13','車窓の蔦','雨樋を伝う主茎と、窓を横切る葉の連なり。右側の茂みを透かして朱色の車体が見えます。'],
- ['25','藤の房','高架の外側の照明を確認するための対照カットです。'],
- ['27','風の花野','室内の映り込みが離れた花野に影響しないことを確認するカットです。'],
- ['37','雨樋の若葉','中央の若葉を透かす光、奥の葉の深い緑、赤い塗装に落ちる影を見比べてください。'],
- ['37','雨上がりの蔦','雨樋の外から、窓の奥の背もたれに落ちた葉の影をご覧ください。'],
- ['39','雨上がりの客室','左右の吊り革、足元の台座、窓の下に続く金具を見比べてください。'],
- ['40','窓辺の座席','窓枠の反射と、座面の縁の濡れ色を見比べてください。'],
- ['39','月夜の車内','暗い通路に残る天井灯の反射と、手すりの艶を見比べてください。'],
- ['41','雨の残る通路','水たまりに映る天井灯と手すり、手前に広がる波紋に注目。左側は材質・反射・水滴の各単独表示に切り替えられます。'],
- ['42','車窓を伝う雫','窓に残る雫の中で、外の葉や空の色が変わります。視点41の「雨の映像」後半で動きも確認できます。'],
- ['35','濡れた床版','雨上がりのコンクリートに残る水と、欠けた縁の吸水による色の差を見比べてください。']
+ ['39','斜光の客室','窓枠と蔦の隙間を通って斜めに入る光と、その中で明るくなる埃。左側は各効果の単独表示にも切り替えられます。'],
+ ['43','霧の放水路','手前の大きな滝から奥の滝へ、建物の影と水際にたまる霧の色が変わります。'],
+ ['44','滝壺の飛沫','水面から立ち上がる飛沫と、横に広がる水煙を見比べてください。'],
+ ['41','雨の残る通路','床に近い視点から、雨水に映る手すりと座席の上を横切る光を見ます。'],
+ ['42','雨粒越しの街','手前の水滴と、窓の向こうの滝とビル群の奥行きを確認できます。'],
+ ['23','夕景の全景','夕日に透ける黄葉と、遠い塔へ向かって変わる空気の色を比べてください。'],
+ ['29','崩れた高架','手前の橋桁、列車の屋根、背後の街並みの明暗差を見比べてください。'],
+ ['37','雨上がりの蔦','窓の外から、蔦の向こうに見える席と空気中の光を確認します。'],
+ ['40','窓辺の座席','手前にある吊り革や手すりと、その奥に見える窓際の光に注目。'],
+ ['39','月夜の車内','月夜には昼間の強い光芒が消え、天井灯の周囲にわずかな粒子が残ります。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -163,7 +158,7 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 雨の映像';watch.setAttribute('aria-pressed','false');
+ watch.textContent='▶ 光と霧';watch.setAttribute('aria-pressed','false');
  get('#caption').textContent=shots[scene][2]
 }
 watch.onclick=()=>{
@@ -171,7 +166,7 @@ watch.onclick=()=>{
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='通路の波紋と、窓に残る雨粒。カメラと背景を固定し、水の動きだけを毎秒18コマで描画した6秒の映像です。';
+ get('#caption').textContent='カメラと背景を固定し、車内を舞う埃と滝から湧き上がる水煙を毎秒18コマで描画しました。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -191,7 +186,7 @@ function select(i){
 function change(m){
  mode=m;
  stopMovie();
- const split=scene===12&&m===3;
+ const split=scene===0&&m===3;
  watch.hidden=!clip||!split;
  get('#layers').hidden=!split;
  get('#readout').hidden=split;
@@ -199,10 +194,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.17.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.18.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.17.0';
- get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'旧版のスクリーンショットを基に作った目標画です。'):'左は画像生成による目標画、右は v0.18.0 のブラウザ描画です。'):(m===3?'左が v0.17.0、右が v0.18.0。境界を動かして車内と車外で変化を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.18.0';
+ get('#readout').textContent=target?(m===2?(scene===5?'夕景の目標画です。画像生成による参考画像です。':'その視点を基に生成した目標画です。'):'左は画像生成による目標画、右は v0.19.0 のブラウザ描画です。'):(m===3?'左が v0.18.0、右が v0.19.0。境界を動かして車内と車外で変化を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -236,5 +231,5 @@ addEventListener('keydown',e=>{if(/^[1-9]$/.test(e.key))select(+e.key-1);
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
   e.preventDefault();select((scene+(e.key==='ArrowRight'?1:-1)+shots.length)%shots.length)
  }});
-select(12);change(3);
+select(0);change(3);
 </script></html>
