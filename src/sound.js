@@ -35,7 +35,26 @@ function soundSystem(ac=new AudioContext()){
  next=now+([3.2,8.4,5.1,14.8][step%4]);
  }
  }
- return {ac,refresh,master}
+ // Short, non-looping sole transient plus a surface-specific tail.
+ function foot(event,r){
+  const t=ac.currentTime,water=r.floor===-1,metal=r.floor===STEEL||r.floor===TRUNK;
+  const slide=event==='slide',land=event==='land';
+  const power=slide?.8:land?clamp(.6+r.landing/14,1,1.6):event==='jump'?.54:r.crouched?.29:.62+.26*r.sprint;
+  function tap(hz,q,gain,delay,life){
+   const s=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain(),a=t+delay;
+   s.buffer=buf;s.playbackRate.value=.91+.18*Math.random();
+   filter.type='bandpass';filter.Q.value=q;filter.frequency.value=hz;
+   filter.frequency.exponentialRampToValueAtTime(hz*.6,a+life);
+   g.gain.setValueAtTime(.00001,a);g.gain.linearRampToValueAtTime(gain*power,a+.009);
+   g.gain.exponentialRampToValueAtTime(.00001,a+life);
+   s.connect(filter);filter.connect(g);g.connect(master);s.start(a,Math.random()*3);s.stop(a+life+.03)
+  }
+  tap(water?231:metal?186:116,.8,1.62,0,slide?.41:.225);
+  tap(water?2850:metal?1790:950,water?.39:1.3,water?.18:.31,.017,slide?.69:water?.39:.18);
+  if(metal)ring(305+Math.random()*13,t,.015*power,.28);
+  if(water)tap(5200,.58,.063,.064,land?.63:.29)
+ }
+ return {ac,refresh,master,foot}
 }
 async function setAudio(flag){
  if(flag&&!audio)audio=soundSystem();

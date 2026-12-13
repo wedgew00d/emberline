@@ -2,7 +2,7 @@ const common=`
 uniform vec3 eye;
 uniform mat3 cam;
 uniform vec2 lens,jit;
-const float nearP=.29;
+uniform float nearP;
 float sat(float t){return clamp(t,0.,1.);}
 vec3 ray(vec2 uv){return cam*vec3((uv*2.-1.-jit)*lens,1.);}
 float dist(float depth){return nearP/max(1.-depth,.00005);}
@@ -21,6 +21,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 uniform float mirror,windTime;
+uniform vec3 walkerEye;
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
  bool fine=pigment.w>.5;
@@ -32,6 +33,14 @@ void main(){
   float d2=dot(p-eye,p-eye);
   if(d2>=end*end){gl_Position=vec4(2.,2.,2.,1.);return;}
   scale*=1.-smoothstep(.7*end*end,end*end,d2);
+ }
+ #endif
+ // Push foliage aside locally as a pedestrian passes through it.
+ #ifndef SHADOW
+ if(walkerEye.y>0.&&abs((pigment.w-(fine?128./255.:0.))*255.-3.)<.1){
+  float clearance=length(p-walkerEye)-.46*scale*max(length(ax),max(length(bx),length(cx)));
+  if(clearance<.26){gl_Position=vec4(2.,2.,2.,1.);return;}
+  scale*=smoothstep(.25,1.67,clearance);
  }
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
@@ -250,6 +259,74 @@ float ssao(vec3 p,vec3 n,float z){
  }
  return max(.22,1.-o*(2.34/float(N)));
 }
+uniform sampler3D cityFlux,railFlux;
+uniform float giGain,giOnly;
+// Gather widening cones along the receiver's hemisphere. A voxel with a high
+// alpha consumes most of the remaining cone visibility, reducing light leaks.
+vec3 cone(sampler3D volume,vec3 coord,vec3 dir,vec3 unit){
+ vec3 v=dir*unit;
+ vec4 a=textureLod(volume,coord+1.45*v,.55);
+ vec4 b=textureLod(volume,coord+3.3*v,1.49);
+ vec4 c=textureLod(volume,coord+6.8*v,2.52);
+ vec4 d=textureLod(volume,coord+13.8*v,3.55);
+ vec3 L=d.rgb*.64;
+ L=c.rgb*.91+(1.-c.a*.87)*L;
+ L=b.rgb+(1.-b.a*.89)*L;
+ L=a.rgb*.93+(1.-a.a*.89)*L;
+ return L*4.;
+}
+float gridEdge(vec3 uv){
+ vec3 edge=min(uv,1.-uv);
+ return smoothstep(.001,.096,min(edge.x,min(edge.z,edge.y)));
+}
+vec3 gather(sampler3D volume,vec3 uv,vec3 unit,vec3 n){
+ // Local basis with a tangent biased towards the water, preserving the
+ // different colour of the ground and sky at the underside of a bridge.
+ vec3 t=normalize(cross(n,abs(n.y)>.96?vec3(0.,0.,1.):vec3(0.,1.,0.)));
+ vec3 up=cross(t,n);
+ vec3 ray=n*.622;
+ vec3 o=uv+n*unit*.38;
+ #if defined(FAST) || defined(MIRROR)
+ return cone(volume,o,ray-up*.782,unit)*.46+cone(volume,o,n,unit)*.54;
+ #else
+ vec3 L=cone(volume,o,ray+up*.782,unit)+cone(volume,o,ray-up*.782,unit);
+ L+=cone(volume,o,ray+t*.782,unit)+cone(volume,o,ray-t*.782,unit);
+ L+=cone(volume,o,n,unit);
+ return L*.2;
+ #endif
+}
+vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
+ vec3 g=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
+ float w=gridEdge(vec3(g.x,max(g.y,.12),g.z));
+ if(w<=0.)return vec3(0.);
+ vec3 city=gather(cityFlux,g,1./vec3(160.,96.,160.),n);
+ vec3 closeUv=(p-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
+ float local=gridEdge(closeUv);
+ #ifndef MIRROR
+ if(local>0.){
+  vec3 tight=gather(railFlux,closeUv,1./vec3(192.,48.,112.),n);
+  city=city*(1.-local*.4)+tight*local*.82;
+ }
+ #endif
+ // A moving water return, limited by the radiance at the foot of this surface.
+ float side=.25+.75*sat(.71-n.y);
+ if(p.y<21.&&side>.28){
+  vec2 q=p.xz+n.xz*(1.9+.32*p.y);
+  vec3 bank=textureLod(cityFlux,vec3((q.x+160.)/320.,.5/96.,(q.y+228.)/320.),.45).rgb*4.;
+  float canal=smoothstep(.028,.145,bank.g)*smoothstep(-.035,.019,bank.b-bank.r*.37);
+  vec2 st=vec2(p.x*.39+p.z*.34,p.y*.59-p.z*.11+p.x*.12);
+  vec2 ripple=texture(noiseMap,(st*1.73+tm*vec2(.38,-.24))/512.).rg;
+  float h=noise(st*vec2(1.24,2.95)+ripple*1.25+tm*vec2(-.49,.31));
+  float ring=pow(1.-sat(abs(h-.51)*2.35),5.);
+  city+=bank*vec3(.31,.69,.74)*canal*side*exp(-.114*p.y)*(.58+ring*1.21);
+ }
+ // Keep the chroma of the incident light. Highlight compression limits the
+ // influence of nearby lamps and the sunlit water under a dark overhang.
+ city*=vec3(1.53,1.41,1.29);
+ city=city/(1.+max(city.r,max(city.g,city.b))*.91);
+ return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
+}
+
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
@@ -381,6 +458,14 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
 float sig=length(p-vec3(1.67,16.,60.7));
  float lightP=length(p-vec3(19.3,21.9,-35.3));
  diffuse+=vec3(1.,.094,.017)*(.1+night*1.32)*min(1.,4./(.37+min(sig*sig,lightP*lightP)));
+ vec3 gi=vec3(0.);
+ if(giGain>0.){
+  gi=bounceLight(p,n,ao,sh,mat);
+  // Thin leaves transmit the filtered warm return from the far side.
+  if(mat==3||mat==19)gi+=vec3(.22,.172,.067)*solar*giGain*sh*pow(sat(dot(rd,sun)),5.)*.071;
+  diffuse+=gi;
+ }
+ if(giOnly>.5)return gi*base*2.6;
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -389,6 +474,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
 `;
 
 const shadeEnd=`
+uniform vec4 contacts[4];
 vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 st=p.xz;
  float fade=1.-smoothstep(140.,410.,t);
@@ -408,6 +494,20 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  float ring=length(local)-age*.5;
  ripple+=shower*local*exp(-abs(ring)*21.)*sin(84.*ring)*(.71-age*.62);
  }
+ float crest=0.;
+ if(t<18.&&contacts[0].w>0.){
+  for(int i=0;i<4;i++){
+   vec4 hit=contacts[i];
+   float age=tm-hit.z;
+   if(age<0.||age>1.85||hit.w==0.)continue;
+   vec2 delta=st-hit.xy;
+   float d=length(delta);
+   float front=d-.115-age*(1.38+.54*hit.w);
+   float envelope=hit.w*exp(-age*1.67-abs(front)*(7.6+5.*step(0.,front)));
+   ripple+=delta/max(.08,d)*sin(33.*front)*.31*envelope;
+   crest+=envelope*smoothstep(.4,1.,cos(33.*front));
+  }
+ }
  ripple*=fade*.88+.12;
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
@@ -416,6 +516,14 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  float v=noise(st*.076+flow*.04);
  vec3 deep=mix(vec3(.006,.079,.085),vec3(.019,.192,.16),v);
  vec3 col=deep*(ambient*.83+solar*(.043+sh*nl*.38));
+ if(giGain>0.){
+  vec3 loc=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
+  vec3 reflected=cone(cityFlux,loc,normalize(r+vec3(0.,.35,0.)),1./vec3(160.,96.,160.));
+  vec3 added=deep*reflected*giGain*gridEdge(vec3(loc.x,.42,loc.z));
+  if(giOnly>.5)return added*2.6;
+  col+=added;
+ }
+ if(giOnly>.5)return vec3(0.);
  vec2 uvR=uv+vec2(ripple.x,ripple.y)*vec2(.15,.37)*sat(depth*.5);
  vec3 ref=hasMirror>.5?unpackColor(texture(mirrorTex,clamp(uvR,.002,.998))):ambient*.7;
  col=mix(col,ref,fres);
@@ -426,6 +534,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 current=st+vec2(0.,-.63*tm);
  float film=fbm(current*vec2(.77,1.44)+ripple*1.88);
  foam+=.51*smoothstep(.48,.78,film)*(1.-smoothstep(1.,13.,falloff));
+ foam+=min(.68,crest*.59);
  col+=foam*(.26+.74*noise(st*3.+flow))*(ambient+solar*sh*.32)*.63;
  float plankton=smoothstep(.816,.942,film)*.58*night;
  col+=vec3(.043,.77,.61)*plankton;
@@ -448,6 +557,7 @@ void main(){
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
  col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
  }
+ if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
  col=mix(col,scatterColor(rd),fog);

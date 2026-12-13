@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.2.0</title>
+<title>EMBERLINE　水没線　v0.3.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -108,6 +108,26 @@ body.sleep:not(.hidden):has(#wipe:not([hidden])) #scene{cursor:grab}
 #density[aria-pressed="true"]{background:#ecac6615}
 @media(max-width:380px){.brand svg{display:none}.tools i{margin:0}#density{font-size:10px;min-width:34px;padding:0 4px}.word{font-size:11px;letter-spacing:.13em}}
 @media(max-width:340px){.tools button{min-width:33px;padding:0 5px}}
+#walk,#gi{font:600 12px system-ui;letter-spacing:.1em}
+#walk{gap:5px;color:#ffce94}#walk[aria-pressed=true],#gi[aria-pressed=true]{background:#ffa85826}
+#density{font:500 12px system-ui}#density[aria-pressed=true]{background:none;color:#eddfc6}
+#panel #spawns{grid-template-columns:1fr 1fr}
+#panel output{font:12px ui-monospace,monospace;color:var(--ember);min-width:43px;text-align:right}
+#panel details{margin-top:6px}summary{padding:8px 0;font-size:12px;color:#d5e2e1;cursor:pointer}
+#stridePad,#reticle{display:none}
+body.walk #segments{display:none}
+body.walk:not(.hidden):not(.panel) #reticle{display:block;position:fixed;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);width:3px;height:3px;background:#fff9dfd9;border-radius:50%;box-shadow:0 0 3px #000b}
+body.locked .screen{opacity:0;pointer-events:none}
+body.locked .screen *{pointer-events:none!important}
+@media (pointer:coarse){
+ body.walk:not(.hidden):not(.panel) #stridePad{display:flex;position:fixed;bottom:max(24%,119px);right:max(20px,env(safe-area-inset-right));gap:14px}
+ #stridePad button{width:58px;height:58px;border-radius:50%;background:#0811158c;border:1px solid #f7dabc75;touch-action:none;color:#ffe3bf;font-weight:600}
+ #leap{transform:translateY(-21px)}
+}
+@media(max-height:500px){body.walk #stridePad{bottom:94px!important}}
+@media(max-width:610px){#walk svg{display:none}}
+@media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
+@media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
 </style>
 </head>
 <body class="loading">
@@ -118,7 +138,7 @@ body.sleep:not(.hidden):has(#wipe:not([hidden])) #scene{cursor:grab}
 <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>
 <div><div class="word">EMBERLINE</div><div class="ja">水没線</div></div></div>
 <div class="tools">
-<button id="density" title="ボクセル密度を切り替え　V" aria-label="超高密度ボクセル">v0.2</button><i></i>
+<button id="gi" title="ボクセル間接光　J" aria-label="ボクセル間接光">GI</button><button id="density" title="ボクセル密度を切り替え　V" aria-label="超高密度ボクセル">細密</button><i></i>
 <button id="lightBtn" title="光と天候を切り替え　L"></button><i></i>
 <button id="sound" title="環境音　M" aria-label="環境音"></button>
 <button id="full" title="全画面　F" aria-label="全画面"></button>
@@ -130,24 +150,35 @@ body.sleep:not(.hidden):has(#wipe:not([hidden])) #scene{cursor:grab}
 <button id="prev" title="前の視点　←" aria-label="前の視点"></button>
 <button id="play" title="自動巡回を停止・再開　Space"></button>
 <button id="next" title="次の視点　→" aria-label="次の視点"></button><i></i>
+<button id="walk" title="一人称で歩く　X" aria-label="一人称で歩く"><svg viewBox="0 0 24 24"><circle cx="14.8" cy="4" r="1.7"/><path d="M5 12l2-4 5-1 3.4 4.5 4 1.5M12 7l-2 7 4.4 3.5 1 4M10 14l-2 4-5 2"/></svg><span>FPS</span></button>
 <button id="free" title="自由飛行　WASD / QE" aria-label="自由飛行"></button>
 <button id="photo" title="写真を保存　P" aria-label="写真を保存"></button>
 </div></footer>
 <div id="segments"></div><div id="fly"><button id="rise" aria-label="上昇"></button><button id="sink" aria-label="下降"></button></div>
 </div></div>
+<div id="reticle"></div>
+<div id="stridePad"><button id="lower" aria-label="しゃがみとスライド">滑</button><button id="leap" aria-label="ジャンプ">跳</button></div>
 <div id="stick" hidden><div></div></div>
 <button id="wipe" title="ドラッグで比較　ダブルクリックで終了" aria-label="配色と最終描画を比較" hidden>‹ ›</button>
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
-<h3>視点</h3><div class="selects" id="jump"></div>
+<h3>ボクセル間接光</h3><div id="passes" class="selects"></div>
+<div class="line"><label for="gain">反射光の強さ</label><input type="range" id="gain" min="0" max="175" step="5" value="100"><output id="gainVal"></output></div>
+<h3>一人称で歩く　FPS</h3><div class="selects" id="spawns"></div>
+<details id="feel"><summary>視点と操作感</summary>
+<div class="line"><label for="sensitivity">視点感度</label><input type="range" id="sensitivity" min="20" max="240" step="5" value="100"><output id="sensitivityVal"></output></div>
+<div class="line"><label for="angle">水平画角</label><input type="range" id="angle" min="80" max="120" step="1" value="103"><output id="angleVal"></output></div>
+<div class="line"><label for="motion">カメラ揺れ</label><input type="range" id="motion" min="0" max="130" step="5" value="75"><output id="motionVal"></output></div>
+<p class="desc" id="keysWalk"></p></details>
+<h3>巡回カメラ</h3><div class="selects" id="jump"></div>
 <h3>光と天候</h3><div class="selects" id="lights"></div>
 <h3>画質</h3><div class="selects" id="qualities"></div>
 <div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.2.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.3.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -1352,11 +1383,182 @@ function wetland(){
  }
 }
 
+// Two fixed world-space radiance volumes, with a shared solar visibility sweep.
+// All CPU data is camera independent. Only a change to the light or geometry rebakes it.
+const fields=[];
+let fluxKey='',fluxStats={};
+function lightGrid(nx,ny,nz,s,origin){
+ const size=nx*ny*nz,base=new Uint32Array(size),cover=new Uint8Array(size);
+ const direction=new Float32Array(size),rgba=new Uint8Array(size*4);
+ return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:[[],[]]}
+}
+function stampBlock(grid,a,off,edit){
+ const {nx,ny,nz,s,origin:o,base,cover}=grid;
+ let x=(a[off]-o[0])/s,y=(a[off+1]-o[1])/s,z=(a[off+2]-o[2])/s;
+ const m=a[off+13],glows=m===LAMP||m===BEACON||m===BULB;
+ if(m===SPRAY||m===CASCADE||m===SKYLINE)return;
+ let X=a[off+3]/s,Y=a[off+4]/s,Z=a[off+5]/s;
+ let A=a[off+6]/s,B=a[off+7]/s,C=a[off+8]/s;
+ let D=a[off+9]/s,E=a[off+10]/s,F=a[off+11]/s;
+ const sx=Math.sqrt(X*X+Y*Y+Z*Z),sy=Math.sqrt(A*A+B*B+C*C),sz=Math.sqrt(D*D+E*E+F*F);
+ if(!glows&&Math.max(sx,sy,sz)<.34)return;
+ const leaf=m===LEAF||m===MOSS;
+ let alpha=glows?244:Math.min(1,1.7*sx)*Math.min(1,1.7*sy)*Math.min(1,1.7*sz)*(leaf?128:255);
+ if(alpha<33)return;
+ const ex=.5*(abs(X)+abs(A)+abs(D)),ey=.5*(abs(Y)+abs(B)+abs(E)),ez=.5*(abs(Z)+abs(C)+abs(F));
+ const l=Math.max(0,floor(x-ex)),r=Math.min(nx,Math.ceil(x+ex)),u=Math.max(0,floor(y-ey)),v=Math.min(ny,Math.ceil(y+ey)),b=Math.max(0,floor(z-ez)),f=Math.min(nz,Math.ceil(z+ez));
+ if(l>=r||u>=v||b>=f)return;
+ const pack=(a[off+12]|(m<<24))>>>0;
+ let bx=sx*(sx*.5+.42),by=sy*(sy*.5+.42),bz=sz*(sz*.5+.42);
+ for(let k=b;k<f;k++)for(let j=u;j<v;j++){
+  const p=k+.5-z,q=j+.5-y,line=(k*ny+j)*nx;
+  for(let i=l;i<r;i++){
+   const w=i+.5-x;
+   if(!glows&&(abs(w*X+q*Y+p*Z)>bx||abs(w*A+q*B+p*C)>by||abs(w*D+q*E+p*F)>bz))continue;
+   const t=line+i;
+   if(edit){edit.push(t,pack,alpha|0);continue}
+   if((glows||alpha>cover[t])&&!(cover[t]===244&&base[t]>>>24===LAMP)){
+    cover[t]=alpha;base[t]=pack
+   }
+  }
+ }
+}
+function fillGrids(volumes){
+ for(let grid of volumes){
+  for(let b of bins.values()){
+   if(b.lod>2&&grid.s>1&&!b.proxy)continue;
+   for(let i=0;i<b.items.length;i+=14)stampBlock(grid,b.items,i,b.proxy?grid.edits[0]:null)
+  }
+  let a=Array(14);
+  for(let cell of craft.values()){
+   if(cell.lod>0)continue;
+   for(let page of cell.parts)for(let k=0;k<page.used;k+=9){
+    for(let j=0;j<3;j++)a[j]=page.f[k+j];
+    for(let j=0;j<9;j++)a[3+j]=page.s[k*2+6+j]/1024;
+    let n=k*4+30;a[12]=page.u[n]*65536+page.u[n+1]*256+page.u[n+2];a[13]=page.u[n+3]-128;
+    stampBlock(grid,a,0,grid.edits[1])
+   }
+  }
+  if(grid===volumes[0]){
+   // Surface cells are the boundary between the air and the canal.
+   for(let z=0;z<grid.nz;z++)for(let x=0;x<grid.nx;x++){
+    let j=z*grid.nx*grid.ny+x;
+    if(grid.cover[j]<90){grid.cover[j]=239;grid.base[j]=(21<<24)|0x36a298}
+   }
+  }
+ }
+}
+function prepareLightFields(){
+ fields.push(lightGrid(160,96,160,2,[-160,-2,-228]),lightGrid(192,48,112,.5,[-32,5,-66]));
+ fillGrids(fields);
+ for(let g of fields){
+  g.tex=G.createTexture();let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);
+  G.texStorage3D(t,1+floor(Math.log2(Math.max(g.nx,g.ny,g.nz))),G.RGBA8,g.nx,g.ny,g.nz);
+  for(let p of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T,G.TEXTURE_WRAP_R])G.texParameteri(t,p,G.CLAMP_TO_EDGE);
+  G.texParameteri(t,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);G.texParameteri(t,G.TEXTURE_MAG_FILTER,G.LINEAR)
+ }
+}
+// Sweep on the major axis. Each slice receives the upstream transmittance,
+// bilinearly interpolated at its projected position. Attenuate only after reading.
+function solarSweep(g,sun,coarse){
+ const {nx,ny,nz,direction:vis,cover}=g;
+ const zMajor=abs(sun[2])>=sun[1],depth=zMajor?nz:ny,height=zMajor?ny:nz;
+ const step=zMajor?nx*ny:-nx,pitch=zMajor?nx:nx*ny;
+ const dx=sun[0]/Math.max(abs(sun[2]),sun[1]),dy=zMajor?sun[1]/abs(sun[2]):sun[2]/sun[1];
+ const x0=floor(dx),y0=floor(dy),tx=dx-x0,ty=dy-y0;
+ const alpha=.00376;
+ for(let k=0;k<depth;k++){
+  let start=zMajor?k*step:(ny-1-k)*nx;
+  for(let j=0;j<height;j++){
+   const row=start+j*pitch;
+   for(let i=0;i<nx;i++){
+    let ix=i+x0,jy=j+y0,t=row+i;
+    if(k===0||ix<0||ix+1>=nx||jy<0||jy+1>=height){
+     if(!coarse){vis[t]=1;continue}
+     let a=floor((g.origin[0]+(i+.5)*g.s-coarse.origin[0])/coarse.s);
+     let b=floor((g.origin[1]+((zMajor?j:ny-1-k)+.5)*g.s-coarse.origin[1])/coarse.s);
+     let c=floor((g.origin[2]+((zMajor?k:j)+.5)*g.s-coarse.origin[2])/coarse.s);
+     vis[t]=coarse.direction[(c*coarse.ny+b)*coarse.nx+a];
+     continue
+    }
+    let n=t-step+x0+y0*pitch,m=n+pitch;
+    const a=vis[n]*(1-cover[n]*alpha),b=vis[n+1]*(1-cover[n+1]*alpha);
+    const c=vis[m]*(1-cover[m]*alpha),d=vis[m+1]*(1-cover[m+1]*alpha);
+    vis[t]=(a+(b-a)*tx)*(1-ty)+(c+(d-c)*tx)*ty
+   }
+  }
+ }
+}
+// Pack outgoing diffuse radiance premultiplied by optical coverage.
+// One unit of texture brightness corresponds to four linear radiance units.
+function inject(g,light,sun,dense,coarse){
+ const {nx,ny,nz,rgba,base,cover,direction:vis}=g,edits=g.edits[+dense],save=[];
+ for(let k=0;k<edits.length;k+=3){
+  const i=edits[k],color=edits[k+1],m=color>>>24,w=edits[k+2];
+  if(cover[i]===244||w<cover[i]&&m!==BULB&&m!==LAMP)continue;
+  save.push(i,base[i],cover[i]);base[i]=color;cover[i]=w
+ }
+ solarSweep(g,sun,coarse);
+ rgba.fill(0);
+ let occupied=0,energy=0,lamps=0;
+ const {solar,ambient,night}=light,yStep=nx,zStep=nx*ny;
+ const xStep=sun[0]>0?1:-1;
+ for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+  let sky=1;
+  for(let y=ny-1;y>=0;y--){
+   let i=z*zStep+y*yStep+x,w=cover[i];
+   if(!w)continue;
+   occupied++;
+   const c=base[i],m=c>>>24;
+   let r=(c>>16&255)/255,b=(c&255)/255,a=(c>>8&255)/255;
+   const leaf=m===LEAF||m===MOSS;
+   const wx=x+xStep>=nx||x+xStep<0?1:1-cover[i+xStep]/255;
+   const wy=y+1===ny?1:1-cover[i+yStep]/255,wz=z===0?1:1-cover[i-zStep]/255;
+   let facing=abs(sun[0])*wx+sun[1]*wy+abs(sun[2])*wz;
+   let sunlit=vis[i]*Math.min(1,leaf?.36+facing*.69:facing)*.71;
+   let fill=.24+.53*sky,albedo=m===WINDOW?.46:m===STEEL?.66:leaf?1.16:.93;
+   sky*=1-w*.00384;
+   r*=r*albedo*(solar[0]*sunlit+ambient[0]*fill);
+   a*=a*albedo*(solar[1]*sunlit+ambient[1]*fill);
+   b*=b*albedo*(solar[2]*sunlit+ambient[2]*fill);
+   if(m===21){
+    let s=vis[i]*sun[1];
+    r=.053+solar[0]*s*.166;a=.186+solar[1]*s*.328;b=.207+solar[2]*s*.398;
+    let kt=1-night*.78;r*=kt;a*=kt;b*=kt
+   }else if(m===LAMP||m===BULB||m===BEACON){
+    const scale=m===BULB?1.25+night*2.19:2.75+night*1.14;
+    r+=scale;a+=(c>>8&255)*scale/357;b+=(c&255)*scale/641;lamps++
+   }else if(m===CABIN){
+    r+=.21+.56*night;a+=.071+.18*night;b+=.016+.033*night
+   }
+   let f=w*.25;
+   rgba[4*i]=Math.min(255,r*f+.5);rgba[4*i+1]=Math.min(255,a*f+.5);
+   rgba[4*i+2]=Math.min(255,b*f+.5);rgba[4*i+3]=w;energy+=r+a+b
+  }
+ }
+ for(let k=save.length-3;k>=0;k-=3){
+  let i=save[k];base[i]=save[k+1];cover[i]=save[k+2]
+ }
+ return {occupied,energy,lamps}
+}
+function relight(light,sun,dense){
+ const key=opt.light+'-'+dense;
+ if(fluxKey===key)return;
+ const start=performance.now(),stats=[];
+ for(let g of fields){
+  stats.push(inject(g,light,sun,dense,g===fields[1]?fields[0]:null));
+  let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);
+  G.texSubImage3D(t,0,0,0,0,g.nx,g.ny,g.nz,G.RGBA,G.UNSIGNED_BYTE,g.rgba);
+  G.generateMipmap(t)
+ }
+ fluxStats={fields:stats,ms:performance.now()-start};fluxKey=key;history=0
+}
+
 const common=`
 uniform vec3 eye;
 uniform mat3 cam;
 uniform vec2 lens,jit;
-const float nearP=.29;
+uniform float nearP;
 float sat(float t){return clamp(t,0.,1.);}
 vec3 ray(vec2 uv){return cam*vec3((uv*2.-1.-jit)*lens,1.);}
 float dist(float depth){return nearP/max(1.-depth,.00005);}
@@ -1375,6 +1577,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 uniform float mirror,windTime;
+uniform vec3 walkerEye;
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
  bool fine=pigment.w>.5;
@@ -1386,6 +1589,14 @@ void main(){
   float d2=dot(p-eye,p-eye);
   if(d2>=end*end){gl_Position=vec4(2.,2.,2.,1.);return;}
   scale*=1.-smoothstep(.7*end*end,end*end,d2);
+ }
+ #endif
+ // Push foliage aside locally as a pedestrian passes through it.
+ #ifndef SHADOW
+ if(walkerEye.y>0.&&abs((pigment.w-(fine?128./255.:0.))*255.-3.)<.1){
+  float clearance=length(p-walkerEye)-.46*scale*max(length(ax),max(length(bx),length(cx)));
+  if(clearance<.26){gl_Position=vec4(2.,2.,2.,1.);return;}
+  scale*=smoothstep(.25,1.67,clearance);
  }
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
@@ -1604,6 +1815,74 @@ float ssao(vec3 p,vec3 n,float z){
  }
  return max(.22,1.-o*(2.34/float(N)));
 }
+uniform sampler3D cityFlux,railFlux;
+uniform float giGain,giOnly;
+// Gather widening cones along the receiver's hemisphere. A voxel with a high
+// alpha consumes most of the remaining cone visibility, reducing light leaks.
+vec3 cone(sampler3D volume,vec3 coord,vec3 dir,vec3 unit){
+ vec3 v=dir*unit;
+ vec4 a=textureLod(volume,coord+1.45*v,.55);
+ vec4 b=textureLod(volume,coord+3.3*v,1.49);
+ vec4 c=textureLod(volume,coord+6.8*v,2.52);
+ vec4 d=textureLod(volume,coord+13.8*v,3.55);
+ vec3 L=d.rgb*.64;
+ L=c.rgb*.91+(1.-c.a*.87)*L;
+ L=b.rgb+(1.-b.a*.89)*L;
+ L=a.rgb*.93+(1.-a.a*.89)*L;
+ return L*4.;
+}
+float gridEdge(vec3 uv){
+ vec3 edge=min(uv,1.-uv);
+ return smoothstep(.001,.096,min(edge.x,min(edge.z,edge.y)));
+}
+vec3 gather(sampler3D volume,vec3 uv,vec3 unit,vec3 n){
+ // Local basis with a tangent biased towards the water, preserving the
+ // different colour of the ground and sky at the underside of a bridge.
+ vec3 t=normalize(cross(n,abs(n.y)>.96?vec3(0.,0.,1.):vec3(0.,1.,0.)));
+ vec3 up=cross(t,n);
+ vec3 ray=n*.622;
+ vec3 o=uv+n*unit*.38;
+ #if defined(FAST) || defined(MIRROR)
+ return cone(volume,o,ray-up*.782,unit)*.46+cone(volume,o,n,unit)*.54;
+ #else
+ vec3 L=cone(volume,o,ray+up*.782,unit)+cone(volume,o,ray-up*.782,unit);
+ L+=cone(volume,o,ray+t*.782,unit)+cone(volume,o,ray-t*.782,unit);
+ L+=cone(volume,o,n,unit);
+ return L*.2;
+ #endif
+}
+vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
+ vec3 g=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
+ float w=gridEdge(vec3(g.x,max(g.y,.12),g.z));
+ if(w<=0.)return vec3(0.);
+ vec3 city=gather(cityFlux,g,1./vec3(160.,96.,160.),n);
+ vec3 closeUv=(p-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
+ float local=gridEdge(closeUv);
+ #ifndef MIRROR
+ if(local>0.){
+  vec3 tight=gather(railFlux,closeUv,1./vec3(192.,48.,112.),n);
+  city=city*(1.-local*.4)+tight*local*.82;
+ }
+ #endif
+ // A moving water return, limited by the radiance at the foot of this surface.
+ float side=.25+.75*sat(.71-n.y);
+ if(p.y<21.&&side>.28){
+  vec2 q=p.xz+n.xz*(1.9+.32*p.y);
+  vec3 bank=textureLod(cityFlux,vec3((q.x+160.)/320.,.5/96.,(q.y+228.)/320.),.45).rgb*4.;
+  float canal=smoothstep(.028,.145,bank.g)*smoothstep(-.035,.019,bank.b-bank.r*.37);
+  vec2 st=vec2(p.x*.39+p.z*.34,p.y*.59-p.z*.11+p.x*.12);
+  vec2 ripple=texture(noiseMap,(st*1.73+tm*vec2(.38,-.24))/512.).rg;
+  float h=noise(st*vec2(1.24,2.95)+ripple*1.25+tm*vec2(-.49,.31));
+  float ring=pow(1.-sat(abs(h-.51)*2.35),5.);
+  city+=bank*vec3(.31,.69,.74)*canal*side*exp(-.114*p.y)*(.58+ring*1.21);
+ }
+ // Keep the chroma of the incident light. Highlight compression limits the
+ // influence of nearby lamps and the sunlit water under a dark overhang.
+ city*=vec3(1.53,1.41,1.29);
+ city=city/(1.+max(city.r,max(city.g,city.b))*.91);
+ return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
+}
+
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
@@ -1735,6 +2014,14 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
 float sig=length(p-vec3(1.67,16.,60.7));
  float lightP=length(p-vec3(19.3,21.9,-35.3));
  diffuse+=vec3(1.,.094,.017)*(.1+night*1.32)*min(1.,4./(.37+min(sig*sig,lightP*lightP)));
+ vec3 gi=vec3(0.);
+ if(giGain>0.){
+  gi=bounceLight(p,n,ao,sh,mat);
+  // Thin leaves transmit the filtered warm return from the far side.
+  if(mat==3||mat==19)gi+=vec3(.22,.172,.067)*solar*giGain*sh*pow(sat(dot(rd,sun)),5.)*.071;
+  diffuse+=gi;
+ }
+ if(giOnly>.5)return gi*base*2.6;
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -1743,6 +2030,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
 `;
 
 const shadeEnd=`
+uniform vec4 contacts[4];
 vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 st=p.xz;
  float fade=1.-smoothstep(140.,410.,t);
@@ -1762,6 +2050,20 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  float ring=length(local)-age*.5;
  ripple+=shower*local*exp(-abs(ring)*21.)*sin(84.*ring)*(.71-age*.62);
  }
+ float crest=0.;
+ if(t<18.&&contacts[0].w>0.){
+  for(int i=0;i<4;i++){
+   vec4 hit=contacts[i];
+   float age=tm-hit.z;
+   if(age<0.||age>1.85||hit.w==0.)continue;
+   vec2 delta=st-hit.xy;
+   float d=length(delta);
+   float front=d-.115-age*(1.38+.54*hit.w);
+   float envelope=hit.w*exp(-age*1.67-abs(front)*(7.6+5.*step(0.,front)));
+   ripple+=delta/max(.08,d)*sin(33.*front)*.31*envelope;
+   crest+=envelope*smoothstep(.4,1.,cos(33.*front));
+  }
+ }
  ripple*=fade*.88+.12;
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
@@ -1770,6 +2072,14 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  float v=noise(st*.076+flow*.04);
  vec3 deep=mix(vec3(.006,.079,.085),vec3(.019,.192,.16),v);
  vec3 col=deep*(ambient*.83+solar*(.043+sh*nl*.38));
+ if(giGain>0.){
+  vec3 loc=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
+  vec3 reflected=cone(cityFlux,loc,normalize(r+vec3(0.,.35,0.)),1./vec3(160.,96.,160.));
+  vec3 added=deep*reflected*giGain*gridEdge(vec3(loc.x,.42,loc.z));
+  if(giOnly>.5)return added*2.6;
+  col+=added;
+ }
+ if(giOnly>.5)return vec3(0.);
  vec2 uvR=uv+vec2(ripple.x,ripple.y)*vec2(.15,.37)*sat(depth*.5);
  vec3 ref=hasMirror>.5?unpackColor(texture(mirrorTex,clamp(uvR,.002,.998))):ambient*.7;
  col=mix(col,ref,fres);
@@ -1780,6 +2090,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 current=st+vec2(0.,-.63*tm);
  float film=fbm(current*vec2(.77,1.44)+ripple*1.88);
  foam+=.51*smoothstep(.48,.78,film)*(1.-smoothstep(1.,13.,falloff));
+ foam+=min(.68,crest*.59);
  col+=foam*(.26+.74*noise(st*3.+flow))*(ambient+solar*sh*.32)*.63;
  float plankton=smoothstep(.816,.942,film)*.58*night;
  col+=vec3(.043,.77,.61)*plankton;
@@ -1802,6 +2113,7 @@ void main(){
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
  col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
  }
+ if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
  col=mix(col,scatterColor(rd),fog);
@@ -1965,7 +2277,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -2010,13 +2322,14 @@ function createProgram(v,f,def=''){
 function use(shader,args){
  G.useProgram(shader.p);let i=0;
  for(let k in shader.uniforms){
- let [loc,type]=shader.uniforms[k],val=args[k];
+ let [loc,type]=shader.uniforms[k],val=k==='nearP'?(walker ? .069 : .29):args[k];
  if(val===undefined)throw Error("uniform "+k);
  switch(type){
  case G.SAMPLER_2D:case G.SAMPLER_3D:case G.SAMPLER_2D_SHADOW:
  G.activeTexture(G.TEXTURE0+i);G.bindTexture(type==G.SAMPLER_3D?G.TEXTURE_3D:T,val);G.uniform1i(loc,i++);break;
  case G.FLOAT:G.uniform1f(loc,val);break;
  case G.FLOAT_VEC2:G.uniform2fv(loc,val);break;
+ case G.FLOAT_VEC4:G.uniform4fv(loc,val);break;
  case G.FLOAT_VEC3:G.uniform3fv(loc,val);break;
  case G.FLOAT_VEC4:G.uniform4fv(loc,val);break;
  case G.FLOAT_MAT3:G.uniformMatrix3fv(loc,false,val);break;
@@ -2168,7 +2481,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();upload();
+ createTextureData();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -2196,7 +2509,7 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
@@ -2204,12 +2517,18 @@ function render(p,look,fov,t){
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
  let key=opt.light*10+opt.quality+'-'+opt.dense;
  if(key!=shadowKey){bake(sunCam);shadowKey=key;history=0}
+ if(opt.gi||opt.indirect)relight(light,sun,opt.dense);
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
  const j=pattern[frameNo%pattern.length],jit=opt.taa&&history?[(j[0]-.49)*2/W,(j[1]-.49)*2/H]:[0,0];
  let c={eye:p,tan:lens,b:basis(norm(sub(look,p))),jit};
+ if(walker){
+  const tilt=-walker.lean*.014*walkPrefs.motion*.01*(1.-.8*walker.zoom);
+  c.b=compose(c.b,roll(tilt));
+ }
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
- let args={...light,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
+ let args={...light,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
  if(opt.reflections){
@@ -2222,6 +2541,7 @@ function render(p,look,fov,t){
  quad(tar.light,fast?fastLit:lightLit,args);
  const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
  let weight=opt.taa?Math.min(.895,history/(history+1)):0;
+ if(walker&&previous)weight*=1.-.88*clamp((1-dot(c.b[2],previous.b[2]))*1120);
  quad(dst,fast?cheapTAA:combine,{...args,inputTex:tar.light.t[0],oldTex:old.t[0],lastEye:last.eye,lastCam:last.b.flat(),lastJit:last.jit,lastLens:last.tan,blend:weight});
  if(opt.bloom){
  let tex0=dst.t[0];for(let i=0;i<4;i++){
@@ -2297,7 +2617,26 @@ function soundSystem(ac=new AudioContext()){
  next=now+([3.2,8.4,5.1,14.8][step%4]);
  }
  }
- return {ac,refresh,master}
+ // Short, non-looping sole transient plus a surface-specific tail.
+ function foot(event,r){
+  const t=ac.currentTime,water=r.floor===-1,metal=r.floor===STEEL||r.floor===TRUNK;
+  const slide=event==='slide',land=event==='land';
+  const power=slide?.8:land?clamp(.6+r.landing/14,1,1.6):event==='jump'?.54:r.crouched?.29:.62+.26*r.sprint;
+  function tap(hz,q,gain,delay,life){
+   const s=ac.createBufferSource(),filter=ac.createBiquadFilter(),g=ac.createGain(),a=t+delay;
+   s.buffer=buf;s.playbackRate.value=.91+.18*Math.random();
+   filter.type='bandpass';filter.Q.value=q;filter.frequency.value=hz;
+   filter.frequency.exponentialRampToValueAtTime(hz*.6,a+life);
+   g.gain.setValueAtTime(.00001,a);g.gain.linearRampToValueAtTime(gain*power,a+.009);
+   g.gain.exponentialRampToValueAtTime(.00001,a+life);
+   s.connect(filter);filter.connect(g);g.connect(master);s.start(a,Math.random()*3);s.stop(a+life+.03)
+  }
+  tap(water?231:metal?186:116,.8,1.62,0,slide?.41:.225);
+  tap(water?2850:metal?1790:950,water?.39:1.3,water?.18:.31,.017,slide?.69:water?.39:.18);
+  if(metal)ring(305+Math.random()*13,t,.015*power,.28);
+  if(water)tap(5200,.58,.063,.064,land?.63:.29)
+ }
+ return {ac,refresh,master,foot}
 }
 async function setAudio(flag){
  if(flag&&!audio)audio=soundSystem();
@@ -2307,6 +2646,342 @@ async function setAudio(flag){
  audio.master.gain.setTargetAtTime(flag?.67:0,audio.ac.currentTime,.23);
  if(!flag)setTimeout(()=>{if(!audible)audio.ac.suspend()},1300);
  sync()
+}
+
+// Ground movement is a separate, fixed-clock system. Camera transforms never
+// feed back into the mover, so changing FOV or view bob cannot change a jump.
+const stepTime=1/120,feetRadius=.305,bodyH=1.81,crouchH=1.16,stepH=.39;
+const fieldMap=new Map(),emptyCell=[];
+const cellKey=(x,z)=>floor(x/6)*4096+floor(z/6);
+const railPoint=(x,y,z)=>add([0,0,-48],apply(yaw(.39),[x,y,z]));
+const starts=[
+ ['十七番ホーム',[7.6,11.22,65.8],-.081,.08],
+ ['高架線路',railPoint(58,17.1,-2.11),.39-PI/2,.02],
+ ['水没街路',[-7.65,-.17,13],.08,.117],
+ ['列車の屋根',railPoint(40,21.31,-.34),.39-PI/2,-.075]
+];
+function addCollider(x,y,z,axes,dims,mat){
+ const half=dims.map(v=>v*.5);
+ const ext=[0,1,2].map(j=>axes.reduce((sum,a,i)=>sum+abs(a[j])*half[i],0));
+ if(x+ext[0]<-177||x-ext[0]>177||z+ext[2]<-238||z-ext[2]>137||y+ext[1]<-.25)return;
+ let o={x,y,z,lo:y-ext[1],hi:y+ext[1],axes,half,mat,radii:axes.map(a=>Math.hypot(a[0],a[2]))};
+ let R=feetRadius+.12;
+ for(let i=floor((x-ext[0]-R)/6);i<=floor((x+ext[0]+R)/6);i++){
+  for(let k=floor((z-ext[2]-R)/6);k<=floor((z+ext[2]+R)/6);k++){
+   let key=i*4096+k;
+   if(!fieldMap.has(key))fieldMap.set(key,[]);
+   fieldMap.get(key).push(o)
+  }
+ }
+}
+function buildSolids(){
+ fieldMap.clear();
+ for(let cell of bins.values()){
+  const a=cell.items;
+  if(cell.proxy)continue;
+  for(let k=0;k<a.length;k+=14){
+   const mat=a[k+13];
+   if(![CON,WINDOW,TRUNK,STEEL,GLASS,ROAD,RED,PAINT].includes(mat))continue;
+   const axes=[3,6,9].map(j=>a.slice(k+j,k+j+3));
+   const dims=axes.map(v=>Math.hypot(...v));
+   const sorted=dims.slice().sort((a,b)=>a-b);
+   if(sorted[2]<.38||sorted[1]<.175&&sorted[2]<2.7||sorted[0]<.072)continue;
+   if(mat===TRUNK&&sorted[1]<.195)continue;
+   if(mat===STEEL&&sorted[1]<.16&&Math.abs(a[k+7]/dims[1])<.87&&dims[0]<1.36)continue;
+   if(mat===ROAD&&dims[0]>44)dims[1]+=.108;
+   addCollider(a[k],a[k+1],a[k+2],axes.map(norm),dims,mat)
+  }
+ }
+ // Sealed hulls and roof vents are shared by both display densities.
+ for(let [x,y,a] of [[12.9,16.26,.102],[32.66,17.19,0],[52.5,17.19,0]]){
+  let m=compose(yaw(.39),roll(a)),base=railPoint(x,y,.55);
+  function hull(u,h,w,d,l){addCollider(...add(base,apply(m,[u,h,0])),m,[w,d,l],STEEL)}
+  hull(0,2.12,19.23,3.99,3.415);
+  for(let u of [-6.7,-2.82,3.2,6.81])hull(u,4.288,2.66,.364,1.92)
+ }
+}
+// Project a vertical cylinder onto each oriented slab. Solve the vertical
+// interval and the shallowest lateral exit. Decorative leaves are not solid.
+function span(o,x,z,r){
+ let lo=-1e7,hi=1e7,dx=x-o.x,dz=z-o.z;
+ for(let j=0;j<3;j++){
+  const a=o.axes[j],d=dx*a[0]+dz*a[2],h=o.half[j]+o.radii[j]*r;
+  if(abs(a[1])<.0001){if(abs(d)>=h)return false;continue}
+  let mid=o.y-d/a[1],slice=h/abs(a[1]);
+  lo=Math.max(lo,mid-slice);hi=Math.min(hi,mid+slice);
+  if(lo>=hi)return false
+ }
+ o.bottom=lo;o.top=hi;return true
+}
+function at(x,z){return fieldMap.get(cellKey(x,z))||emptyCell}
+function floorAt(x,z,limit,r=feetRadius){
+ let floorY=-.17,material=-1;
+ for(const o of at(x,z)){
+  if(o.hi<=floorY||o.lo>limit||!span(o,x,z,r))continue;
+  if(o.top<=limit&&o.top>floorY){floorY=o.top;material=o.mat}
+ }
+ return [floorY,material]
+}
+function clearAt(x,z,foot,height){
+ for(const o of at(x,z)){
+  if(o.hi<=foot+.003||o.lo>=foot+height)continue;
+  if(span(o,x,z,feetRadius-.001)&&o.top>foot+.003&&o.bottom<foot+height)return false
+ }
+ return true
+}
+function moveBody(r,dt){
+ let x=r.x+r.vx*dt,z=r.z+r.vz*dt,foot=r.y;
+ const step=r.grounded?stepH:0;
+ for(let n=0;n<4;n++){
+  let moved=false;
+  for(const o of at(x,z)){
+   if(o.hi<=foot+step+.001||o.lo>=foot+r.height)continue;
+   if(!span(o,x,z,feetRadius)||o.top<=foot+step+.001||o.bottom>=foot+r.height)continue;
+   let best=1e5,nx=0,nz=0;
+   for(let j=0;j<3;j++){
+    let a=o.axes[j],k=o.radii[j];if(k<.48)continue;
+    let d=(x-o.x)*a[0]+(foot+r.height*.5-o.y)*a[1]+(z-o.z)*a[2];
+    let depth=(o.half[j]+abs(a[1])*r.height*.5-abs(d))/k+feetRadius;
+    if(depth<best){
+     best=depth;let s=(d<0?-1:1)/k;nx=a[0]*s;nz=a[2]*s
+    }
+   }
+   if(best<=0||best>1.35)continue;
+   x+=nx*(best+.0001);z+=nz*(best+.0001);
+   let inward=Math.min(0,r.vx*nx+r.vz*nz);r.vx-=nx*inward;r.vz-=nz*inward;moved=true
+  }
+  if(!moved)break
+ }
+ x=clamp(x,-156,156);z=clamp(z,-218,119);
+ let [ground,material]=floorAt(x,z,foot+step+.001);
+ if(ground>foot+.001&&!clearAt(x,z,ground,r.height)){x=r.x;z=r.z;[ground,material]=floorAt(x,z,foot+.001)}
+ r.x=x;r.z=z;
+ let vy=r.vy-dt*23.2,y=foot+(r.vy+vy)*.5*dt;
+ if(vy>0){
+  for(const o of at(x,z)){
+   if(o.lo>y+r.height||o.hi<foot+r.height)continue;
+   if(span(o,x,z,feetRadius)&&o.bottom>=foot+r.height-.004&&o.bottom<=y+r.height){
+    y=o.bottom-r.height-.001;vy=0
+   }
+  }
+ }
+ if(vy<=0&&y<=ground+(r.grounded?.34:0)){
+  if(!r.grounded&&vy< -2.7){
+   r.impact=Math.min(.128,-vy*.013);
+   r.land=-Math.min(.092,-vy*.008);r.landing=Math.abs(vy);r.events.push('land')
+  }
+  if(r.grounded&&abs(ground-foot)>.002)r.lift=clamp(r.lift+foot-ground,-.38,.31);
+  r.y=ground;r.vy=0;r.grounded=true;r.floor=material
+ }else{r.y=y;r.vy=vy;r.grounded=false}
+}
+function newRunner(id=0){
+ const [,p,yaw,pitch]=starts[id];
+ let [y,mat]=floorAt(p[0],p[2],p[1]+.4);
+ return {id,x:p[0],z:p[2],y,yaw,pitch,vx:0,vz:0,vy:0,grounded:true,floor:mat,
+  height:bodyH,eye:1.666,lift:0,grace:.091,queue:0,slide:0,slideCD:0,crouched:false,
+  lean:0,sprint:0,travel:0,pulse:0,weight:0,zoom:0,impact:0,land:0,landing:0,
+  events:[],clock:0,elapsed:0,justCrouched:false}
+}
+const approach=(a,b,k,dt)=>mix(a,b,1-Math.exp(-k*dt));
+function runStep(r,cmd,dt=stepTime){
+ r.elapsed+=dt;
+ const mag=Math.max(1,Math.hypot(cmd.x,cmd.y)),right=cmd.x/mag,forward=cmd.y/mag;
+ const sx=sin(r.yaw),cx=cos(r.yaw),wx=cx*right+sx*forward,wz=sx*right-cx*forward;
+ let v=Math.hypot(r.vx,r.vz);
+ if(r.grounded)r.grace=.092;else r.grace=Math.max(0,r.grace-dt);
+ r.slideCD=Math.max(0,r.slideCD-dt);
+ let sprint=cmd.fast&&forward>.38&&!cmd.focus;
+ if(cmd.low&&!r.justCrouched&&r.grounded&&v>6.4&&!r.slideCD){
+  r.slide=.67;r.slideCD=.94;
+  const boost=Math.min(10.45,v+1.3)/v;
+  r.vx*=boost;r.vz*=boost;r.events.push('slide')
+ }
+ r.justCrouched=cmd.low;
+ if(!cmd.low||!r.grounded||v<3.35)r.slide=0;
+ if(r.queue>0&&r.grace>0&&clearAt(r.x,r.z,r.y,bodyH+.035)){
+  r.vy=7.25;r.grace=0;r.queue=0;r.grounded=false;r.slide=0;r.events.push('jump')
+ }
+ r.queue=Math.max(0,r.queue-dt);
+ r.crouched=cmd.low||r.crouched&&!clearAt(r.x,r.z,r.y,bodyH);
+ r.height=r.crouched?crouchH:bodyH;
+ sprint=sprint&&!r.crouched;
+ const running=sprint&&r.grounded;
+ let speed=(cmd.focus?2.46:r.crouched?2.72:sprint?8.95:5.28)*(forward<0?.85:1);
+ if(r.slide>0){
+  r.slide=Math.max(0,r.slide-dt);
+  const damping=Math.exp(-dt*(.61+.52*(1-r.slide/.67)));
+  const deflect=clamp(right,-1,1)*1.21*dt;
+  let vx=r.vx;
+  r.vx=(vx-r.vz*deflect)*damping;r.vz=(r.vz+vx*deflect)*damping;
+ }else if(r.grounded){
+  // Independent braking and acceleration, without exponential drift at rest.
+  let dx=wx*speed-r.vx,dz=wz*speed-r.vz;
+  const reversing=wx*r.vx+wz*r.vz<-.05,acc=(!forward&&!right)?63:reversing?80:sprint?52:58;
+  const k=Math.min(1,acc*dt/(Math.hypot(dx,dz)||1));
+  r.vx+=k*dx;r.vz+=k*dz
+ }else{
+  const wanted=Math.hypot(wx,wz);
+  if(wanted>.01){
+   const projection=(wx*r.vx+wz*r.vz)/wanted;
+   let gain=clamp(speed*wanted-projection,0,dt*16.8*wanted);
+   r.vx+=gain*wx/wanted;r.vz+=gain*wz/wanted;
+   const limit=Math.max(10.6,v),k=limit/Math.max(limit,Math.hypot(r.vx,r.vz));r.vx*=k;r.vz*=k
+  }
+ }
+ moveBody(r,dt);
+ v=Math.hypot(r.vx,r.vz);
+ const stride=v*(r.crouched?.88:sprint?.47:.6)*dt;
+ if(r.grounded&&!r.slide){
+  let old=floor(r.travel);r.travel+=stride;
+  if(floor(r.travel)!==old&&v>1.1)r.events.push('step')
+ }
+ r.lift=approach(r.lift,0,21,dt);
+ r.eye=approach(r.eye,r.slide?.866:r.crouched?1.033:1.666,r.slide?24:18,dt);
+ r.impact=approach(r.impact,0,16,dt);r.land=approach(r.land,0,12,dt);
+ r.weight=approach(r.weight,r.grounded&&!r.slide?clamp(v/6.5):0,14,dt);
+ r.zoom=approach(r.zoom,cmd.focus?1:0,22,dt);
+ r.sprint=approach(r.sprint,(running||r.slide||!r.grounded)?clamp((v-4.9)/4.07):0,13,dt);
+ r.lean=approach(r.lean,clamp((cx*r.vx+sx*r.vz)/6.8,-1,1),16,dt)
+}
+function advanceRunner(r,cmd,dt){
+ if(cmd.jump)r.queue=.126;
+ r.clock+=clamp(dt,0,.125);
+ while(r.clock+1e-10>=stepTime){runStep(r,cmd);r.clock-=stepTime}
+}
+function groundView(r,hfov=103,bob=.75,ratio=16/9){
+ const p=r.travel*PI,w=r.weight*bob*(1-r.zoom*.81),dx=sin(p)*.023*w;
+ const eye=[r.x+cos(r.yaw)*dx,r.y+r.eye+r.lift+(sin(2*p-.56)*.023*w+r.land*bob),r.z+sin(r.yaw)*dx];
+ const pitch=r.pitch+r.impact*bob*-.14+sin(2*p)*.0017*w;
+ const look=[sin(r.yaw)*cos(pitch),sin(pitch),-cos(r.yaw)*cos(pitch)];
+ let f=2*Math.atan(Math.tan((hfov+r.sprint*6.4-r.zoom*22)*PI/360)/(16/9))*180/PI;
+ if(ratio<1.23)f=Math.min(93,f+(1.23-ratio)*19);
+ return [eye,add(eye,look),f]
+}
+
+// Aim is applied on the input event, without lerp, acceleration or frame time.
+let walker=null,willJump=false,focusHeld=false,lastSpawn=0;
+const walkPrefs={motion:75,angle:103,sensitivity:100};
+const locked=()=>document.pointerLockElement===canvas;
+function unlockView(){if(locked())document.exitPointerLock()}
+function fallbackLook(){
+ if(walker&&!locked())notify('マウスをドラッグで視点操作　WASD で移動',3500)
+}
+async function lockView(){
+ if(mobile||!walker||locked()||!$('panel').hidden)return;
+ if(!canvas.requestPointerLock){fallbackLook();return}
+ try{await canvas.requestPointerLock({unadjustedMovement:true})}
+ catch(error){
+  if(error.name==='NotSupportedError'||error.name==='TypeError'){
+   try{await canvas.requestPointerLock();return}catch{}
+  }
+  fallbackLook()
+ }
+}
+function lookBy(dx,dy,touch=false){
+ if(!walker||saving||!$('panel').hidden)return;
+ const k=(touch?2.44/Math.max(300,Math.min(innerWidth,innerHeight)):.0017)
+         *walkPrefs.sensitivity*.01*(1-.32*walker.zoom);
+ walker.yaw+=dx*k;walker.pitch=clamp(walker.pitch-dy*k,-1.51,1.51)
+}
+function startWalk(id=lastSpawn,lock=false,hint=true){
+ const first=!walker;
+ if(opt.compare)opt.compare=false;
+ panel(false);playing=false;free=false;history=0;
+ walker=newRunner(id);clearRipples();lastSpawn=id;sync();
+ if(hint)notify(first?(mobile?'左で移動・大きく倒して疾走　右で視点':'WASD 移動　Shift 疾走　C 滑走　Space 跳躍　Esc マウス解放'):starts[id][0],first?4200:1200);
+ if(lock)lockView()
+}
+function leaveWalk(){
+ if(!walker)return;
+ walker=null;clearRipples();history=0;unlockView();resetKeys();$('msg').hidden=true
+}
+function toggleWalk(){walker?select(index,progress,false):startWalk(lastSpawn,true)}
+function walkTick(dt){
+ if(!$('panel').hidden)return;
+ const key=k=>Number(keys.has(k));
+ advanceRunner(walker,{
+  x:key('KeyD')-key('KeyA')+joy[0],y:key('KeyW')-key('KeyS')-joy[1],
+  fast:key('ShiftLeft')||key('ShiftRight')||joy[1]<-.82,
+  focus:focusHeld,low:key('KeyC')||key('PadLow'),jump:willJump
+ },dt);
+ willJump=false;
+ for(const e of walker.events){
+  if(audible)audio.foot(e,walker);
+  if(walker.floor===-1&&!opt.freeze)wake(e,walker)
+ }
+ if(!opt.freeze&&walker.floor===-1&&walker.slide>0&&globalTime-waves[2]>.095)wake('skid',walker);
+ walker.events.length=0
+}
+function walkKey(e){
+ const k=e.code;
+ if(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','KeyC','Space'].includes(k)){
+  e.preventDefault();
+  if(k==='Space'){if(!e.repeat)willJump=true}else keys.add(k);
+  return true
+ }
+ let id=/^Digit[1-4]$/.test(k)?Number(k.slice(-1))-1:k==='KeyR'?walker.id:
+  k==='ArrowRight'?(walker.id+1)%4:k==='ArrowLeft'?(walker.id+3)%4:-1;
+ if(id<0)return false;
+ e.preventDefault();if(!e.repeat)startWalk(id);
+ return true
+}
+function choosePass(id,hint=false){
+ opt.gi=id!==0;opt.indirect=id===2;history=0;
+ sync();
+ if(hint)notify(['ボクセル GI　OFF','ボクセル GI　ON','間接光のみ'][id],1200)
+}
+function toggleGI(){choosePass(opt.gi&&!opt.indirect?0:1,true)}
+function initPilot(button){
+ ['オフ','完成画','間接光のみ'].forEach((s,i)=>button('passes',s,()=>choosePass(i)));
+ starts.forEach(([s],i)=>button('spawns',s,()=>startWalk(i,true)));
+ try{
+  const saved=JSON.parse(localStorage.getItem('emberline-view-v3'));
+  for(const k in walkPrefs)if(Number.isFinite(saved?.[k]))walkPrefs[k]=saved[k]
+ }catch{}
+ for(const k of ['gain',...Object.keys(walkPrefs)]){
+  const el=$(k);
+  el.value=k==='gain'?Math.round(opt.gain*100):walkPrefs[k];
+  el.oninput=e=>{
+   const v=Number(el.value);$(k+'Val').textContent=v+(k==='angle'?'°':'%');
+   if(k==='gain'){opt.gain=v*.01;history=0}
+   else{
+    walkPrefs[k]=v;
+    if(e)try{localStorage.setItem('emberline-view-v3',JSON.stringify(walkPrefs))}catch{}
+   }
+  };
+  el.oninput()
+ }
+ $('keysWalk').innerHTML=mobile?'左側をドラッグして移動。奥まで倒すと疾走。右側で視点、跳でジャンプ。疾走中に滑を長押しでスライド。':
+ 'X 一人称の切替　1–4 開始地点　R 戻る<br>WASD 移動　Shift 疾走　Space ジャンプ<br>C 長押しでしゃがむ・疾走中はスライド<br>右クリック長押しで注視　Esc マウス解放<br>画面をクリックで再開　G 設定';
+ document.addEventListener('pointerlockchange',()=>{
+  if(locked()&&(!walker||!$('panel').hidden)){unlockView();return}
+  body.classList.toggle('locked',locked());
+  if(!locked()){resetKeys();awake()}
+  else{touches.clear();canvas.focus({preventScroll:true})}
+ });
+ document.addEventListener('pointerlockerror',fallbackLook);
+ document.addEventListener('mousemove',e=>{if(locked())lookBy(e.movementX,e.movementY)});
+ addEventListener('mouseup',e=>{if(e.button===2)focusHeld=false});
+ for(const id of ['lower','leap']){
+  let el=$(id);
+  el.onpointerdown=e=>{
+   if(!walker)return;
+   el.setPointerCapture(e.pointerId);
+   if(id==='lower')keys.add('PadLow');else willJump=true
+  };
+  if(id==='lower')el.onlostpointercapture=()=>keys.delete('PadLow')
+ }
+}
+
+// The four most recent contacts are stored in world space. Waves survive
+// turning around, irrespective of the camera and the simulation tick rate.
+const waves=new Float32Array(16);
+function clearRipples(){waves.fill(0)}
+function wake(event,r){
+ waves.copyWithin(4,0,12);
+ const normal=event==='step',right=normal?(floor(r.travel)%2===1?.132:-.132):0;
+ const power=normal?.68+.23*r.sprint:event==='land'?clamp(r.landing*.19,1.27,2.1):event==='skid'?.61:1;
+ waves.set([r.x+cos(r.yaw)*right,r.z+sin(r.yaw)*right,globalTime,power])
 }
 
 const icons={
@@ -2331,7 +3006,7 @@ const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
 let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
 let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
 let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
-const duration=15,buttons={},options={compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+const duration=15,buttons={},options={dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
 opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
 function notify(s,time=2400){
  clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
@@ -2342,9 +3017,11 @@ function awake(){
  hideTimer=setTimeout(()=>{if(!body.classList.contains('panel')&&!touches.size&&!matchesControl())body.classList.add('sleep')},4400)
 }
 function matchesControl(){return !mobile&&!!document.querySelector("button:hover")}
-function resetKeys(){keys.clear();touches.clear();joy=[0,0];joyID=null;stick.hidden=true;velocity=[0,0,0]}
+function resetKeys(){willJump=false;focusHeld=false;if(walker)walker.queue=0;keys.clear();touches.clear();joy=[0,0];joyID=null;stick.hidden=true;velocity=[0,0,0]}
 function panel(on){
- body.classList.toggle('panel',on);$('panel').hidden=!on;resetKeys();awake()
+ if(on)unlockView();
+ body.classList.toggle('panel',on);$('panel').hidden=!on;resetKeys();awake();
+ if(!on)canvas.focus({preventScroll:true})
 }
 function toggleHidden(){
  panel(false);body.classList.toggle('hidden');
@@ -2353,13 +3030,15 @@ function toggleHidden(){
 function press(node,v){node.setAttribute('aria-pressed',String(!!v))}
 function switchDensity(){
  opt.dense=!opt.dense;history=0;sync();
- notify((opt.dense?'v0.2　超高密度':'v0.1　元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
+ notify((opt.dense?'超高密度':'元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
 }
 function sync(){
- $('density').textContent=opt.dense?'v0.2':'v0.1';press($('density'),opt.dense);
- $('num').textContent=String(index+1).padStart(2,'0');
- $('place').textContent=free?'自由飛行':paths[index][0];
- $('mode').textContent=opt.freeze?'TIME LOCK':free?'FREE CAMERA':playing?'AUTO TOUR':'CAMERA HOLD';
+ $('density').textContent=opt.dense?'細密':'標準';press($('density'),opt.dense);
+ press($('gi'),opt.gi);press($('walk'),!!walker);body.classList.toggle('walk',!!walker);
+ $('gi').textContent=opt.indirect?'GIのみ':'GI';
+ $('num').textContent=String((walker?walker.id:index)+1).padStart(2,'0');
+ $('place').textContent=walker?starts[walker.id][0]:free?'自由飛行':paths[index][0];
+ $('mode').textContent=walker?'FIRST PERSON':opt.freeze?'TIME LOCK':free?'FREE CAMERA':playing?'AUTO TOUR':'CAMERA HOLD';
  $('play').innerHTML=svg(playing?'pause':'play');$('play').setAttribute('aria-label',playing?'自動巡回を止める':'自動巡回を再開');
  $('lightBtn').innerHTML=svg(['sky','sun','moon','rain'][opt.light])+'<span>'+names[opt.light]+'</span>';
  $('lightBtn').setAttribute('aria-label',names[opt.light]+'　光と天候を切り替え');
@@ -2367,29 +3046,29 @@ function sync(){
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
- for(let [id,n] of [['lights',opt.light],['qualities',opt.quality],['jump',free?-1:index]]){
+ for(let [id,n] of [['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
 }
 function select(i,u=0,play=playing){
- index=(i+paths.length)%paths.length;free=false;progress=u;history=0;playing=play;resetKeys();sync()
+ leaveWalk();index=(i+paths.length)%paths.length;free=false;progress=u;history=0;playing=play;resetKeys();sync()
 }
-function toggleRun(){if(opt.freeze){opt.freeze=false;select(index,progress,true);return}if(free)select(index,progress,true);else{playing=!playing;sync()}}
+function toggleRun(){if(opt.freeze){opt.freeze=false;select(index,progress,true);return}if(free||walker)select(index,progress,true);else{playing=!playing;sync()}}
 let resumeAfterFreeze=false;
 function freeze(){
- if(opt.freeze){opt.freeze=false;if(resumeAfterFreeze&&!free)playing=true}
+ if(opt.freeze){opt.freeze=false;if(resumeAfterFreeze&&!free&&!walker)playing=true}
  else{resumeAfterFreeze=playing;opt.freeze=true;playing=false}
  history=0;sync()
 }
 function compare(){
  opt.compare=!opt.compare;
- if(opt.compare){$('wipe').style.left='50%';opt.wipe=.5;panel(false)}
+ if(opt.compare){unlockView();$('wipe').style.left='50%';opt.wipe=.5;panel(false)}
  sync()
 }
 function enterFree(hint=false){
  if(free)return;
- const [p,q,F]=pose(index,progress),v=norm(sub(q,p));
+ const [p,q,F]=view(),v=norm(sub(q,p));leaveWalk();
  eye=p;fov=F;direction=Math.atan2(v[0],-v[2]);elev=Math.asin(v[1]);playing=false;free=true;sync();
  if(hint)notify(mobile?'左をドラッグで移動　右で視点操作':'ドラッグで視点操作　WASD で移動　Q / E で昇降',3400)
 }
@@ -2403,7 +3082,7 @@ function fly(dt){
  velocity=mix3(velocity,mul(dir,speed/Math.max(1,Math.hypot(...dir))),1-Math.exp(-dt*11));
  eye=add(eye,mul(velocity,dt));eye[1]=clamp(eye[1],.62,535);eye[0]=clamp(eye[0],-810,810);eye[2]=clamp(eye[2],-938,705)
 }
-function view(){return free?[eye,add(eye,aim()),fov]:pose(index,progress)}
+function view(){return walker?groundView(walker,walkPrefs.angle,walkPrefs.motion*.01,W/H):free?[eye,add(eye,aim()),fov]:pose(index,progress)}
 function setLight(i){opt.light=(i+4)%4;history=0;sync()}
 function fit(){
  let r=Math.min(devicePixelRatio,[1,1.5,2][opt.quality]),cap=[930000,2230000,5250000][opt.quality];
@@ -2417,7 +3096,7 @@ function report(dt){
  ms+=dt;samples++;
  if(ms<.8)return;
  fps=samples/ms;ms=0;samples=0;
- $('stats').textContent=fps.toFixed(1)+' fps   '+W+' × '+H+'   '+(fp?'HDR':'RGB8')+'\n'+submitted.toLocaleString()+' / '+worldCount().toLocaleString()+' blocks\n'+calls+' draws · '+qualityNames[opt.quality]+' '+Math.round(scale*100)+'%\n'+(free?eye:previous.eye).map(x=>x.toFixed(1)).join('   ')+' m';
+ $('stats').textContent=fps.toFixed(1)+' fps   '+W+' × '+H+'   '+(fp?'HDR':'RGB8')+'\n'+submitted.toLocaleString()+' / '+worldCount().toLocaleString()+' blocks\n'+calls+' draws · '+qualityNames[opt.quality]+' '+Math.round(scale*100)+'%\n'+(free?eye:previous.eye).map(x=>x.toFixed(1)).join('   ')+' m'+(walker?'    '+Math.hypot(walker.vx,walker.vz).toFixed(1)+' m/s':'');
  if(opt.adaptive&&frameNo>22){
  low=fps<32?low+1:0;high=fps>54?high+1:0;
  if(low>=3&&scale>.61){scale=Math.max(.61,scale-.10);fit()}
@@ -2447,7 +3126,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -2455,16 +3134,17 @@ function makeControls(){
  let b=button('segments','<span></span><b></b>',()=>select(i));
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
+ initPilot(button);
  names.forEach((s,i)=>button('lights',s,()=>setLight(i)));
  qualityNames.forEach((s,i)=>button('qualities',s,()=>quality(i)));
  for(let k in options){
  let e=document.createElement('div');e.className='line';
  e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
- control(b,()=>{if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ control(b,()=>{if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
  e.append(b);$('switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。右上のバージョン表示で密度を切り替え。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
 }
 function bindInput(){
@@ -2476,9 +3156,11 @@ function bindInput(){
  const coords=(evt)=>[evt.clientX,evt.clientY];
  addEventListener('keydown',e=>{
  if(saving||e.ctrlKey||e.metaKey||e.altKey)return;
- if(e.code==='Escape'){if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
- if(e.target.tagName==='INPUT'&&e.code!=='KeyG')return;
+ if(e.code==='Escape'){unlockView();if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
+ if(!$('panel').hidden&&e.target.tagName==='INPUT'&&e.code!=='KeyG')return;
  if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
+ if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
+ if(walker&&walkKey(e))return;
  awake();
  if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight'].includes(e.code)){
  if(!e.repeat&&e.code!='ShiftLeft'&&e.code!='ShiftRight'&&e.code!=='KeyZ')enterFree();
@@ -2486,7 +3168,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -2503,27 +3185,34 @@ function bindInput(){
  canvas.onpointerdown=e=>{
  if(saving)return;
  if(!$('panel').hidden){panel(false);return}
- body.classList.remove('hidden');awake();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+ if(walker&&e.pointerType==='mouse'&&e.button===2){focusHeld=true;return}
+ if(locked())return;
+ body.classList.remove('hidden');awake();canvas.focus({preventScroll:true});
+ if(walker&&e.pointerType==='mouse'&&!opt.compare)lockView();
+ canvas.setPointerCapture(e.pointerId);
  const p=coords(e);
  touches.set(e.pointerId,{last:p,start:p,active:false,move:e.pointerType==='touch'&&p[0]<innerWidth*.43&&joyID===null})
  };
  canvas.onpointermove=e=>{
+ if(locked())return;
  const r=touches.get(e.pointerId);
  if(!r){if(e.pointerType==='mouse')awake();return}
  let p=coords(e),d=sub(p,r.start),l=Math.hypot(...d);
  if(!r.active&&l<3)return;
- r.active=true;enterFree();
+ r.active=true;if(!walker)enterFree();
  if(r.move){
  joyID=e.pointerId;stick.hidden=false;
  stick.style.left=r.start[0]+'px';stick.style.top=r.start[1]+'px';joy=mul(d,1/Math.max(42,l));
  stick.firstElementChild.style.transform='translate('+joy[0]*33+'px,'+joy[1]*33+'px)';
+ }else if(walker){
+ lookBy(p[0]-r.last[0],p[1]-r.last[1],e.pointerType==='touch')
  }else{
  let k=2*Math.tan(fov*PI/360)/innerHeight;direction+=(p[0]-r.last[0])*k;elev=clamp(elev-(p[1]-r.last[1])*k,-1.52,1.52)
  }
  r.last=p
  };
  canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);if(e.pointerId===joyID){joyID=null;joy=[0,0];stick.hidden=true}awake()};
- canvas.onwheel=e=>{e.preventDefault();if(saving)return;enterFree();fov=clamp(fov+Math.sign(e.deltaY)*3,24,96);history=0;awake()};
+ canvas.onwheel=e=>{e.preventDefault();if(saving||walker)return;enterFree();fov=clamp(fov+Math.sign(e.deltaY)*3,24,96);history=0;awake()};
  canvas.oncontextmenu=e=>e.preventDefault();
  let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!saving)fit()},120)})
 }
@@ -2534,7 +3223,7 @@ function loop(now){
  if(playing){
  progress+=dt/duration;
  if(progress>=1)select(index+1,progress-1,true)
- }else if(free)fly(dt);
+ }else if(walker)walkTick(real);else if(free)fly(dt);
  render(...view(),globalTime);
  if(!ready){
  ready=true;body.classList.remove('loading');setTimeout(()=>$('boot').hidden=true,1000);awake()
@@ -2551,15 +3240,17 @@ function show(i=0,t=0,n=1,light=0,u=0){
  return {count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,W,H,err:G.getError()}
 }
 function init(){
- makeCity();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,eye:previous?.eye,glError:G.getError()})};
+ makeCity();buildSolids();initGPU();
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||9)|0,1,paths.length)-1);
  opt.light=clamp(Number(params.get('light'))|0,0,3);
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');
  if(params.has('q')){opt.quality=clamp(Number(params.get('q'))|0,0,2);opt.adaptive=false;opt.contact=opt.quality>0}
+ if(params.has('indirect')){opt.gi=true;opt.indirect=true}
  fit();makeControls();bindInput();
+ if(params.has('fps'))startWalk(clamp(Number(params.get('fps'))|0,1,4)-1,false,false);
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('boot').hidden=false;body.classList.add('loading');$('status').textContent='GPU の復帰を待っています'});
  canvas.addEventListener('webglcontextrestored',()=>location.reload());
  $('status').textContent='光と影を計算中';requestAnimationFrame(loop)

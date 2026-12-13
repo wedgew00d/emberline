@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v020.html').resolve().as_uri()
+url=Path('output/Emberline-v030.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -20,7 +20,8 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate('opt.freeze && !playing')
  p.keyboard.press('v')
  assert p.evaluate('!opt.dense && demo.stats().count===177569 && opt.freeze')
- p.locator('#density').click()
+ if w>450:p.locator('#density').click()
+ else:p.keyboard.press('v')
  assert p.evaluate('opt.dense && demo.stats().count===2011998 && opt.freeze')
  p.keyboard.press('9')
  assert p.evaluate('index===8')
