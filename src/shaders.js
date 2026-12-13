@@ -20,6 +20,7 @@ flat out vec3 N;
 flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
+flat out vec3 tangentX,tangentY;
 uniform float mirror,windTime;
 uniform vec3 walkerEye;
 void main(){
@@ -76,6 +77,7 @@ void main(){
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
  N=normalize(C)*s;mat=ink;
+ tangentX=normalize(A);tangentY=normalize(B);
  sideUV=st;sideSize=vec2(length(A),length(B));
  #endif
 }
@@ -85,12 +87,21 @@ flat in vec3 N;
 flat in vec4 mat;
 in vec2 sideUV;
 flat in vec2 sideSize;
+flat in vec3 tangentX,tangentY;
+uniform float pbrOn;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
 void main(){
  vec2 gap=(.5-abs(sideUV))*sideSize;
  float d=min(gap.x,gap.y);
- color=mat;normedge=vec4(.5+.5*N,1.-smoothstep(0.,.104,d));
+ vec3 n=N;
+ int m=int(mat.w*255.+.5);
+ if(pbrOn>.5&&(m==0||m==1||m==4||m==10||m==11||m==13||m==17||m==20)){
+  float radius=min(m==0?.045:.021,.22*min(sideSize.x,sideSize.y));
+  vec2 bevel=sign(sideUV)*(1.-smoothstep(vec2(0.),vec2(max(.0001,radius)),gap));
+  n=normalize(N+(tangentX*bevel.x+tangentY*bevel.y)*.45);
+ }
+ color=mat;normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
 }
 `;
 const screen=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -327,6 +338,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
+`+surfaceCode+`
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
@@ -424,7 +436,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  base=mix(base,vec3(.051,.113,.024),moss*.88);
  base=mix(base,base*vec3(.49,.32,.21),.63*smoothstep(.58,.93,streak*.6+.4*large));
  }
- base*=1.+edge*.49;
+ base*=1.+edge*mix(.49,.21,pbrOn);
  if(mat==0||mat==13||mat==1){
  float stain=1.-smoothstep(.68,1.19,p.y+pat*.22);
  base=mix(base,base*vec3(.35,.42,.38),stain);
@@ -466,6 +478,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
   diffuse+=gi;
  }
  if(giOnly>.5)return gi*base*2.6;
+ if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit);
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -557,6 +570,7 @@ void main(){
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
  col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
  }
+ if(inspect>.5){outC=packColor(air||p.y<=.001?vec3(.014,.022,.03):col,1.);return;}
  if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
@@ -679,7 +693,7 @@ void main(){
 }`;
 const postFrag=lightCode+`
 uniform sampler2D inputTex,halo,halo2;
-uniform float glow,expGain,wipe;
+uniform float glow,expGain,wipe,inspect;
 uniform sampler2D rawAlbedo,rawNormal;
 uniform vec2 res;
 vec3 curve(vec3 c){
@@ -687,6 +701,7 @@ vec3 curve(vec3 c){
 }
 void main(){
  vec3 col=unpackColor(texture(inputTex,uv));
+ if(inspect>.5){outC=vec4(col,1.);return;}
  vec2 stepUV=1./res;
  vec3 avg=(unpackColor(texture(inputTex,uv+vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv-vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv+vec2(stepUV.x,0)))+unpackColor(texture(inputTex,uv-vec2(stepUV.x,0))))*.25;
  col=max(col*.83,col+.24*(col-avg));

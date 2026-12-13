@@ -60,7 +60,7 @@ function sync(){
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
- for(let [id,n] of [['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -76,6 +76,7 @@ function freeze(){
  history=0;sync()
 }
 function compare(){
+ if(opt.inspect)debugSurface(0);
  opt.compare=!opt.compare;
  if(opt.compare){unlockView();$('wipe').style.left='50%';opt.wipe=.5;panel(false)}
  sync()
@@ -140,7 +141,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -149,6 +150,13 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ ['従来','PBR'].forEach((s,i)=>button('finishes',s,()=>setSurface(i)));
+ $('mask').onchange=e=>debugSurface(e.target.selectedIndex);
+ $('waterproof').oninput=e=>{
+  let v=Number(e.target.value);opt.dampness=v*.01;history=0;
+  $('wetVal').textContent=(v>0?'+':'')+v+'%';
+  if(!opt.pbr)setSurface(1)
+ };
  names.forEach((s,i)=>button('lights',s,()=>setLight(i)));
  qualityNames.forEach((s,i)=>button('qualities',s,()=>quality(i)));
  for(let k in options){
@@ -158,8 +166,16 @@ function makeControls(){
  e.append(b);$('switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
+}
+function setSurface(i){
+ opt.pbr=!!i;opt.inspect=0;$('mask').selectedIndex=0;history=0;sync()
+}
+function debugSurface(i){
+ opt.inspect=i;$('mask').selectedIndex=i;
+ if(i){opt.pbr=true;opt.indirect=false;opt.compare=false}
+ history=0;sync()
 }
 function bindInput(){
  const wipe=$('wipe');
@@ -171,7 +187,7 @@ function bindInput(){
  addEventListener('keydown',e=>{
  if(saving||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'){unlockView();if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
- if(!$('panel').hidden&&e.target.tagName==='INPUT'&&e.code!=='KeyG')return;
+ if(!$('panel').hidden&&['INPUT','SELECT'].includes(e.target.tagName)&&e.code!=='KeyG')return;
  if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
  if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
  if(walker&&walkKey(e))return;
@@ -182,7 +198,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));

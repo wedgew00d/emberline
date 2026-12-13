@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.3.0</title>
+<title>EMBERLINE　水没線　v0.4.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -128,6 +128,8 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
+#panel #finishes{grid-template-columns:1fr 1fr}
+#mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
 </head>
 <body class="loading">
@@ -163,6 +165,10 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>質感と反射</h3>
+<div class="selects" id="finishes"></div>
+<div class="line"><label for="waterproof">濡れの補正</label><input id="waterproof" type="range" min="-100" max="100" step="5" value="0"><output id="wetVal">0%</output></div>
+<div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option></select></div>
 <h3>ボクセル間接光</h3><div id="passes" class="selects"></div>
 <div class="line"><label for="gain">反射光の強さ</label><input type="range" id="gain" min="0" max="175" step="5" value="100"><output id="gainVal"></output></div>
 <h3>一人称で歩く　FPS</h3><div class="selects" id="spawns"></div>
@@ -178,7 +184,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.3.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.4.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -1554,6 +1560,136 @@ function relight(light,sun,dense){
  fluxStats={fields:stats,ms:performance.now()-start};fluxKey=key;history=0
 }
 
+// Surface response is evaluated in linear space. Material IDs are shared
+// with the original city. No external maps and no change to the base layout.
+const surfaceCode=`
+uniform float pbrOn,dampness,inspect;
+float fifth(float a){float x=a*a;return x*x*a;}
+vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
+// Trowel marks, pits and chipped paint in metre-based planar UVs.
+// Band-limit height samples from the world footprint, including grazing angles.
+vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
+            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit){
+ bool iron=m==1||m==20,coat=m==10||m==11||m==17;
+ bool stone=m==0||m==13,plant=m==3||m==9||m==19;
+ bool window=m==2||m==4||m==14;
+ float glazing=window?sat(pane*1.93):0.;
+ bool light=m==5||m==12||m==15||m==18;
+ float up=smoothstep(.55,.98,geom.y);
+ float footprint=max(.00035,depth*lens.y*2./(res.y*max(.19,abs(dot(geom,v)))));
+ float nearMask=1.-smoothstep(.025,.16,footprint);
+ // Uneven weathering on exposed edges, slow runoff on vertical panels.
+ vec2 st=uv0+vec2(31.6,17.2);
+ vec4 broad=textureLod(noiseMap,(st*1.37+24.)/512.,0.);
+ vec4 runoff=textureLod(noiseMap,(st*mix(vec2(9.1,.43),vec2(1.62,2.8),up)+broad.gg*1.26)/512.,max(0.,log2(footprint*6.)));
+ float line=runoff.g;
+ vec2 spot=(st*28.+broad.ra*1.73)/512.;
+ float level=max(0.,log2(footprint*28.));
+ vec4 texel=textureLod(noiseMap,spot,level);
+ float pores=texel.r;
+ float micro=textureLod(noiseMap,(st*129.+14.)/512.,level+1.26).b;
+ float wear=.32*broad.r+.24*line+.32*pores+.12*micro;
+ float worn=smoothstep(.749,.858,wear+gap*.145)*nearMask;
+ float rust=(iron||coat)?smoothstep(.685,.882,wear+gap*.112+(m==20?.174:iron?.046:0.)):0.;
+ float chip=coat?worn*(1.-smoothstep(.82,.98,wear)):0.;
+ float seep=(1.-smoothstep(.05,1.73,p.y-.26*line))*.98;
+ float runoffWet=smoothstep(.35,.65,.53*broad.g+.24*runoff.r+.23*pores);
+ float film=clamp((.22+rain*.87+dampness)*(.31+.68*up+.37*runoffWet),0.,1.);
+ float wet=sat(max(seep,film*(.38+.62*runoffWet))*(light?0.:1.));
+ float pool=up*smoothstep(.49,.58,broad.b*.38+.39*runoff.b+.23*broad.g)*sat(.17+rain+dampness);
+ wet=max(wet,pool);
+ float metal=iron?.79:coat?.04:0.;
+ metal=mix(metal,.88,chip)*(1.-rust*.88);
+ float rough=stone?.855:iron?.475:coat?.32:plant?.69:m==16?.57:.68;
+ rough+=.29*(pores-.5)+.21*(broad.b-.5);
+ rough=mix(rough,.16+.12*line,glazing);
+ rough=mix(rough,.83,rust);
+ rough=clamp(mix(rough,.119,wet*.79+pool*.18)+.073*(1.-nearMask),.121,.98);
+ vec3 base=paint;
+ if(coat)base=mix(base,vec3(.205,.195,.157),chip*.9);
+ if(stone){
+  float ash=smoothstep(.43,.85,wear*.58+.42*runoff.g);
+  base*=.97+(.5*(pores-.5)+.39*(micro-.45)-.21*ash)*nearMask;
+  base=mix(base,vec3(.048,.081,.024),seep*.76*runoffWet);
+ }
+ base=mix(base,vec3(.169,.046,.013)*(.59+pores),rust*.91);
+ base*=1.-wet*(stone?.39:plant?.18:.113);
+ if(plant)base*=vec3(.958,1.,1.04);
+ if(coat||iron)base*=1.+(line-.52)*.215*nearMask;
+ if(coat)base*=mix(vec3(1.),vec3(1.06,.88,.76),sat(paint.r-paint.b));
+ vec3 n=geom;
+ #ifndef MIRROR
+ if(nearMask>0.&&!light){
+  vec3 axis=abs(geom.y)>.7?vec3(0.,0.,1.):vec3(0.,1.,0.);
+  vec3 a=normalize(cross(axis,geom));vec3 b=cross(geom,a);
+  a*=dot(a,vec3(1.,0.,1.))<0.?-1.:1.;
+  float rise=stone?.211:plant?.145:iron?.095:coat?.022:.034;
+  rise=(rise+.153*rust+.091*chip)*(1.-pool*.86)*(1.-glazing*.88);
+  // Forward differences on the same mip as the height.
+  vec2 offsets=vec2(exp2(level)/512.,0.);
+  vec2 grad=pores-vec2(textureLod(noiseMap,spot+offsets.xy,level).r,textureLod(noiseMap,spot+offsets.yx,level).r);
+  grad=grad+(texel.ga-.5)*.61;
+  n=normalize(geom+(a*grad.x+b*grad.y)*rise*nearMask);
+ }
+ #endif
+ if(inspect>.5){
+  if(inspect<1.5)return vec3(rough);
+  if(inspect<2.5)return vec3(metal);
+  if(inspect<3.5)return vec3(wet);
+  if(inspect<4.5)return vec3(rust,chip,.11*line);
+  return .5+n*.5;
+ }
+ if(light||m==7||m==8)return paint*diffuse+emit;
+ // GGX distribution, height-correlated Smith masking and Schlick Fresnel.
+ vec3 h=normalize(v+sun+vec3(.00001));
+ float nv=max(.032,dot(n,v)),nl=sat(dot(n,sun)),nh=sat(dot(n,h)),vh=sat(dot(v,h));
+ float alpha=max(.031,rough*rough);
+ float a2=alpha*alpha,den=nh*nh*(a2-1.)+1.;
+ float D=a2/(3.14159265*den*den);
+ float gv=nl*sqrt(nv*nv*(1.-a2)+a2);
+ float gl=nv*sqrt(nl*nl*(1.-a2)+a2);
+ float V=.5/max(.0004,gv+gl);
+ vec3 f0=mix(vec3(mix(.042,.024,wet)),min(vec3(.86),base*1.53+.079),metal);
+ vec3 F=fresnelSchlick(vh,f0);
+ vec3 direct=solar*sh*nl*(D*V)*F;
+ // Compress only the upper tail: pinpricks on distant fast moving rivets
+ // would otherwise dominate the bloom pass.
+ direct=direct/(1.+max(direct.r,max(direct.g,direct.b))*.3);
+ vec3 r=reflect(-v,n);
+ float skyVis=smoothstep(-.35,.64,r.y);
+ float gloss=1.-rough;
+ vec3 env=mix(vec3(.033,.069,.069)*(1.-.64*night),ambient*.8+mix(horizon,skyTop,sat(r.y*1.62))*.42,skyVis);
+ // Skyline from the occupancy field, with a roughness-dependent cone width.
+ if((iron||coat||wet>.19||glazing>.03)&&depth<184.){
+  float enclosed=occ(p+geom*1.66+r*5.4,rough*2.)*.69+occ(p+geom*2.+r*19.6,rough*3.4+1.23)*.77;
+  env*=1.-.81*sat(enclosed);
+  #if !defined(FAST) && !defined(MIRROR)
+  if(giGain>.0&&gloss>.45&&depth<65.){
+   vec3 coord=(p+geom*.265-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
+   float local=gridEdge(coord);
+   if(local>0.){
+    vec3 returnLight=cone(railFlux,coord,r,1./vec3(192.,48.,112.));
+    env+=min(vec3(2.),returnLight)*(local*min(1.,giGain)*gloss*.81);
+   }
+  }
+  #endif
+ }
+ float rim=fifth(1.-sat(nv));
+ vec3 fg=f0+(max(vec3(gloss),f0)-f0)*rim;
+ float skyOcclusion=clamp(ao+.16,0.,1.);
+ vec3 indirect=env*fg*(.18+.89*gloss)*skyOcclusion;
+ // The inert body colour and its coating respond differently at grazing angles.
+ vec3 color=base*diffuse*(1.-metal*.69)*(1.-.64*F)+emit;
+ color+=direct*(plant?.41:1.)+indirect*(plant?.53:1.);
+ color+=glazing*env*(.19+.67*rim)*skyOcclusion;
+ if(coat||iron||wet>.23){
+  float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);
+  color+=env*(.14*gloss+.52*pool)*band*skyOcclusion;
+ }
+ return max(color,vec3(0.));
+}
+`;
+
 const common=`
 uniform vec3 eye;
 uniform mat3 cam;
@@ -1576,6 +1712,7 @@ flat out vec3 N;
 flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
+flat out vec3 tangentX,tangentY;
 uniform float mirror,windTime;
 uniform vec3 walkerEye;
 void main(){
@@ -1632,6 +1769,7 @@ void main(){
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
  N=normalize(C)*s;mat=ink;
+ tangentX=normalize(A);tangentY=normalize(B);
  sideUV=st;sideSize=vec2(length(A),length(B));
  #endif
 }
@@ -1641,12 +1779,21 @@ flat in vec3 N;
 flat in vec4 mat;
 in vec2 sideUV;
 flat in vec2 sideSize;
+flat in vec3 tangentX,tangentY;
+uniform float pbrOn;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
 void main(){
  vec2 gap=(.5-abs(sideUV))*sideSize;
  float d=min(gap.x,gap.y);
- color=mat;normedge=vec4(.5+.5*N,1.-smoothstep(0.,.104,d));
+ vec3 n=N;
+ int m=int(mat.w*255.+.5);
+ if(pbrOn>.5&&(m==0||m==1||m==4||m==10||m==11||m==13||m==17||m==20)){
+  float radius=min(m==0?.045:.021,.22*min(sideSize.x,sideSize.y));
+  vec2 bevel=sign(sideUV)*(1.-smoothstep(vec2(0.),vec2(max(.0001,radius)),gap));
+  n=normalize(N+(tangentX*bevel.x+tangentY*bevel.y)*.45);
+ }
+ color=mat;normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
 }
 `;
 const screen=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -1883,6 +2030,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
+`+surfaceCode+`
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
@@ -1980,7 +2128,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  base=mix(base,vec3(.051,.113,.024),moss*.88);
  base=mix(base,base*vec3(.49,.32,.21),.63*smoothstep(.58,.93,streak*.6+.4*large));
  }
- base*=1.+edge*.49;
+ base*=1.+edge*mix(.49,.21,pbrOn);
  if(mat==0||mat==13||mat==1){
  float stain=1.-smoothstep(.68,1.19,p.y+pat*.22);
  base=mix(base,base*vec3(.35,.42,.38),stain);
@@ -2022,6 +2170,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
   diffuse+=gi;
  }
  if(giOnly>.5)return gi*base*2.6;
+ if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit);
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -2113,6 +2262,7 @@ void main(){
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
  col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
  }
+ if(inspect>.5){outC=packColor(air||p.y<=.001?vec3(.014,.022,.03):col,1.);return;}
  if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
@@ -2235,7 +2385,7 @@ void main(){
 }`;
 const postFrag=lightCode+`
 uniform sampler2D inputTex,halo,halo2;
-uniform float glow,expGain,wipe;
+uniform float glow,expGain,wipe,inspect;
 uniform sampler2D rawAlbedo,rawNormal;
 uniform vec2 res;
 vec3 curve(vec3 c){
@@ -2243,6 +2393,7 @@ vec3 curve(vec3 c){
 }
 void main(){
  vec3 col=unpackColor(texture(inputTex,uv));
+ if(inspect>.5){outC=vec4(col,1.);return;}
  vec2 stepUV=1./res;
  vec3 avg=(unpackColor(texture(inputTex,uv+vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv-vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv+vec2(stepUV.x,0)))+unpackColor(texture(inputTex,uv-vec2(stepUV.x,0))))*.25;
  col=max(col*.83,col+.24*(col-avg));
@@ -2277,7 +2428,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -2509,7 +2660,7 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
@@ -2527,7 +2678,7 @@ function render(p,look,fov,t){
  }
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
- let args={...light,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ let args={...light,pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -2565,7 +2716,8 @@ const paths=[
  ["回送 12号",[-7.49,18.57,-38.71],[5.94,17.83,-44.97],44,[-1.51,17.64,-40.22],[4.34,17.81,-45.25],47],
  ["ホームの残照",[5.28,12.64,66.83],[5.88,13.77,59.8],57,[7.55,13.04,63.46],[5.15,14.23,55.25],55],
  ["橋脚の下で",[2.14,6.15,-22.71],[13.71,10.44,-34.21],55,[7.43,8.43,-27.35],[16.2,12.84,-37.16],54],
- ["水辺の花",[.27,1.04,11.35],[-2.44,3.82,-1.6],53,[.74,1.71,6.99],[-4,4.34,-3.8],55]
+ ["水辺の花",[.27,1.04,11.35],[-2.44,3.82,-1.6],53,[.74,1.71,6.99],[-4,4.34,-3.8],55],
+ ["朱の塗膜",[-1.45,18.21,-40.12],[6.08,18.77,-44.12],42,[3.51,17.94,-39.03],[8.51,17.81,-42.13],49]
 ];
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
@@ -2926,6 +3078,7 @@ function walkKey(e){
  return true
 }
 function choosePass(id,hint=false){
+ if(opt.inspect)debugSurface(0);
  opt.gi=id!==0;opt.indirect=id===2;history=0;
  sync();
  if(hint)notify(['ボクセル GI　OFF','ボクセル GI　ON','間接光のみ'][id],1200)
@@ -3046,7 +3199,7 @@ function sync(){
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
- for(let [id,n] of [['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -3062,6 +3215,7 @@ function freeze(){
  history=0;sync()
 }
 function compare(){
+ if(opt.inspect)debugSurface(0);
  opt.compare=!opt.compare;
  if(opt.compare){unlockView();$('wipe').style.left='50%';opt.wipe=.5;panel(false)}
  sync()
@@ -3126,7 +3280,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -3135,6 +3289,13 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ ['従来','PBR'].forEach((s,i)=>button('finishes',s,()=>setSurface(i)));
+ $('mask').onchange=e=>debugSurface(e.target.selectedIndex);
+ $('waterproof').oninput=e=>{
+  let v=Number(e.target.value);opt.dampness=v*.01;history=0;
+  $('wetVal').textContent=(v>0?'+':'')+v+'%';
+  if(!opt.pbr)setSurface(1)
+ };
  names.forEach((s,i)=>button('lights',s,()=>setLight(i)));
  qualityNames.forEach((s,i)=>button('qualities',s,()=>quality(i)));
  for(let k in options){
@@ -3144,8 +3305,16 @@ function makeControls(){
  e.append(b);$('switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
+}
+function setSurface(i){
+ opt.pbr=!!i;opt.inspect=0;$('mask').selectedIndex=0;history=0;sync()
+}
+function debugSurface(i){
+ opt.inspect=i;$('mask').selectedIndex=i;
+ if(i){opt.pbr=true;opt.indirect=false;opt.compare=false}
+ history=0;sync()
 }
 function bindInput(){
  const wipe=$('wipe');
@@ -3157,7 +3326,7 @@ function bindInput(){
  addEventListener('keydown',e=>{
  if(saving||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'){unlockView();if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
- if(!$('panel').hidden&&e.target.tagName==='INPUT'&&e.code!=='KeyG')return;
+ if(!$('panel').hidden&&['INPUT','SELECT'].includes(e.target.tagName)&&e.code!=='KeyG')return;
  if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
  if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
  if(walker&&walkKey(e))return;
@@ -3168,7 +3337,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));

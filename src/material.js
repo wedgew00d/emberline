@@ -1,0 +1,129 @@
+// Surface response is evaluated in linear space. Material IDs are shared
+// with the original city. No external maps and no change to the base layout.
+const surfaceCode=`
+uniform float pbrOn,dampness,inspect;
+float fifth(float a){float x=a*a;return x*x*a;}
+vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
+// Trowel marks, pits and chipped paint in metre-based planar UVs.
+// Band-limit height samples from the world footprint, including grazing angles.
+vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
+            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit){
+ bool iron=m==1||m==20,coat=m==10||m==11||m==17;
+ bool stone=m==0||m==13,plant=m==3||m==9||m==19;
+ bool window=m==2||m==4||m==14;
+ float glazing=window?sat(pane*1.93):0.;
+ bool light=m==5||m==12||m==15||m==18;
+ float up=smoothstep(.55,.98,geom.y);
+ float footprint=max(.00035,depth*lens.y*2./(res.y*max(.19,abs(dot(geom,v)))));
+ float nearMask=1.-smoothstep(.025,.16,footprint);
+ // Uneven weathering on exposed edges, slow runoff on vertical panels.
+ vec2 st=uv0+vec2(31.6,17.2);
+ vec4 broad=textureLod(noiseMap,(st*1.37+24.)/512.,0.);
+ vec4 runoff=textureLod(noiseMap,(st*mix(vec2(9.1,.43),vec2(1.62,2.8),up)+broad.gg*1.26)/512.,max(0.,log2(footprint*6.)));
+ float line=runoff.g;
+ vec2 spot=(st*28.+broad.ra*1.73)/512.;
+ float level=max(0.,log2(footprint*28.));
+ vec4 texel=textureLod(noiseMap,spot,level);
+ float pores=texel.r;
+ float micro=textureLod(noiseMap,(st*129.+14.)/512.,level+1.26).b;
+ float wear=.32*broad.r+.24*line+.32*pores+.12*micro;
+ float worn=smoothstep(.749,.858,wear+gap*.145)*nearMask;
+ float rust=(iron||coat)?smoothstep(.685,.882,wear+gap*.112+(m==20?.174:iron?.046:0.)):0.;
+ float chip=coat?worn*(1.-smoothstep(.82,.98,wear)):0.;
+ float seep=(1.-smoothstep(.05,1.73,p.y-.26*line))*.98;
+ float runoffWet=smoothstep(.35,.65,.53*broad.g+.24*runoff.r+.23*pores);
+ float film=clamp((.22+rain*.87+dampness)*(.31+.68*up+.37*runoffWet),0.,1.);
+ float wet=sat(max(seep,film*(.38+.62*runoffWet))*(light?0.:1.));
+ float pool=up*smoothstep(.49,.58,broad.b*.38+.39*runoff.b+.23*broad.g)*sat(.17+rain+dampness);
+ wet=max(wet,pool);
+ float metal=iron?.79:coat?.04:0.;
+ metal=mix(metal,.88,chip)*(1.-rust*.88);
+ float rough=stone?.855:iron?.475:coat?.32:plant?.69:m==16?.57:.68;
+ rough+=.29*(pores-.5)+.21*(broad.b-.5);
+ rough=mix(rough,.16+.12*line,glazing);
+ rough=mix(rough,.83,rust);
+ rough=clamp(mix(rough,.119,wet*.79+pool*.18)+.073*(1.-nearMask),.121,.98);
+ vec3 base=paint;
+ if(coat)base=mix(base,vec3(.205,.195,.157),chip*.9);
+ if(stone){
+  float ash=smoothstep(.43,.85,wear*.58+.42*runoff.g);
+  base*=.97+(.5*(pores-.5)+.39*(micro-.45)-.21*ash)*nearMask;
+  base=mix(base,vec3(.048,.081,.024),seep*.76*runoffWet);
+ }
+ base=mix(base,vec3(.169,.046,.013)*(.59+pores),rust*.91);
+ base*=1.-wet*(stone?.39:plant?.18:.113);
+ if(plant)base*=vec3(.958,1.,1.04);
+ if(coat||iron)base*=1.+(line-.52)*.215*nearMask;
+ if(coat)base*=mix(vec3(1.),vec3(1.06,.88,.76),sat(paint.r-paint.b));
+ vec3 n=geom;
+ #ifndef MIRROR
+ if(nearMask>0.&&!light){
+  vec3 axis=abs(geom.y)>.7?vec3(0.,0.,1.):vec3(0.,1.,0.);
+  vec3 a=normalize(cross(axis,geom));vec3 b=cross(geom,a);
+  a*=dot(a,vec3(1.,0.,1.))<0.?-1.:1.;
+  float rise=stone?.211:plant?.145:iron?.095:coat?.022:.034;
+  rise=(rise+.153*rust+.091*chip)*(1.-pool*.86)*(1.-glazing*.88);
+  // Forward differences on the same mip as the height.
+  vec2 offsets=vec2(exp2(level)/512.,0.);
+  vec2 grad=pores-vec2(textureLod(noiseMap,spot+offsets.xy,level).r,textureLod(noiseMap,spot+offsets.yx,level).r);
+  grad=grad+(texel.ga-.5)*.61;
+  n=normalize(geom+(a*grad.x+b*grad.y)*rise*nearMask);
+ }
+ #endif
+ if(inspect>.5){
+  if(inspect<1.5)return vec3(rough);
+  if(inspect<2.5)return vec3(metal);
+  if(inspect<3.5)return vec3(wet);
+  if(inspect<4.5)return vec3(rust,chip,.11*line);
+  return .5+n*.5;
+ }
+ if(light||m==7||m==8)return paint*diffuse+emit;
+ // GGX distribution, height-correlated Smith masking and Schlick Fresnel.
+ vec3 h=normalize(v+sun+vec3(.00001));
+ float nv=max(.032,dot(n,v)),nl=sat(dot(n,sun)),nh=sat(dot(n,h)),vh=sat(dot(v,h));
+ float alpha=max(.031,rough*rough);
+ float a2=alpha*alpha,den=nh*nh*(a2-1.)+1.;
+ float D=a2/(3.14159265*den*den);
+ float gv=nl*sqrt(nv*nv*(1.-a2)+a2);
+ float gl=nv*sqrt(nl*nl*(1.-a2)+a2);
+ float V=.5/max(.0004,gv+gl);
+ vec3 f0=mix(vec3(mix(.042,.024,wet)),min(vec3(.86),base*1.53+.079),metal);
+ vec3 F=fresnelSchlick(vh,f0);
+ vec3 direct=solar*sh*nl*(D*V)*F;
+ // Compress only the upper tail: pinpricks on distant fast moving rivets
+ // would otherwise dominate the bloom pass.
+ direct=direct/(1.+max(direct.r,max(direct.g,direct.b))*.3);
+ vec3 r=reflect(-v,n);
+ float skyVis=smoothstep(-.35,.64,r.y);
+ float gloss=1.-rough;
+ vec3 env=mix(vec3(.033,.069,.069)*(1.-.64*night),ambient*.8+mix(horizon,skyTop,sat(r.y*1.62))*.42,skyVis);
+ // Skyline from the occupancy field, with a roughness-dependent cone width.
+ if((iron||coat||wet>.19||glazing>.03)&&depth<184.){
+  float enclosed=occ(p+geom*1.66+r*5.4,rough*2.)*.69+occ(p+geom*2.+r*19.6,rough*3.4+1.23)*.77;
+  env*=1.-.81*sat(enclosed);
+  #if !defined(FAST) && !defined(MIRROR)
+  if(giGain>.0&&gloss>.45&&depth<65.){
+   vec3 coord=(p+geom*.265-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
+   float local=gridEdge(coord);
+   if(local>0.){
+    vec3 returnLight=cone(railFlux,coord,r,1./vec3(192.,48.,112.));
+    env+=min(vec3(2.),returnLight)*(local*min(1.,giGain)*gloss*.81);
+   }
+  }
+  #endif
+ }
+ float rim=fifth(1.-sat(nv));
+ vec3 fg=f0+(max(vec3(gloss),f0)-f0)*rim;
+ float skyOcclusion=clamp(ao+.16,0.,1.);
+ vec3 indirect=env*fg*(.18+.89*gloss)*skyOcclusion;
+ // The inert body colour and its coating respond differently at grazing angles.
+ vec3 color=base*diffuse*(1.-metal*.69)*(1.-.64*F)+emit;
+ color+=direct*(plant?.41:1.)+indirect*(plant?.53:1.);
+ color+=glazing*env*(.19+.67*rim)*skyOcclusion;
+ if(coat||iron||wet>.23){
+  float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);
+  color+=env*(.14*gloss+.52*pool)*band*skyOcclusion;
+ }
+ return max(color,vec3(0.));
+}
+`;

@@ -66,6 +66,7 @@ function walkKey(e){
  return true
 }
 function choosePass(id,hint=false){
+ if(opt.inspect)debugSurface(0);
  opt.gi=id!==0;opt.indirect=id===2;history=0;
  sync();
  if(hint)notify(['ボクセル GI　OFF','ボクセル GI　ON','間接光のみ'][id],1200)
