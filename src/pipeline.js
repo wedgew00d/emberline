@@ -2,8 +2,8 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
-let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
+const drawData=[],opt={organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
 function tex(w,h,fmt,filter=G.NEAREST,isShadow=false,mips=false){
@@ -215,7 +215,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();prepareCanal();initSky();prepareLightFields();upload();
+ botany=uploadBotany();prepareIvy();createTextureData();prepareCanal();initSky();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -244,8 +244,9 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
- G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
+ use(geo,{botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
+ drawIvy(c,mirror,t)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
 function render(p,look,fov,t){
@@ -263,7 +264,7 @@ function render(p,look,fov,t){
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
- let args={...light,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ let args={...light,organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex[opt.ruins&&opt.dense?2:1],

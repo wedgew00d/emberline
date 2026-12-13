@@ -8,7 +8,8 @@ with sync_playwright() as pw:
  p.on("pageerror", lambda e:print("ERROR",e,e.stack,flush=True))
  p.on("console",lambda m:print(m.text[:400],flush=True))
  t=time.time()
- p.goto(Path('output/Emberline-v090.html').resolve().as_uri()+'?test&q='+os.getenv('Q','1'))
+ p.set_default_timeout(240000)
+ p.goto(Path('output/Emberline-v0100.html').resolve().as_uri()+'?test&q='+os.getenv('Q','1'))
  print('start',time.time()-t,flush=True)
  p.evaluate('()=>{'+os.getenv('PRE','')+'}')
  for i in sys.argv[1:] or ['0']:

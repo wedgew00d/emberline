@@ -24,6 +24,9 @@ flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
 uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
+#ifndef SHADOW
+`+plantVertex+`
+#endif
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
  bool fine=pigment.w>.5;
@@ -58,6 +61,9 @@ void main(){
  #endif
  float s=dot(toEye,C)>0.?1.:-1.;
  vec2 st=vec2(gl_VertexID&1,(gl_VertexID>>1)&1)-.5;
+ #ifndef SHADOW
+ if(plantPart(a,b,c,ink,i,st))return;
+ #endif
  vec3 world=p+C*(s*.5)+A*st.x+B*st.y;
  #ifdef SHADOW
  vec3 v=(world-eye)*cam;
@@ -111,7 +117,9 @@ flat in vec3 tangentX,tangentY;
 uniform float pbrOn;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
+`+plantFragment+`
 void main(){
+ if(sideSize.x<0.){plantInk();return;}
  vec2 gap=(.5-abs(sideUV))*sideSize;
  float d=min(gap.x,gap.y);
  vec3 n=N;
@@ -377,6 +385,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 }
 
 `+surfaceCode+`
+uniform float organic;
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  bool slender=mat==27;if(slender)mat=1;
  bool honey=mat==22,petal=mat==23;
@@ -546,6 +555,19 @@ float sig=length(p-vec3(1.67,16.,60.7));
   // Thin leaves transmit the filtered warm return from the far side.
   if(mat==3||mat==19)gi+=vec3(.22,.172,.067)*solar*giGain*sh*pow(sat(dot(rd,sun)),5.)*.071;
   diffuse+=gi;
+ }
+ if(organic>.5&&(mat==3||mat==19)){
+  // Backlight and edge scatter through the thin lamina, in linear space.
+  float wrap=sat(.47+.51*dot(rd,sun));
+  float rim=pow(1.-abs(dot(n,rd)),3.);
+  float pass=sh*(.16+.77*wrap*wrap+rim*.15)*(.23+.77*sill);
+  vec3 warmth=honey?vec3(1.,.68,.25):petal?vec3(1.,.69,1.1):vec3(.79,.97,.27);
+  diffuse+=solar*warmth*pass*.34+ambient*(.13+.19*sill)*ao;
+  if(!honey&&!petal){
+   base=mix(base,vec3(.16,.234,.043)*(.46+.58*sill),.215);
+   base*=vec3(.95,1.02,.96);
+  }else if(petal){base*=vec3(.86,.76,.94);emit*=.65;}
+  else base*=vec3(.87,.83,.79);
  }
  if(giOnly>.5)return gi*base*2.6;
  if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender);

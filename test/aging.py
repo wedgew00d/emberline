@@ -1,7 +1,7 @@
 """Check aging masks in the actual GPU pipeline at a locked camera and clock."""
 from chrome import *
 from pathlib import Path
-url=Path('index.html').resolve().as_uri()+'?test&q=0&aging=0'
+url=Path('index.html').resolve().as_uri()+'?test&q=0&aging=0&voxel'
 with sync_playwright() as pw:
  b=launch(pw)
  for fallback in (False,True):
