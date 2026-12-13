@@ -81,7 +81,7 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec3 r=reflect(rd,n);
  float nv=sat(dot(n,-rd)),nl=sat(dot(n,sun));
  float reflection=.024+.952*fifth(1.-nv);
- float sh=shade(p,vec3(0.,1.,0.));
+ float sh=shade(p,vec3(0.,1.,0.))*aperture(p);
  vec3 through=refract(rd,n,.75019);
  vec2 path=through.xz/max(.42,-through.y);
  float approx=mix(bottom,max(.09,textureLod(bedMap,basinUV(st+path*bottom),0.).r*5.),.63*inside);

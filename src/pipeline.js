@@ -2,7 +2,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -196,7 +196,8 @@ const lights=[
  {sun:[.118,.362,-1],solar:[4.55,2.23,.82],ambient:[.17,.263,.39],skyTop:[.049,.21,.38],horizon:[1.38,.91,.5],fogCol:[.192,.26,.329],haze:.00256,night:0,overcast:0,expGain:1.06},
  {sun:[-.68,.98,-.44],solar:[2.45,2.31,1.82],ambient:[.23,.35,.47],skyTop:[.052,.24,.53],horizon:[1.03,1.27,1.46],fogCol:[.24,.42,.55],haze:.00187,night:0,overcast:.14,expGain:1.03},
  {sun:[.116,.372,-1],solar:[.352,.463,.67],ambient:[.058,.107,.174],skyTop:[.004,.012,.034],horizon:[.065,.16,.276],fogCol:[.046,.108,.193],haze:.0037,night:1,overcast:.12,expGain:1.44},
- {sun:[-.29,.56,-1],solar:[.167,.205,.228],ambient:[.123,.206,.258],skyTop:[.026,.062,.104],horizon:[.251,.415,.496],fogCol:[.136,.257,.305],haze:.0087,night:.47,overcast:1.,expGain:1.43}
+ {sun:[-.29,.56,-1],solar:[.167,.205,.228],ambient:[.123,.206,.258],skyTop:[.026,.062,.104],horizon:[.251,.415,.496],fogCol:[.136,.257,.305],haze:.0087,night:.47,overcast:1.,expGain:1.43},
+ {sun:[.118,.362,-1],solar:[3.75,2.96,1.67],ambient:[.21,.34,.51],skyTop:[.029,.142,.25],horizon:[.51,.626,.73],fogCol:[.148,.227,.302],haze:.0033,night:0,overcast:.51,expGain:1.085}
 ];
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
 function initGPU(){
@@ -208,7 +209,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();prepareCanal();prepareLightFields();upload();
+ createTextureData();prepareCanal();initSky();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -220,6 +221,7 @@ function resize(w,h){
  geom:fbo(w,h,rgba,true),mirrorG:fbo(w*s,h*s,rgba,true),
  mirror:fbo(w*s,h*s,main,false,G.LINEAR,false,true),light:fbo(w,h,main),
  fog:fbo(w*k,h*k,[hdr],false,G.LINEAR),
+ softAir:fbo(w*k,h*k,[hdr],false,G.LINEAR),
  hist:[fbo(w,h,main,false,G.LINEAR),fbo(w,h,main,false,G.LINEAR)],
  halo:[4,4,12,12].map(d=>fbo(w/d,h/d,main,false,G.LINEAR))
  }
@@ -255,8 +257,8 @@ function render(p,look,fov,t){
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
- let args={...light,tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
- bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ let args={...light,...airParams(t,sun),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -268,6 +270,10 @@ function render(p,look,fov,t){
  }
  gpass(g,c,false,t);
  quad(tar.fog,fast?fastAir:fullAir,args);
+ if(args.airOn&&opt.volume){
+  quad(tar.softAir,cleanAir,{sourceAir:tar.fog.t[0]});
+  args.fogTex=tar.softAir.t[0]
+ }
  quad(tar.light,fast?fastLit:lightLit,args);
  const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
  let weight=opt.taa?Math.min(.895,history/(history+1)):0;

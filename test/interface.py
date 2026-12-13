@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v050.html').resolve().as_uri()
+url=Path('output/Emberline-v060.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -13,7 +13,7 @@ def test(w,h,mobile,cut,b):
  p.wait_for_function('window.nextFrame!=null')
  p.wait_for_timeout(1300)
  print('boot',w,p.evaluate('demo.stats()'),flush=True)
- p.evaluate('awake()')
+ p.evaluate('()=>{awake();clearTimeout(hideTimer)}')
  p.wait_for_timeout(820)
  p.screenshot(path=f'test/ui{w}.jpg',quality=93)
  p.keyboard.press('t')
@@ -47,6 +47,26 @@ def test(w,h,mobile,cut,b):
  p.screenshot(path=f'test/menu{w}.jpg',quality=93)
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
+ p.keyboard.press("y")
+ assert p.evaluate("!opt.sky")
+ p.locator("#skyMode button").nth(1).click()
+ assert p.evaluate("opt.sky")
+ p.locator("#airSettings summary").click()
+ for k in ("clouds","speed","banks","shift"):
+  p.locator("#"+k).focus()
+  p.keyboard.press("End")
+ assert p.evaluate("opt.cover===1&&opt.drift===2.5&&opt.veil===2&&opt.shift===90")
+ p.locator("#airFX button").nth(0).click()
+ p.locator("#airFX button").nth(1).click()
+ assert p.evaluate("!opt.cast&&opt.thunder&&opt.light===3")
+ p.locator("#restoreSky").click()
+ assert p.evaluate("opt.sky&&opt.cast&&!opt.thunder&&opt.cover===0&&opt.veil===1&&opt.drift===1&&!opt.shift")
+ p.locator("#airSettings summary").click()
+ p.locator("#skyscapes button").nth(4).click()
+ assert p.evaluate("index===20&&opt.light===4&&$('panel').hidden")
+ p.keyboard.press("l")
+ assert p.evaluate("opt.light===0")
+ p.keyboard.press("g")
  p.locator('#stages button').nth(0).click()
  assert p.evaluate('!opt.pbr&&!opt.tide')
  p.locator('#stages button').nth(1).click()
@@ -128,7 +148,7 @@ def test(w,h,mobile,cut,b):
  assert not errors
 with sync_playwright() as pw:
  b=launch(pw)
- for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,16)]:
+ for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,17)]:
   if sys.argv[1:] and str(w) not in sys.argv[1:]:continue
   test(w,h,m,c,b)
  b.close()

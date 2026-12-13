@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.5.0</title>
+<title>EMBERLINE　水没線　v0.6.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -50,7 +50,8 @@ h2,h3,p{margin:0}h2{font-size:16px;letter-spacing:.16em;font-weight:600}h3{color
 #panel .line{font-size:13px;min-height:37px}
 #panel .line+ .line{border-top:1px solid #a4c0ba1f}
 #panel .selects{display:grid;gap:5px;grid-template-columns:repeat(3,1fr)}
-#panel #lights{grid-template-columns:repeat(4,1fr)}
+#panel #lights{grid-template-columns:repeat(4,1fr) 1.6fr}
+#panel #lights button{padding:0 1px;letter-spacing:0;font-size:12px}
 #panel #jump{grid-template-columns:repeat(2,1fr)}
 .selects button{background:#b7d8d50b;border:1px solid #a4c0ba1c;min-height:35px;font-size:12px;letter-spacing:.04em;padding:0 6px}
 .selects button:hover{background:#b7d8d522}
@@ -128,7 +129,15 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
-#panel #picks,#panel #finishes{grid-template-columns:1fr 1fr}
+#panel #picks,#panel #finishes,#panel #skyscapes,#panel #skyMode{grid-template-columns:1fr 1fr}
+#skyscapes button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
+#skyscapes small,#picks small{font-size:10px;color:#dfb17f}
+#skyscapes span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
+#skyscapes div{text-align:left}
+#panel #airSettings input{width:min(38vw,132px)}
+#panel #airSettings output{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+@media(max-width:360px){#skyscapes button,#picks button{gap:3px;padding:4px;font-size:11px}}
+@media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
 </head>
@@ -165,10 +174,22 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
-<h3>今回の見どころ</h3>
-<div class="selects" id="picks"></div>
+<h3>空と街を巡る</h3>
+<div class="selects" id="skyscapes"></div>
 <h3>光と天候</h3><div class="selects" id="lights"></div>
+<h3>大気の比較</h3>
+<div class="selects" id="skyMode"></div>
+<details id="airSettings"><summary>雲・霧・遠雷の調整</summary>
+<div class="line"><label for="clouds">雲量補正</label><input id="clouds" type="range" min="-100" max="100" step="5" value="0"><output id="cloudsVal">0%</output></div>
+<div class="line"><label for="banks">層状の霧</label><input id="banks" type="range" min="0" max="200" step="5" value="100"><output id="banksVal">100%</output></div>
+<div class="line"><label for="speed">雲の速さ</label><input id="speed" type="range" min="0" max="250" step="5" value="100"><output id="speedVal">100%</output></div>
+<div class="line"><label for="shift">雲の早送り</label><input id="shift" type="range" min="0" max="90" step=".5" value="0"><output id="shiftVal">0秒</output></div>
+<div id="airFX"></div>
+<p class="desc">遠雷をオンにすると雨天に切り替わり、稲光が見えます。音はスピーカーでオン。</p>
+<div class="line"><button id="restoreSky">大気を初期値に戻す</button></div>
+</details>
 <h3>材質と水の比較</h3>
+<div class="selects" id="picks" style="margin-bottom:7px"></div>
 <div class="selects" id="stages"></div>
 <details id="waterSettings"><summary>水の細部</summary>
 <div class="line"><label for="crestGain">波の強さ</label><input id="crestGain" type="range" min="0" max="175" step="5" value="100"><output id="waveVal">100%</output></div>
@@ -192,7 +213,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.5.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.6.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});

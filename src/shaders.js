@@ -162,6 +162,7 @@ float fbm(vec2 p){
  float n=noise(p)*.5;p=spin*p+3.1;n+=noise(p)*.265;p=spin*p-21.;n+=noise(p)*.138;p=spin*p+13.;n+=noise(p)*.067;p=spin*p+32.;return n+noise(p)*.03;
 }
 float randP(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))));}
+`+airLibrary+`
 float dens(vec3 p){return .22+.81*exp(-max(p.y,0.)*.016)+.33*exp(-abs(p.y-36.)*.038);}
 float mie(vec3 rd){return .013/(.045+max(.0,1.-dot(sun,rd)));}
 vec3 scatterColor(vec3 rd){
@@ -190,17 +191,17 @@ void main(){
  float dep=texture(depthTex,uv).r,len=min(1240.,length(r)*dist(dep));
  if(rd.y<-.0001)len=min(len,eye.y/-rd.y);
  float l=min(425.,len);
- float T=1.,ins=0.,fog=0.,last=0.,j=randP(gl_FragCoord.xy+phase*25.38);
+ float T=1.,ins=0.,fog=0.,bank=0.,last=0.,j=randP(gl_FragCoord.xy+phase*25.38);
  #ifdef FAST
- const int N=13;
+ const int N=18;
  #else
- const int N=34;
+ const int N=39;
  #endif
  if(fogOn>.5){
  for(int i=0;i<N;i++){
  float t=(float(i)+1.)/float(N);
  float en=l*t*(.45+.55*t),ds=en-last;
- vec3 p=eye+rd*(last+j*ds);last=en;
+ vec3 p=eye+rd*(last+(airOn>.5?.155+.69*fract(j+float(i)*.618):j)*ds);last=en;
  float y=max(0.,p.y);
  float m=noise(p.xz*.036+vec2(.012*tm,y*.04));
  float d=dens(p)*(.79+.5*m);
@@ -208,8 +209,15 @@ void main(){
  float steam=min(length(p.xz-vec2(-36,-61)),length(p.xz-vec2(36,-103)));
  if(tideOn>.5)steam=min(steam,length(p.xz-vec2(19.,-176.)));
  d+=mix(17.,10.6,tideOn)*exp(-.019*steam*steam-.016*y*y)*(.26+m);
+ float pocket=0.;
+ if(airOn>.5){
+  pocket=banks(p)*veil*(1.+.3*rain);
+  if(rain>.5)pocket+=1.45*rainWall(p)*veil;
+  d=d*(.82+.16*rain)+pocket*1.38;
+ }
  float a=1.-exp(-haze*ds*d);
- float vis=shadowAt(p);
+ float vis=shadowAt(p)*aperture(p);
+ bank+=T*a*(.09+.91*vis)*sat(pocket*1.34);
  ins+=vis*T*a;
  fog+=T*a;
  T*=1.-a;
@@ -219,7 +227,7 @@ void main(){
  }
  float farT=exp(-haze*max(0.,len-l)*dens(eye+rd*(len+l)*.5));
  ins+=T*(1.-farT)*.8;fog+=T*(1.-farT);
- outC=vec4(fog,ins,log2(len+1.)/11.,0.);
+ outC=vec4(fog,ins,log2(len+1.)/11.,bank);
 }
 `;
 const shadeFrag=lightCode+`
@@ -228,6 +236,7 @@ uniform sampler3D voxel;
 uniform float ambientOn,hasMirror,contactOn;
 uniform vec2 res;
 vec3 sky(vec3 rd){
+ if(airOn>.5)return skydome(rd);
  float d=max(.001,rd.y),m=max(0.,dot(rd,sun)),e=1.-m;
  vec3 base=mix(horizon,skyTop,1.-exp(-d*3.15));
  vec3 c=base+solar*(.047*exp(-6.4*e)+.00076/(.006+e));
@@ -353,7 +362,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
- float sh=shade(p,n);
+ float sh=shade(p,n)*aperture(p);
  #ifndef MIRROR
  // Screen-space refinement inside one shadow texel, plus a short range extension for thin structures.
  if(contactOn>.5 && sh>.02 && z<132. && nl>.02){
@@ -553,7 +562,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
  float fres=.075+.9*pow(1.-nv,4.72);
- float sh=shade(p,n);
+ float sh=shade(p,n)*aperture(p);
  float v=noise(st*.076+flow*.04);
  vec3 deep=mix(vec3(.006,.079,.085),vec3(.019,.192,.16),v);
  vec3 col=deep*(ambient*.83+solar*(.043+sh*nl*.38));
@@ -603,30 +612,48 @@ void main(){
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
  col=mix(col,scatterColor(rd),fog);
+ if(spark>.001&&!air)col+=incident(rd)*fog;
  #else
  // Depth-aware reconstruction keeps cable silhouettes from leaking into sky.
  vec2 fsize=vec2(textureSize(fogTex,0));
  vec2 q=uv*fsize-.5;
  vec2 f=fract(q);
- vec2 a=vec2(0.);
+ vec3 a=vec3(0.);
  float sum=0.;
  float code=log2(min(1240.,len)+1.)/11.;
  for(int i=0;i<4;i++){
  vec2 off=vec2(i&1,i>>1);
- vec3 s=texture(fogTex,(floor(q)+off+.5)/fsize).rgb;
+ vec4 s=texture(fogTex,(floor(q)+off+.5)/fsize);
  vec2 w=mix(1.-f,f,off);
  float k=max(.0002,w.x*w.y)*exp2(-179.*abs(s.b-code));
- a+=s.rg*k;
+ a+=s.rga*k;
  sum+=k;
  }
  float exact=1.-exp(-max(0.,len)*haze*dens(eye+rd*len*.5));
- a=mix(vec2(exact,exact*.32),a/max(1.e-7,sum),smoothstep(.00003,.002,sum));
+ a=mix(vec3(exact,exact*.32,0.),a/max(1.e-7,sum),smoothstep(.00003,.002,sum));
  float fog=a.r,ins=a.g;
  if(air){
  float d=.10+.84*exp(-max(0.,rd.y)*9.);
  fog*=d;ins*=d;
  }
  vec3 scat=fogCol*(.064*fog+.69*ins)+solar*(.0005*fog+(.009+mie(rd)*.56)*ins);
+ if(airOn>.5){
+  float facing=sat(dot(rd,sun));
+  float sunset=(1.-smoothstep(.4,.63,sun.y))*(1.-night)*(1.-rain);
+  float lightShaft=.033+.108*pow(facing,7.)+.19*exp((facing-1.)*25.);
+  float fogBank=a.z*(air?.38:1.);
+  vec3 cool=vec3(.56,.86,1.14);
+  vec3 inAir=fogCol*cool*(.153*fog+.51*ins)+solar*(.002*fog+(.026+mie(rd)*.54)*ins);
+  inAir+=(ambient*vec3(.28,.38,.52)+solar*lightShaft*(1.+sunset*.61))*fogBank;
+  inAir+=solar*(.014+.06*pow(facing,9.))*ins;
+  inAir+=incident(rd)*(.83*fog+.67*fogBank);
+  if(air){
+   float highRay=smoothstep(.04,.38,rd.y);
+   fog*=mix(.89,.5,highRay);
+   inAir*=mix(.88,.48,highRay);
+  }
+  scat=inAir;
+ }
  col=col*(1.-fog)+scat;
  // Low pockets of mist at the weirs. Integrate a short analytic lobe and advect the density.
  for(int f=0;f<3;f++){
@@ -640,20 +667,32 @@ void main(){
  col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
+ if(airOn>.5&&eye.y>48.&&len>580.){
+  // Let the highest streets, the canal plane and open sky converge together.
+  float coast=(1.-smoothstep(.0,.167,abs(rd.y)))*smoothstep(48.,180.,eye.y)*smoothstep(580.,1250.,len);
+  col=mix(col,mix(horizon,fogCol,.48)*mix(vec3(1.),vec3(.66,.69,.87),smoothstep(.5,1.,night))+incident(rd),coast);
+ }
  if(rain>.05){
  vec2 flow=vec2(rd.x,rd.y)/max(.5,abs(rd.z));
  float rainstreak=0.;
+ float squall=airOn>.5?.085+.047*sin(windClock*1.72)+.064*dot(cam[0].xz,vec2(1.,.1)):.134;
  for(int i=0;i<3;i++){
  float scale=1.+float(i)*.41;
- vec2 r0=vec2((uv.x+uv.y*.134)*res.x/res.y+cam[2].x*.3+sin(tm*.6)*.005,uv.y+cam[2].y*.6);
+ vec2 r0=vec2((uv.x+uv.y*squall)*res.x/res.y+cam[2].x*.3+sin(tm*.6)*.005,uv.y+cam[2].y*.6);
  vec2 p0=r0*vec2(161.,16.8)*scale+vec2(17.1*scale,tm*(13.1+scale*6.2));
  vec2 f=fract(p0);
  float h=cells(p0);
  rainstreak+=step(.958,h)*(1.-smoothstep(.032,.249,abs(f.x-.5)))*smoothstep(.0,.8,f.y)*(1.-smoothstep(.8,1.,f.y))*smoothstep(0.,5.*scale,len);
  }
- col+=rainstreak*vec3(.018,.026,.033)*rain;
+ col+=rainstreak*vec3(.018,.026,.033)*rain*(1.+.36*airOn+spark);
+ if(airOn>.5){
+  float curtain=rainWall(eye+rd*min(len,128.))*smoothstep(17.,95.,len);
+  col=mix(col,fogCol*vec3(.47,.69,.93)+incident(rd),.23*curtain);
+  col+=spark*vec3(.008,.018,.034)*(.43+curtain);
+ }
  }
  #endif
+ if(afterRain>.5)col=bow(col,rd,len);
  outC=packColor(col,1.);
 }`;
 const taaFrag=lightCode+`

@@ -8,7 +8,7 @@ function test(){
  let grids=[lightGrid(160,96,160,2,[-160,-2,-228]),lightGrid(192,48,112,.5,[-32,5,-66])];
  fillGrids(grids);
  const data=[];
- for(const [id,dense] of [[0,true],[1,true],[2,true],[3,true],[0,false],[0,true]]){
+ for(const [id,dense] of [[0,true],[1,true],[2,true],[3,true],[0,false],[0,true],[4,true]]){
   const row=[];
   for(let j=0;j<2;j++){
    const g=grids[j],before=digest(g.cover),base=digest(g.base);
@@ -30,6 +30,7 @@ function test(){
  const g=lightGrid(5,5,5,1,[0,0,0]);g.cover[62]=255;
  solarSweep(g,[0,1,0]);assert.ok(g.direction[57]<.05&&g.direction[58]===1&&g.direction[62]===1);
  solarSweep(g,[0,0,-1]);assert.ok(g.direction[87]<.05&&g.direction[88]===1&&g.direction[62]===1);
- console.log('4 light profiles and 2 density levels, restored exactly.',data[0])
+ assert.notEqual(data[6][0].hash,data[0][0].hash);
+ console.log('5 light profiles and 2 density levels, restored exactly.',data[0])
 }
 eval(src+'\n'+main.slice(main.indexOf('const lights='),main.indexOf('let mirrorLit'))+'\n('+test.toString()+')()');

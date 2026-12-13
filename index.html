@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.5.0</title>
+<title>EMBERLINE　水没線　v0.6.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -50,7 +50,8 @@ h2,h3,p{margin:0}h2{font-size:16px;letter-spacing:.16em;font-weight:600}h3{color
 #panel .line{font-size:13px;min-height:37px}
 #panel .line+ .line{border-top:1px solid #a4c0ba1f}
 #panel .selects{display:grid;gap:5px;grid-template-columns:repeat(3,1fr)}
-#panel #lights{grid-template-columns:repeat(4,1fr)}
+#panel #lights{grid-template-columns:repeat(4,1fr) 1.6fr}
+#panel #lights button{padding:0 1px;letter-spacing:0;font-size:12px}
 #panel #jump{grid-template-columns:repeat(2,1fr)}
 .selects button{background:#b7d8d50b;border:1px solid #a4c0ba1c;min-height:35px;font-size:12px;letter-spacing:.04em;padding:0 6px}
 .selects button:hover{background:#b7d8d522}
@@ -128,7 +129,15 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
-#panel #picks,#panel #finishes{grid-template-columns:1fr 1fr}
+#panel #picks,#panel #finishes,#panel #skyscapes,#panel #skyMode{grid-template-columns:1fr 1fr}
+#skyscapes button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
+#skyscapes small,#picks small{font-size:10px;color:#dfb17f}
+#skyscapes span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
+#skyscapes div{text-align:left}
+#panel #airSettings input{width:min(38vw,132px)}
+#panel #airSettings output{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
+@media(max-width:360px){#skyscapes button,#picks button{gap:3px;padding:4px;font-size:11px}}
+@media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
 </head>
@@ -165,10 +174,22 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
-<h3>今回の見どころ</h3>
-<div class="selects" id="picks"></div>
+<h3>空と街を巡る</h3>
+<div class="selects" id="skyscapes"></div>
 <h3>光と天候</h3><div class="selects" id="lights"></div>
+<h3>大気の比較</h3>
+<div class="selects" id="skyMode"></div>
+<details id="airSettings"><summary>雲・霧・遠雷の調整</summary>
+<div class="line"><label for="clouds">雲量補正</label><input id="clouds" type="range" min="-100" max="100" step="5" value="0"><output id="cloudsVal">0%</output></div>
+<div class="line"><label for="banks">層状の霧</label><input id="banks" type="range" min="0" max="200" step="5" value="100"><output id="banksVal">100%</output></div>
+<div class="line"><label for="speed">雲の速さ</label><input id="speed" type="range" min="0" max="250" step="5" value="100"><output id="speedVal">100%</output></div>
+<div class="line"><label for="shift">雲の早送り</label><input id="shift" type="range" min="0" max="90" step=".5" value="0"><output id="shiftVal">0秒</output></div>
+<div id="airFX"></div>
+<p class="desc">遠雷をオンにすると雨天に切り替わり、稲光が見えます。音はスピーカーでオン。</p>
+<div class="line"><button id="restoreSky">大気を初期値に戻す</button></div>
+</details>
 <h3>材質と水の比較</h3>
+<div class="selects" id="picks" style="margin-bottom:7px"></div>
 <div class="selects" id="stages"></div>
 <details id="waterSettings"><summary>水の細部</summary>
 <div class="line"><label for="crestGain">波の強さ</label><input id="crestGain" type="range" min="0" max="175" step="5" value="100"><output id="waveVal">100%</output></div>
@@ -192,7 +213,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.5.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.6.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -1946,7 +1967,7 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  vec3 r=reflect(rd,n);
  float nv=sat(dot(n,-rd)),nl=sat(dot(n,sun));
  float reflection=.024+.952*fifth(1.-nv);
- float sh=shade(p,vec3(0.,1.,0.));
+ float sh=shade(p,vec3(0.,1.,0.))*aperture(p);
  vec3 through=refract(rd,n,.75019);
  vec2 path=through.xz/max(.42,-through.y);
  float approx=mix(bottom,max(.09,textureLod(bedMap,basinUV(st+path*bottom),0.).r*5.),.63*inside);
@@ -2008,6 +2029,324 @@ vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
  return col;
 }
 `;
+
+// A periodic 1.664 km x 288 m x 1.664 km air mass. Separate RNG so
+// changing weather never moves a brick, tree, wave or bird in the city.
+const deck={w:128,h:48,period:1664,base:330,thickness:288};
+function airRandom(){
+ let v=0x31f24aa7;
+ return ()=>{v=(Math.imul(v,1664525)+1013904223)>>>0;return v/4294967296}
+}
+function cloudField(){
+ const rng=airRandom(),{w,h}=deck,N=w*w*h,shape=new Float32Array(N),mist=new Float32Array(N);
+ // Value noise at cell centres. Tile in three axes to reuse the small-scale
+ // channels below the cloud deck for the rolling fog in the street canyon.
+ function octave(m,n,a,b){
+  const grid=new Float32Array(m*n*m);
+  for(let k=0;k<grid.length;k++)grid[k]=rng()-.5;
+  function axis(i,r,l){
+   const f=(i+.5)/r*l,t=f-floor(f);
+   return [floor(f),(floor(f)+1)%l,t*t*(3-2*t)]
+  }
+  const horiz=Array.from({length:w},(_,i)=>axis(i,w,m));
+  const vert=Array.from({length:h},(_,i)=>axis(i,h,n));
+  for(let z=0,k=0;z<w;z++){
+   const [u,v,t]=horiz[z];
+   for(let y=0;y<h;y++){
+    const [j,l,r]=vert[y],a0=(n*u+j)*m,b0=(n*v+j)*m,a1=(n*u+l)*m,b1=(n*v+l)*m;
+    for(let x=0;x<w;x++,k++){
+     const s=horiz[x],i=s[0],o=s[1],q=s[2];
+     const c0=mix(mix(grid[a0+i],grid[a0+o],q),mix(grid[a1+i],grid[a1+o],q),r);
+     const c1=mix(mix(grid[b0+i],grid[b0+o],q),mix(grid[b1+i],grid[b1+o],q),r);
+     const f=mix(c0,c1,t);
+     shape[k]+=a*f;mist[k]+=b*f
+    }
+   }
+  }
+ }
+ octave(4,1,.68,.04);octave(8,2,.45,.44);octave(16,4,.285,.32);
+ octave(32,8,.19,.24);octave(64,16,.125,.17);octave(109,33,.074,.11);
+ // Rounded cellular updrafts, blended into the fractal field. Periodic x,z.
+ const nc=12,centres=[];
+ for(let i=0;i<nc*nc;i++)centres.push([.12+rng()*.76,.12+rng()*.76,.24+rng()*.22,.64+rng()*.53]);
+ let bytes=new Uint8Array(N*2);
+ for(let z=0;z<w;z++)for(let x=0;x<w;x++){
+  const a=(x+.5)*nc/w,b=(z+.5)*nc/w,puffs=[];
+  for(let u=floor(a)-1;u<=floor(a)+1;u++)for(let v=floor(b)-1;v<=floor(b)+1;v++){
+   let [dx,dz,cy,r]=centres[(v+nc)%nc*nc+(u+nc)%nc];
+   puffs.push([(a-u-dx)**2+(b-v-dz)**2,cy,1/(r*r)])
+  }
+  for(let y=0;y<h;y++){
+   const i=(z*h+y)*w+x,t=(y+.5)/h;
+   let d=2;
+   for(let j=0;j<9;j++){let c=puffs[j];d=Math.min(d,(c[0]+(t-c[1])**2*2.1)*c[2])}
+   let fill=.50+shape[i]+.31*(.46-sqrt(d));
+   bytes[2*i]=Math.round(255*clamp(fill));
+   bytes[2*i+1]=Math.round(255*clamp(.5+1.37*mist[i]))
+  }
+ }
+ return bytes
+}
+
+const cloudFunctions=`
+uniform highp sampler3D weatherTex;
+uniform vec4 layer; // base, thickness, horizontal repeat, moisture bias
+float cloudMass(vec3 u){
+ float h=u.y;
+ if(h<=0.||h>=1.)return 0.;
+ float edge=.35*(1.-smoothstep(.0,.19,h))+.37*smoothstep(.35,1.,h);
+ float d=textureLod(weatherTex,u,0.).r+layer.w-edge;
+ return smoothstep(.435,.752,d)*smoothstep(0.,.078,h)*(1.-smoothstep(.76,1.,h));
+}
+`;
+// Sunward integral stored in cloud-local space. The atlas only needs to
+// change when the sun or moisture changes, even when the wind is moving.
+const castSky=cloudFunctions+`
+in vec2 uv;out vec4 outC;
+uniform vec3 sun;
+void main(){
+ vec3 v=vec3(sun.x/sun.y*layer.y/layer.z,1.,sun.z/sun.y*layer.y/layer.z);
+ float sum=0.;
+ for(int i=0;i<32;i++){
+  sum+=cloudMass(vec3(uv.x,0.,uv.y)+v*((float(i)+.5)/32.));
+ }
+ outC=vec4(exp(-sum*layer.y*.0165/(32.*sun.y)),0.,0.,1.);
+}
+`;
+let cleanAir,weatherTex,cloudAtlas,cloudKey='',castProgram,boltMap;
+function initSky(){
+ const {w,h}=deck,t=G.TEXTURE_3D;
+ weatherTex=G.createTexture();G.bindTexture(t,weatherTex);
+ G.texImage3D(t,0,G.RG8,w,h,w,0,G.RG,G.UNSIGNED_BYTE,cloudField());
+ G.texParameteri(t,G.TEXTURE_MIN_FILTER,G.LINEAR);G.texParameteri(t,G.TEXTURE_MAG_FILTER,G.LINEAR);
+ castProgram=createProgram(screen,castSky);cleanAir=createProgram(screen,diffuseMist);
+ cloudAtlas=fbo(384,384,[G.R8],false,G.LINEAR,true,true);
+ G.bindTexture(T,cloudAtlas.t[0]);G.generateMipmap(T);
+ for(let k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(T,k,G.REPEAT);
+ boltMap=makeDischarge()
+}
+function airParams(t,sun){
+ const {period,base,thickness}=deck;
+ const active=opt.sky&&!opt.indirect&&!opt.inspect;
+ const layer=[base,thickness,period,[.005,-.029,.015,.195,.036][opt.light]+opt.cover*.24];
+ const key=opt.light+'-'+opt.cover;
+ if(active&&key!==cloudKey){
+  quad(cloudAtlas,castProgram,{weatherTex,sun,layer});
+  G.bindTexture(T,cloudAtlas.t[0]);G.generateMipmap(T);cloudKey=key
+ }
+ let u=t*opt.drift+opt.anchor+opt.shift;
+ const origin=[[.9141,.6328],[.32,.18],[.420,.844],[.5,.54],[.915,.638]][opt.light];
+ return {afterRain:+(active&&opt.light===4),weatherTex,cloudShade:cloudAtlas.t[0],boltMap,layer,airOn:+active,windClock:u,veil:opt.veil,
+   cloudShift:[origin[0]-u*8.7/period,origin[1]+u*2.1/period],sunMask:+opt.cast,
+   spark:active&&opt.light===3&&opt.thunder?stormPhase(t-opt.stormStart):0}
+}
+function stormPhase(t){
+ const age=(t+13.8)%17;
+ if(age>1.8)return 0;
+ return (1-Math.exp(-age*19))*Math.exp(-age*3.8)*1.71
+}
+// A distant, tapering path on the storm front. No fullscreen flash.
+function makeDischarge(){
+ let c=document.createElement('canvas');c.width=512;c.height=1024;
+ const ctx=c.getContext('2d'),r=airRandom();
+ ctx.lineCap='round';ctx.lineJoin='round';
+ function fork(x,y,k,n,w,gen){
+  const pts=[[x,y]];
+  for(let j=0;j<n;j++){
+   x+=k+21*(r()-.5);y+=3.9+r()*5;
+   pts.push([x,y]);
+   if(gen<2&&j>6&&r()<.046)fork(x,y,(r()<.5?-1:1)*(r()*5+2),floor((n-j)*(.19+.35*r())),w*.47,gen+1)
+  }
+  for(let [size,alpha] of [[8,.045],[3,.19],[1,.87]]){
+   ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+   for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+   ctx.strokeStyle='rgba(237,249,255,'+alpha+')';ctx.lineWidth=w*size;ctx.stroke()
+  }
+ }
+ fork(244,-2,.41,175,2.58,0);
+ const tex0=G.createTexture();G.bindTexture(T,tex0);
+ G.texImage2D(T,0,G.RGBA,G.RGBA,G.UNSIGNED_BYTE,c);
+ G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
+ return tex0
+}
+
+const airLibrary=cloudFunctions+`
+uniform sampler2D cloudShade,boltMap;
+uniform float airOn,windClock,veil,sunMask,spark,afterRain;
+uniform vec2 cloudShift;
+vec3 deckUVW(vec3 p){
+ return vec3(p.x/layer.z+cloudShift.x,(p.y-layer.x)/layer.y,p.z/layer.z+cloudShift.y);
+}
+// Project along the actual solar direction. Wind moves the occluder in the
+// same coordinate system used to sample the sky, water and both camera passes.
+float aperture(vec3 p){
+ if(airOn<.5||sunMask<.5)return 1.;
+ vec2 st=(p.xz+(layer.x-p.y)*sun.xz/sun.y)/layer.z;
+ float k=textureLod(cloudShade,st+cloudShift,.82).r;
+ return mix(.29+.71*sqrt(k),1.,smoothstep(layer.x,layer.x+.72*layer.y,p.y));
+}
+float banks(vec3 p){
+ vec3 r=p*vec3(.00155,.0082,.00175)+vec3(-.0038,.0007,.0014)*windClock;
+ float m=textureLod(weatherTex,r,0.).g;
+ float d=textureLod(weatherTex,r*2.14+vec3(0.,0.,.007*windClock),0.).g;
+ float y=max(0.,p.y);
+ float cap=abs(y-76.+(m-.5)*57.);
+ float ribbon=exp(-cap*.071)*smoothstep(.31,.58,m*.7+d*.3);
+ float sill=exp(-abs(y-4.2-5.*d)*.223)*smoothstep(.34,.63,m*.59+d*.41);
+ float high=exp(-abs(y-151.+32.*d)*.049)*smoothstep(.37,.68,d);
+ return (.31+1.15*m)*(.38*high+1.83*ribbon+1.95*sill);
+}
+float rainWall(vec3 p){
+ vec2 v=p.xz+vec2(.27,-.082)*p.y-vec2(5.7,1.4)*windClock;
+ return smoothstep(.41,.82,noise(v*.013)*.64+noise(v*.05)*.36);
+}
+// The rain curtain scatters towards the eye around the antisolar axis.
+// Wavelength bands overlap and reverse order in the fainter second bow.
+vec3 bow(vec3 col,vec3 rd,float path){
+ if(afterRain<.5||dot(rd,-sun)<.48||path<26.)return col;
+ float angle=degrees(acos(clamp(dot(rd,-sun),-1.,1.)));
+ vec3 locus=(vec3(angle)-vec3(42.28,41.42,40.64))*1.19;
+ vec3 farBand=(vec3(angle)-vec3(50.58,51.98,53.35))*.74;
+ float side=1.-smoothstep(41.,42.2,angle);
+ float dark=smoothstep(41.5,43.6,angle)*(1.-smoothstep(48.,53.,angle));
+ vec3 q=eye+rd*min(265.,path);
+ float v=smoothstep(54.,201.,path)*(.47+.53*rainWall(q));
+ v*=.57+.43*aperture(q);
+ vec3 band=exp(-locus*locus)*vec3(.314,.253,.35)+.137*exp(-farBand*farBand)*vec3(.26,.27,.35);
+ return col*(1.-.18*dark*v)+v*(band+side*vec3(.026,.042,.058));
+}
+vec3 incident(vec3 rd){
+ vec3 h=vec3(64.,221.,-575.)-eye;
+ float s=sat(dot(normalize(h),rd));
+ return spark*vec3(.22,.34,.6)*(.017+.26*pow(s,12.)+.89*pow(s,89.));
+}
+vec3 lightning(vec3 rd){
+ if(spark<.001||rd.z>-.005)return vec3(0.);
+ float t=(-575.-eye.z)/rd.z;
+ vec3 p=eye+rd*t;
+ vec2 u=vec2(.5+(p.x-64.)/224.,(448.-p.y)/448.);
+ float f=0.;
+ if(t>0.&&all(greaterThan(u,vec2(0)))&&all(lessThan(u,vec2(1)))){
+  f=textureLod(boltMap,u,1.19).a*smoothstep(.0,.14,u.y)*smoothstep(.0,.2,1.-u.y);
+ }
+ return incident(rd)+f*vec3(3.3,4.25,6.)*spark;
+}
+// Integrate the view ray inside the actual bounded cloud layer. The second
+// and third density taps are displaced towards the sun for self-shadowing.
+vec3 skydome(vec3 rd){
+ float mu=sat(dot(rd,sun)),e=1.-mu;
+ float d=max(.0,rd.y),day=1.-night;
+ float dusk=(1.-smoothstep(.4,.58,sun.y))*day*(1.-rain)*(1.-afterRain);
+ vec3 high=skyTop*mix(vec3(.69,.91,1.26),vec3(.46,.63,1.08),dusk);
+ vec3 base=mix(horizon,high,1.-exp(-d*4.6));
+ if(night>.5){
+  high*=vec3(.24,.26,.36);
+  base=mix(horizon*vec3(.56,.6,.87),high,1.-exp(-d*5.14));
+ }
+ if(afterRain>.5){
+  float storm=.95*smoothstep(.05,.76,dot(-sun,rd));
+  base=mix(base,vec3(.083,.144,.22),storm);
+ }
+ vec3 amber=mix(vec3(.95,.44,.22),vec3(.27,.33,.41),rain);
+ base+=dusk*amber*(.35+.31*mu)*exp(-abs(d-.17)*6.);
+ base+=solar*(.041*exp(-6.4*e)+.00073/(.006+e));
+ vec2 hp=rd.xz/(.055+d);
+ float ice=fbm(hp*vec2(1.62,11.9)+vec2(-.021,.009)*windClock);
+ base+=smoothstep(.47,.815,ice)*smoothstep(.03,.45,d)*(.21*ambient+.045*solar);
+ vec3 stars=vec3(0.);
+ if(night>.5){
+  // One stable point per angular cell, with a soft footprint at low resolution.
+  vec2 grid=rd.xz/(1.+d)*98.;
+  vec4 rnd=textureLod(noiseMap,(floor(grid)+.5)/512.,0.);
+  vec2 local=fract(grid)-.67*rnd.rg-.165;
+  float pt=exp(-dot(local,local)*108.)*smoothstep(.897,.999,rnd.b);
+  stars=mix(vec3(.51,.69,1.06),vec3(.93,.85,.66),rnd.a)*pt*smoothstep(.055,.22,d);
+ }
+ float disk=1.-smoothstep(.000129,.00018,e);
+ if(night>.5){
+  // Lunar highlands use angular coordinates so their lit face stays put.
+  vec2 moon=(rd.xy-sun.xy)*26.;
+  float relief=.48+.4*fbm(moon*4.7+11.)+.12*noise(moon*16.8);
+  disk=(1.-smoothstep(.00067,.000757,e))*relief;
+ }
+ vec3 sunCore=solar*(1.-rain)*(disk*(5.4-3.52*night)+.25*exp(-234.*e)+.54*exp(-1550.*e));
+ if(rd.y<=.025)return base+lightning(rd);
+ float enter=max(0.,(layer.x-eye.y)/rd.y);
+ float leave=min(4930.,(layer.x+layer.y-eye.y)/rd.y);
+ if(leave<=enter)return base+sunCore+lightning(rd);
+ #ifdef MIRROR
+ const int C=10;
+ #elif defined(FAST)
+ const int C=19;
+ #else
+ const int C=32;
+ #endif
+ float ds=(leave-enter)/float(C);
+ vec3 delta=sun/vec3(layer.z,layer.y,layer.z);
+ float transmission=1.,limb=0.;
+ vec3 sum=vec3(0.);
+ float front=exp(-e*12.),glare=exp(-e*82.);
+ // Spatially decorrelate bands without putting a dot grid in the night sky.
+ float offset=.5+(.16+.22*night)*(randP(gl_FragCoord.xy+phase*3.11)-.5);
+ offset+=.32*(noise(hp*38.)-.5);
+ vec3 glow=ambient*vec3(.35,.475,.74)+solar*.013;
+ if(night>.5)glow*=.48;
+ for(int i=0;i<C;i++){
+  float t=enter+ds*(float(i)+offset);
+  vec3 pos=eye+rd*t;
+  vec3 st=deckUVW(pos);
+  float density=cloudMass(st);
+  if(density>.002){
+   float detail=textureLod(weatherTex,st*4.47+vec3(-.002*windClock,.0037*windClock,0.),0.).g;
+   float tuft=textureLod(weatherTex,st*10.78+vec3(0.,.01*windClock,0.),0.).g;
+   density=sat(density+(.68*(detail-.56)+.26*(tuft-.54))*smoothstep(0.,.16,density));
+   float a=1.-exp(-density*ds*.0165);
+   float lit=cloudMass(st+delta*39.);
+   float farSide=cloudMass(st+delta*131.);
+   float self=exp(-1.62*lit-1.97*farSide-.36*density);
+   float facing=sat(.41+1.1*(density-lit));
+   float powder=1.-exp(-density*4.2);
+   float edge=(1.-density)*self;
+   vec3 direct=solar*(.051+(.16+.071*facing)*powder+.18*front+.24*glare);
+   vec3 col=glow*(.42+1.24*st.y+.31*detail)+direct*(.056+.944*self);
+   col+=solar*(.035+.49*front+.44*glare)*edge;
+   col+=ambient*(.084+.115*facing);
+   float approach=1.-exp(-t*(.000142+rain*.00047));
+   if(afterRain>.5)col*=1.-.54*smoothstep(.2,.7,dot(-sun,rd));
+   col=mix(col,base,approach*.72);
+   sum+=a*transmission*col;
+   limb+=a*transmission*edge;
+   transmission*=1.-a;
+   if(transmission<.012)break;
+  }
+ }
+ vec3 c=sum+base*transmission+solar*limb*.076;
+ c+=sunCore*pow(transmission,1.35)+stars*transmission;
+ return mix(base,c,smoothstep(.055,.169,rd.y))+lightning(rd);
+}
+`;
+
+
+// Filter at fog resolution. s.b is log distance in both HDR and 8-bit paths.
+// Crossing the waterline or a cable is far more costly than a spatial offset.
+const diffuseMist=`
+in vec2 uv;out vec4 outC;
+uniform sampler2D sourceAir;
+void main(){
+ vec2 dx=1./vec2(textureSize(sourceAir,0));
+ vec4 center=texture(sourceAir,uv);
+ vec3 sum=vec3(0.);float weight=0.;
+ for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+  vec2 v=vec2(i,j);
+  vec4 s=texture(sourceAir,uv+v*dx);
+  float w=exp2(-.58*dot(v,v)-128.*abs(center.b-s.b));
+  sum+=w*s.rga;weight+=w;
+ }
+ vec3 a=sum/weight;
+ outC=vec4(a.xy,center.b,a.z);
+}
+`;
+
 
 const common=`
 uniform vec3 eye;
@@ -2173,6 +2512,7 @@ float fbm(vec2 p){
  float n=noise(p)*.5;p=spin*p+3.1;n+=noise(p)*.265;p=spin*p-21.;n+=noise(p)*.138;p=spin*p+13.;n+=noise(p)*.067;p=spin*p+32.;return n+noise(p)*.03;
 }
 float randP(vec2 v){return fract(52.982*fract(dot(v,vec2(.06711056,.00583715))));}
+`+airLibrary+`
 float dens(vec3 p){return .22+.81*exp(-max(p.y,0.)*.016)+.33*exp(-abs(p.y-36.)*.038);}
 float mie(vec3 rd){return .013/(.045+max(.0,1.-dot(sun,rd)));}
 vec3 scatterColor(vec3 rd){
@@ -2201,17 +2541,17 @@ void main(){
  float dep=texture(depthTex,uv).r,len=min(1240.,length(r)*dist(dep));
  if(rd.y<-.0001)len=min(len,eye.y/-rd.y);
  float l=min(425.,len);
- float T=1.,ins=0.,fog=0.,last=0.,j=randP(gl_FragCoord.xy+phase*25.38);
+ float T=1.,ins=0.,fog=0.,bank=0.,last=0.,j=randP(gl_FragCoord.xy+phase*25.38);
  #ifdef FAST
- const int N=13;
+ const int N=18;
  #else
- const int N=34;
+ const int N=39;
  #endif
  if(fogOn>.5){
  for(int i=0;i<N;i++){
  float t=(float(i)+1.)/float(N);
  float en=l*t*(.45+.55*t),ds=en-last;
- vec3 p=eye+rd*(last+j*ds);last=en;
+ vec3 p=eye+rd*(last+(airOn>.5?.155+.69*fract(j+float(i)*.618):j)*ds);last=en;
  float y=max(0.,p.y);
  float m=noise(p.xz*.036+vec2(.012*tm,y*.04));
  float d=dens(p)*(.79+.5*m);
@@ -2219,8 +2559,15 @@ void main(){
  float steam=min(length(p.xz-vec2(-36,-61)),length(p.xz-vec2(36,-103)));
  if(tideOn>.5)steam=min(steam,length(p.xz-vec2(19.,-176.)));
  d+=mix(17.,10.6,tideOn)*exp(-.019*steam*steam-.016*y*y)*(.26+m);
+ float pocket=0.;
+ if(airOn>.5){
+  pocket=banks(p)*veil*(1.+.3*rain);
+  if(rain>.5)pocket+=1.45*rainWall(p)*veil;
+  d=d*(.82+.16*rain)+pocket*1.38;
+ }
  float a=1.-exp(-haze*ds*d);
- float vis=shadowAt(p);
+ float vis=shadowAt(p)*aperture(p);
+ bank+=T*a*(.09+.91*vis)*sat(pocket*1.34);
  ins+=vis*T*a;
  fog+=T*a;
  T*=1.-a;
@@ -2230,7 +2577,7 @@ void main(){
  }
  float farT=exp(-haze*max(0.,len-l)*dens(eye+rd*(len+l)*.5));
  ins+=T*(1.-farT)*.8;fog+=T*(1.-farT);
- outC=vec4(fog,ins,log2(len+1.)/11.,0.);
+ outC=vec4(fog,ins,log2(len+1.)/11.,bank);
 }
 `;
 const shadeFrag=lightCode+`
@@ -2239,6 +2586,7 @@ uniform sampler3D voxel;
 uniform float ambientOn,hasMirror,contactOn;
 uniform vec2 res;
 vec3 sky(vec3 rd){
+ if(airOn>.5)return skydome(rd);
  float d=max(.001,rd.y),m=max(0.,dot(rd,sun)),e=1.-m;
  vec3 base=mix(horizon,skyTop,1.-exp(-d*3.15));
  vec3 c=base+solar*(.047*exp(-6.4*e)+.00076/(.006+e));
@@ -2364,7 +2712,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
- float sh=shade(p,n);
+ float sh=shade(p,n)*aperture(p);
  #ifndef MIRROR
  // Screen-space refinement inside one shadow texel, plus a short range extension for thin structures.
  if(contactOn>.5 && sh>.02 && z<132. && nl>.02){
@@ -2564,7 +2912,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
  float fres=.075+.9*pow(1.-nv,4.72);
- float sh=shade(p,n);
+ float sh=shade(p,n)*aperture(p);
  float v=noise(st*.076+flow*.04);
  vec3 deep=mix(vec3(.006,.079,.085),vec3(.019,.192,.16),v);
  vec3 col=deep*(ambient*.83+solar*(.043+sh*nl*.38));
@@ -2614,30 +2962,48 @@ void main(){
  #ifdef MIRROR
  float fog=air?0.:1.-exp(-len*haze*dens(vec3(0.,max(0.,p.y*.66),0.)));
  col=mix(col,scatterColor(rd),fog);
+ if(spark>.001&&!air)col+=incident(rd)*fog;
  #else
  // Depth-aware reconstruction keeps cable silhouettes from leaking into sky.
  vec2 fsize=vec2(textureSize(fogTex,0));
  vec2 q=uv*fsize-.5;
  vec2 f=fract(q);
- vec2 a=vec2(0.);
+ vec3 a=vec3(0.);
  float sum=0.;
  float code=log2(min(1240.,len)+1.)/11.;
  for(int i=0;i<4;i++){
  vec2 off=vec2(i&1,i>>1);
- vec3 s=texture(fogTex,(floor(q)+off+.5)/fsize).rgb;
+ vec4 s=texture(fogTex,(floor(q)+off+.5)/fsize);
  vec2 w=mix(1.-f,f,off);
  float k=max(.0002,w.x*w.y)*exp2(-179.*abs(s.b-code));
- a+=s.rg*k;
+ a+=s.rga*k;
  sum+=k;
  }
  float exact=1.-exp(-max(0.,len)*haze*dens(eye+rd*len*.5));
- a=mix(vec2(exact,exact*.32),a/max(1.e-7,sum),smoothstep(.00003,.002,sum));
+ a=mix(vec3(exact,exact*.32,0.),a/max(1.e-7,sum),smoothstep(.00003,.002,sum));
  float fog=a.r,ins=a.g;
  if(air){
  float d=.10+.84*exp(-max(0.,rd.y)*9.);
  fog*=d;ins*=d;
  }
  vec3 scat=fogCol*(.064*fog+.69*ins)+solar*(.0005*fog+(.009+mie(rd)*.56)*ins);
+ if(airOn>.5){
+  float facing=sat(dot(rd,sun));
+  float sunset=(1.-smoothstep(.4,.63,sun.y))*(1.-night)*(1.-rain);
+  float lightShaft=.033+.108*pow(facing,7.)+.19*exp((facing-1.)*25.);
+  float fogBank=a.z*(air?.38:1.);
+  vec3 cool=vec3(.56,.86,1.14);
+  vec3 inAir=fogCol*cool*(.153*fog+.51*ins)+solar*(.002*fog+(.026+mie(rd)*.54)*ins);
+  inAir+=(ambient*vec3(.28,.38,.52)+solar*lightShaft*(1.+sunset*.61))*fogBank;
+  inAir+=solar*(.014+.06*pow(facing,9.))*ins;
+  inAir+=incident(rd)*(.83*fog+.67*fogBank);
+  if(air){
+   float highRay=smoothstep(.04,.38,rd.y);
+   fog*=mix(.89,.5,highRay);
+   inAir*=mix(.88,.48,highRay);
+  }
+  scat=inAir;
+ }
  col=col*(1.-fog)+scat;
  // Low pockets of mist at the weirs. Integrate a short analytic lobe and advect the density.
  for(int f=0;f<3;f++){
@@ -2651,20 +3017,32 @@ void main(){
  col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
+ if(airOn>.5&&eye.y>48.&&len>580.){
+  // Let the highest streets, the canal plane and open sky converge together.
+  float coast=(1.-smoothstep(.0,.167,abs(rd.y)))*smoothstep(48.,180.,eye.y)*smoothstep(580.,1250.,len);
+  col=mix(col,mix(horizon,fogCol,.48)*mix(vec3(1.),vec3(.66,.69,.87),smoothstep(.5,1.,night))+incident(rd),coast);
+ }
  if(rain>.05){
  vec2 flow=vec2(rd.x,rd.y)/max(.5,abs(rd.z));
  float rainstreak=0.;
+ float squall=airOn>.5?.085+.047*sin(windClock*1.72)+.064*dot(cam[0].xz,vec2(1.,.1)):.134;
  for(int i=0;i<3;i++){
  float scale=1.+float(i)*.41;
- vec2 r0=vec2((uv.x+uv.y*.134)*res.x/res.y+cam[2].x*.3+sin(tm*.6)*.005,uv.y+cam[2].y*.6);
+ vec2 r0=vec2((uv.x+uv.y*squall)*res.x/res.y+cam[2].x*.3+sin(tm*.6)*.005,uv.y+cam[2].y*.6);
  vec2 p0=r0*vec2(161.,16.8)*scale+vec2(17.1*scale,tm*(13.1+scale*6.2));
  vec2 f=fract(p0);
  float h=cells(p0);
  rainstreak+=step(.958,h)*(1.-smoothstep(.032,.249,abs(f.x-.5)))*smoothstep(.0,.8,f.y)*(1.-smoothstep(.8,1.,f.y))*smoothstep(0.,5.*scale,len);
  }
- col+=rainstreak*vec3(.018,.026,.033)*rain;
+ col+=rainstreak*vec3(.018,.026,.033)*rain*(1.+.36*airOn+spark);
+ if(airOn>.5){
+  float curtain=rainWall(eye+rd*min(len,128.))*smoothstep(17.,95.,len);
+  col=mix(col,fogCol*vec3(.47,.69,.93)+incident(rd),.23*curtain);
+  col+=spark*vec3(.008,.018,.034)*(.43+curtain);
+ }
  }
  #endif
+ if(afterRain>.5)col=bow(col,rd,len);
  outC=packColor(col,1.);
 }`;
 const taaFrag=lightCode+`
@@ -2775,7 +3153,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -2969,7 +3347,8 @@ const lights=[
  {sun:[.118,.362,-1],solar:[4.55,2.23,.82],ambient:[.17,.263,.39],skyTop:[.049,.21,.38],horizon:[1.38,.91,.5],fogCol:[.192,.26,.329],haze:.00256,night:0,overcast:0,expGain:1.06},
  {sun:[-.68,.98,-.44],solar:[2.45,2.31,1.82],ambient:[.23,.35,.47],skyTop:[.052,.24,.53],horizon:[1.03,1.27,1.46],fogCol:[.24,.42,.55],haze:.00187,night:0,overcast:.14,expGain:1.03},
  {sun:[.116,.372,-1],solar:[.352,.463,.67],ambient:[.058,.107,.174],skyTop:[.004,.012,.034],horizon:[.065,.16,.276],fogCol:[.046,.108,.193],haze:.0037,night:1,overcast:.12,expGain:1.44},
- {sun:[-.29,.56,-1],solar:[.167,.205,.228],ambient:[.123,.206,.258],skyTop:[.026,.062,.104],horizon:[.251,.415,.496],fogCol:[.136,.257,.305],haze:.0087,night:.47,overcast:1.,expGain:1.43}
+ {sun:[-.29,.56,-1],solar:[.167,.205,.228],ambient:[.123,.206,.258],skyTop:[.026,.062,.104],horizon:[.251,.415,.496],fogCol:[.136,.257,.305],haze:.0087,night:.47,overcast:1.,expGain:1.43},
+ {sun:[.118,.362,-1],solar:[3.75,2.96,1.67],ambient:[.21,.34,.51],skyTop:[.029,.142,.25],horizon:[.51,.626,.73],fogCol:[.148,.227,.302],haze:.0033,night:0,overcast:.51,expGain:1.085}
 ];
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
 function initGPU(){
@@ -2981,7 +3360,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();prepareCanal();prepareLightFields();upload();
+ createTextureData();prepareCanal();initSky();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -2993,6 +3372,7 @@ function resize(w,h){
  geom:fbo(w,h,rgba,true),mirrorG:fbo(w*s,h*s,rgba,true),
  mirror:fbo(w*s,h*s,main,false,G.LINEAR,false,true),light:fbo(w,h,main),
  fog:fbo(w*k,h*k,[hdr],false,G.LINEAR),
+ softAir:fbo(w*k,h*k,[hdr],false,G.LINEAR),
  hist:[fbo(w,h,main,false,G.LINEAR),fbo(w,h,main,false,G.LINEAR)],
  halo:[4,4,12,12].map(d=>fbo(w/d,h/d,main,false,G.LINEAR))
  }
@@ -3028,8 +3408,8 @@ function render(p,look,fov,t){
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
- let args={...light,tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
- bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ let args={...light,...airParams(t,sun),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -3041,6 +3421,10 @@ function render(p,look,fov,t){
  }
  gpass(g,c,false,t);
  quad(tar.fog,fast?fastAir:fullAir,args);
+ if(args.airOn&&opt.volume){
+  quad(tar.softAir,cleanAir,{sourceAir:tar.fog.t[0]});
+  args.fogTex=tar.softAir.t[0]
+ }
  quad(tar.light,fast?fastLit:lightLit,args);
  const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
  let weight=opt.taa?Math.min(.895,history/(history+1)):0;
@@ -3072,7 +3456,13 @@ const paths=[
  ["朱の塗膜",[-1.45,18.21,-40.12],[6.08,18.77,-44.12],42,[3.51,17.94,-39.03],[8.51,17.81,-42.13],49],
  ["横断歩道",[-6.45,2.79,11.65],[-3.54,-.29,2.1],61,[-4.78,3.79,6.91],[-.77,.16,1.26],58],
  ["放水の飛沫",[27,5.24,-93],[38,4.63,-105],65,[32.8,3.66,-99.24],[37.43,1.61,-104.5],70],
- ["水路を渡る風",[-8.19,1.3,9.24],[-6.8,9.5,-45.8],65,[-5.16,1.05,-4.27],[-7,8.31,-44.32],66]
+ ["水路を渡る風",[-8.19,1.3,9.24],[-6.8,9.5,-45.8],65,[-5.16,1.05,-4.27],[-7,8.31,-44.32],66],
+ ["雲の切れ間",[-9.1,5.2,8.7],[-2.7,27,-50],67,[-6.5,7.4,-9.5],[-2.2,33,-74],63],
+ ["風の通り道",[74,167,141],[14,139,-233],62,[15,144,92],[-7,122,-215],58],
+ ["雨の回送線",[-9.6,18.7,-18],[6,28.4,-63],65,[-6,21.34,-27],[6,26.74,-61],62],
+ ["塔を渡る月",[53,271,-154],[2,290,-478],63,[-34,249,-198],[-18,256,-486],62],
+ ["虹の橋",[11.5,82,-101],[-10,96,86],63,[4,58,-74],[-16,77,69],65],
+ ["通り雨のあと",[-14.3,31,-5],[-13.,25,-75],62,[-7.3,37,5],[-4.2,25,-89],64]
 ];
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
@@ -3110,12 +3500,24 @@ function soundSystem(ac=new AudioContext()){
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.034);g.gain.exponentialRampToValueAtTime(.00001,t+life);
  s.connect(g);g.connect(master);g.connect(echo);s.start(t);s.stop(t+life+.1)
  }
+ // The sound front travels from the distant storm to the listener. The two
+ // low bands decay at different rates so the roll survives on small speakers.
+ const rollLow=band(71,1.36,.46),rollHigh=band(196,.76,.71);
  let next=0,step=0;
  function refresh(p,t,now=ac.currentTime){
  const reach=Math.min(...mistSources.map(m=>Math.hypot(p[0]-m[0],p[1]-.2*m[2],p[2]-m[1])));
- air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100),now,.91);
+ const squall=opt.sky&&opt.light===3;
+ const drift=opt.drift??1;
+ const gust=opt.sky?.048*sin((t*drift+(opt.anchor||0))*.65)*drift:0;
+ air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100)+gust,now,.91);
+ const delay=Math.hypot(p[0]-64,p[1]-76,p[2]+575)/343;
+ const since=((t-(opt.stormStart||0)+13.8)%17)-delay;
+ const heard=squall&&opt.thunder&&!opt.freeze&&since>0&&since<6;
+ const rumble=heard?(1-Math.exp(-since*24))*Math.exp(-since*.89):0;
+ rollLow.setTargetAtTime(rumble*2.88*(.88+.21*sin(since*13.1)),now,.074);
+ rollHigh.setTargetAtTime(rumble*(.41+.64*Math.exp(-Math.max(0,since)*4.)),now,.047);
  foam.setTargetAtTime(.022+.14*Math.exp(-reach/30)+.022*Math.exp(-p[1]*.37),now,.63);
- pour.setTargetAtTime(opt.light===3?.11:.006+.041*Math.exp(-reach*.038),now,.58);
+ pour.setTargetAtTime(opt.light===3?.11+(squall?.027*sin(.99*t):0):.006+.041*Math.exp(-reach*.038),now,.58);
  train.setTargetAtTime(.16+.12*cos(.42*t),now,.95);
  if(now>=next){
  const f=[293.665,440,329.63,220,440,392,293.665,246.94][step++%8];
@@ -3496,6 +3898,7 @@ const icons={
  sky:'<circle cx="12" cy="11" r="5"/><path d="M2 18h20M5 21h14M12 1v2M2 11h2M20 11h2M5 4l1.5 1.5M19 4l-1.5 1.5"/>',
  sun:'<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>',
  moon:'<path d="M20 15A9 9 0 0 1 9 3a9.1 9.1 0 1 0 11 12Z"/><path d="M17 3v6M14 6h6"/>',
+ shower:'<path d="M2 18a10 10 0 0 1 20 0M5 18a7 7 0 0 1 14 0M8 18a4 4 0 0 1 8 0"/><path d="M18 3v4m-2-2h4"/>',
  rain:'<path d="M7 15a5 5 0 0 1-1-10 7 7 0 0 1 12 2 4 4 0 0 1 0 8M10 13l-2 5M15 13l-3 8M18 17l-1 3"/>',
  settings:'<path d="M3 7h3M11 7h10M3 17h10M18 17h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
  full:'<path d="M3 9V4h6M15 4h6v5M21 15v5h-6M9 20H3v-5"/>',
@@ -3509,12 +3912,13 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const names=['夕照','晴天','月夜','雨天'],qualityNames=['軽量','標準','最高'];
+const skies=[0,1,3,2,4,4];
+const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
 let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
 let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
 let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
-const duration=15,buttons={},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+const duration=15,buttons={},airOptions={cast:'雲が落とす影',thunder:'遠雷と稲光　雨天'},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...airOptions,...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
 opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
 function notify(s,time=2400){
  clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
@@ -3548,14 +3952,14 @@ function sync(){
  $('place').textContent=walker?starts[walker.id][0]:free?'自由飛行':paths[index][0];
  $('mode').textContent=walker?'FIRST PERSON':opt.freeze?'TIME LOCK':free?'FREE CAMERA':playing?'AUTO TOUR':'CAMERA HOLD';
  $('play').innerHTML=svg(playing?'pause':'play');$('play').setAttribute('aria-label',playing?'自動巡回を止める':'自動巡回を再開');
- $('lightBtn').innerHTML=svg(['sky','sun','moon','rain'][opt.light])+'<span>'+names[opt.light]+'</span>';
+ $('lightBtn').innerHTML=svg(['sky','sun','moon','rain','shower'][opt.light])+'<span>'+names[opt.light]+'</span>';
  $('lightBtn').setAttribute('aria-label',names[opt.light]+'　光と天候を切り替え');
  $('sound').innerHTML=svg(audible?'sound':'mute');press($('sound'),audible);
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -3593,7 +3997,24 @@ function fly(dt){
  eye=add(eye,mul(velocity,dt));eye[1]=clamp(eye[1],.62,535);eye[0]=clamp(eye[0],-810,810);eye[2]=clamp(eye[2],-938,705)
 }
 function view(){return walker?groundView(walker,walkPrefs.angle,walkPrefs.motion*.01,W/H):free?[eye,add(eye,aim()),fov]:pose(index,progress)}
-function setLight(i){opt.light=(i+4)%4;history=0;sync()}
+function setLight(i){
+ opt.light=(i+names.length)%names.length;
+ if(opt.light===3)opt.stormStart=globalTime;
+ history=0;sync()
+}
+function setSky(on){
+ opt.sky=!!on;
+ if(on&&opt.inspect)debugSurface(0);
+ if(on&&opt.indirect)opt.indirect=false;
+ history=0;sync()
+}
+function resetSky(){
+ Object.assign(opt,{cast:true,cover:0,veil:1,drift:1,anchor:0,shift:0,thunder:false});
+ for(let id of ['clouds','banks','speed','shift']){
+  const r=$(id);r.value=r.defaultValue;$(id+'Val').textContent=r.value+(id==='shift'?'秒':'%')
+ }
+ setSky(true)
+}
 function fit(){
  let r=Math.min(devicePixelRatio,[1,1.5,2][opt.quality]),cap=[930000,2230000,5250000][opt.quality];
  let f=Math.min(sqrt(cap/Math.max(1,innerWidth*innerHeight)),r,4096/Math.max(innerWidth,innerHeight))*scale;
@@ -3636,7 +4057,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(15,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;resetSky();setLight(0);select(16,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -3645,7 +4066,23 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
- for(let i=12;i<paths.length;i++)button('picks','<small>'+(i+1)+'</small>'+paths[i][0],()=>{select(i);panel(false)});
+ for(let i=16;i<paths.length;i++){
+  const light=skies[i-16];
+  button('skyscapes','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
+   setSky(true);setLight(light);select(i);panel(false)
+  })
+ }
+ ['従来の空','立体雲と霧'].forEach((label,i)=>button('skyMode',label,()=>setSky(i)));
+ control($('restoreSky'),resetSky);
+ for(let [id,prop] of [['clouds','cover'],['banks','veil'],['speed','drift'],['shift','shift']]){
+  $(id).oninput=e=>{
+   const v=Number(e.target.value);
+   $(id+'Val').textContent=(id==='clouds'&&v>0?'+':'')+v+(id==='shift'?'秒':'%');
+   if(prop==='drift')opt.anchor+=(opt.drift-v*.01)*globalTime;
+   opt[prop]=id==='shift'?v:v*.01;setSky(true)
+  }
+ }
+ for(let i=12;i<16;i++)button('picks','<small>'+(i+1)+'</small>'+paths[i][0],()=>{select(i);panel(false)});
  ['従来','材質のみ','材質＋水'].forEach((s,i)=>button('stages',s,()=>stageMode(i)));
  $('crestGain').oninput=e=>{
   const v=+e.target.value;opt.waveGain=v*.01;$('waveVal').textContent=v+'%';setTide(true)
@@ -3662,11 +4099,14 @@ function makeControls(){
  for(let k in options){
  let e=document.createElement('div');e.className='line';
  e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
- control(b,()=>{if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
- e.append(b);$(k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
+ control(b,()=>{if(k in airOptions){
+  opt[k]=!opt[k];if(k==='thunder'&&opt.thunder)setLight(3);
+  setSky(true);return
+ }if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ e.append(b);$(k in airOptions?'airFX':k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
 }
 function setTide(on){
@@ -3704,7 +4144,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -3777,10 +4217,10 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
- index=(clamp((Number(params.get('view'))||16)|0,1,paths.length)-1);
- opt.light=clamp(Number(params.get('light'))|0,0,3);
+ index=(clamp((Number(params.get('view'))||17)|0,1,paths.length)-1);
+ opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');
  if(params.has('q')){opt.quality=clamp(Number(params.get('q'))|0,0,2);opt.adaptive=false;opt.contact=opt.quality>0}

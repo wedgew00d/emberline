@@ -21,12 +21,24 @@ function soundSystem(ac=new AudioContext()){
  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.034);g.gain.exponentialRampToValueAtTime(.00001,t+life);
  s.connect(g);g.connect(master);g.connect(echo);s.start(t);s.stop(t+life+.1)
  }
+ // The sound front travels from the distant storm to the listener. The two
+ // low bands decay at different rates so the roll survives on small speakers.
+ const rollLow=band(71,1.36,.46),rollHigh=band(196,.76,.71);
  let next=0,step=0;
  function refresh(p,t,now=ac.currentTime){
  const reach=Math.min(...mistSources.map(m=>Math.hypot(p[0]-m[0],p[1]-.2*m[2],p[2]-m[1])));
- air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100),now,.91);
+ const squall=opt.sky&&opt.light===3;
+ const drift=opt.drift??1;
+ const gust=opt.sky?.048*sin((t*drift+(opt.anchor||0))*.65)*drift:0;
+ air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100)+gust,now,.91);
+ const delay=Math.hypot(p[0]-64,p[1]-76,p[2]+575)/343;
+ const since=((t-(opt.stormStart||0)+13.8)%17)-delay;
+ const heard=squall&&opt.thunder&&!opt.freeze&&since>0&&since<6;
+ const rumble=heard?(1-Math.exp(-since*24))*Math.exp(-since*.89):0;
+ rollLow.setTargetAtTime(rumble*2.88*(.88+.21*sin(since*13.1)),now,.074);
+ rollHigh.setTargetAtTime(rumble*(.41+.64*Math.exp(-Math.max(0,since)*4.)),now,.047);
  foam.setTargetAtTime(.022+.14*Math.exp(-reach/30)+.022*Math.exp(-p[1]*.37),now,.63);
- pour.setTargetAtTime(opt.light===3?.11:.006+.041*Math.exp(-reach*.038),now,.58);
+ pour.setTargetAtTime(opt.light===3?.11+(squall?.027*sin(.99*t):0):.006+.041*Math.exp(-reach*.038),now,.58);
  train.setTargetAtTime(.16+.12*cos(.42*t),now,.95);
  if(now>=next){
  const f=[293.665,440,329.63,220,440,392,293.665,246.94][step++%8];
