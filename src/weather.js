@@ -133,7 +133,10 @@ function makeDischarge(){
  }
  fork(244,-2,.41,175,2.58,0);
  const tex0=G.createTexture();G.bindTexture(T,tex0);
- G.texImage2D(T,0,G.RGBA,G.RGBA,G.UNSIGNED_BYTE,c);
+ // Lightning samples only alpha. Bake the wall atlas into the same allocation.
+ const rgba=ctx.getImageData(0,0,c.width,c.height).data;
+ packWeathering(rgba,c.width,c.height);
+ G.texImage2D(T,0,G.RGBA8,c.width,c.height,0,G.RGBA,G.UNSIGNED_BYTE,new Uint8Array(rgba.buffer));
  G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  return tex0
 }

@@ -2,12 +2,13 @@
 // with the original city. No external maps and no change to the base layout.
 const surfaceCode=`
 uniform float pbrOn,dampness,inspect,lichen;
+`+erosionCode+`
 float fifth(float a){float x=a*a;return x*x*a;}
 vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
 // Band-limit height samples from the world footprint, including grazing angles.
 vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
-            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit){
+            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit,float sill,bool honey,bool petal,bool slender){
  bool iron=m==1||m==20,coat=m==10||m==11||m==17;
  bool stone=m==0||m==13,plant=m==3||m==9||m==19;
  bool window=m==2||m==4||m==14;
@@ -78,12 +79,40 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   n=normalize(geom+(a*grad.x+b*grad.y)*rise*nearMask);
  }
  #endif
+ vec3 damage=vec3(0.);
+ if(ageGain>.0){
+  float amount=ageGain*(1.-smoothstep(125.,330.,depth));
+  if(plant){
+   // Dark green undergrowth, olive in transmitted light. Keep flowers distinct.
+   if(honey)base*=mix(vec3(1.),vec3(1.05,1.09,.91),amount);
+   else if(petal)base*=mix(vec3(1.),vec3(1.37,1.021,.99),amount);
+   else{
+    float value=dot(base,vec3(.26,.66,.08));
+    vec3 olive=mix(base,vec3(value),.27)*vec3(1.12,.76,.67);
+    olive.r+=.139*base.g;
+    base=mix(base,olive*(.79+.38*broad.g),min(1.17,amount));
+    emit*=mix(vec3(1.),vec3(1.18,.83,.72),amount);
+   }
+  }else if(amount>.0){
+   damage=ageSurface(p,geom,uv0,m,sill,gap,footprint,amount,slender,up,pores,line,pool,
+                     base,n,rough,metal,wet,rust,chip);
+   if(stone||iron||coat){
+    // Sky and warm ground return on exposed ledges in the open shade.
+    float open=smoothstep(.13,.9,ao)*(1.-.68*sh*sat(dot(geom,sun)));
+    diffuse+=vec3(.183,.154,.12)*open*amount*(1.-.92*night)*(stone?1.28:.83);
+   }
+   diffuse=max(vec3(0.),diffuse+solar*sh*(sat(dot(n,sun))-sat(dot(geom,sun)))*(.49*min(1.,amount)));
+  }
+ }
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);
   if(inspect<3.5)return vec3(wet);
   if(inspect<4.5)return vec3(rust,chip,.11*line);
-  return .5+n*.5;
+  if(inspect<5.5)return .5+n*.5;
+  if(inspect<6.5)return vec3(damage.x);
+  if(inspect<7.5)return vec3(damage.y);
+  return vec3(damage.z);
  }
  if(light||m==7||m==8)return paint*diffuse+emit;
  // GGX distribution, height-correlated Smith masking and Schlick Fresnel.
@@ -127,6 +156,22 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
  // The inert body colour and its coating respond differently at grazing angles.
  vec3 color=base*diffuse*(1.-metal*.69)*(1.-.64*F)+emit;
  color+=direct*(plant?.41:1.)+indirect*(plant?.53:1.);
+ if(glazing>.02&&ageGain>.0&&depth<136.){
+  // A reflected skyline in the old glass. Anchor parallax to world positions,
+  // soften with the pane roughness and break it at dirty streaks.
+  vec3 toSky=p+r*39.;
+  vec2 plane=vec2(abs(geom.x)>abs(geom.z)?toSky.z:toSky.x,toSky.y);
+  float row=floor(plane.x*.093);
+  float roof=15.+26.*cells(vec2(row,18.));
+  float blur=.66+rough*3.;
+  float buildings=smoothstep(roof-blur,roof+blur,plane.y);
+  float canopy=textureLod(boltMap,plane*vec2(.041,.023),1.8+rough*2.).r;
+  float vis=smoothstep(.39,.63,.46*canopy+.49*buildings+.23);
+  float smear=damage.g;
+  vec3 sky=mix(vec3(.018,.037,.034)*(1.-.85*night),ambient*vec3(1.18,1.31,1.51),vis);
+  env=mix(env,sky,sat(ageGain*(m==4?.83:.51)*(1.-.61*smear)));
+  color+=env*(.086+.088*smear)*glazing*ageGain;
+ }
  color+=glazing*env*(.19+.67*rim)*skyOcclusion;
  if(coat||iron||wet>.23){
   float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.8.0</title>
+<title>EMBERLINE　水没線　v0.9.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -129,15 +129,19 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
+#swapFinish{pointer-events:auto;position:absolute;right:0;bottom:62px;min-height:38px;padding:0 12px;gap:9px;background:#09151bc9;border:1px solid #fee4c64a;border-radius:6px;font-size:12px;letter-spacing:.04em;backdrop-filter:blur(9px)}
+#swapFinish:hover{background:#1d2e36e3}#swapFinish svg{width:15px;height:15px}
+@media(min-width:720px){#swapFinish{position:static;margin-right:auto}}
+@media(max-width:550px){#swapFinish{bottom:65px;padding:0 9px}}
 #panel #study{grid-template-columns:1.56fr 1fr;margin-top:6px}
-#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks),#panel #edition,#panel #skyMode{grid-template-columns:1fr 1fr}
-:is(#skyscapes,#forest,#breaks) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
-:is(#skyscapes,#forest,#breaks) small,#picks small{font-size:10px;color:#dfb17f}
-:is(#skyscapes,#forest,#breaks) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
-:is(#skyscapes,#forest,#breaks) div{text-align:left}
+#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples),#panel #edition,#panel #aging,#panel #skyMode{grid-template-columns:1fr 1fr}
+:is(#skyscapes,#forest,#breaks,#samples) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
+:is(#skyscapes,#forest,#breaks,#samples) small,#picks small{font-size:10px;color:#dfb17f}
+:is(#skyscapes,#forest,#breaks,#samples) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
+:is(#skyscapes,#forest,#breaks,#samples) div{text-align:left}
 #panel :is(#airSettings,#garden) input{width:min(38vw,132px)}
 #panel :is(#airSettings,#garden) output{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-@media(max-width:360px){:is(#skyscapes,#forest,#breaks) button,#picks button{gap:3px;padding:4px;font-size:11px}}
+@media(max-width:360px){:is(#skyscapes,#forest,#breaks,#samples) button,#picks button{gap:3px;padding:4px;font-size:11px}}
 @media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
@@ -158,6 +162,7 @@ body.locked .screen *{pointer-events:none!important}
 </div></header>
 <footer>
 <div class="where"><div id="num">01</div><div><div id="mode">AUTO TOUR</div><div id="place"></div></div></div>
+<button id="swapFinish" aria-label="経年変化を切り替える" title="経年変化を切り替える　/" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h15l-4-4M18 14H3l4 4"/></svg><span id="materialName"></span></button>
 <div class="nav">
 <button id="prev" title="前の視点　←" aria-label="前の視点"></button>
 <button id="play" title="自動巡回を停止・再開　Space"></button>
@@ -175,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>材質の経年変化</h3>
+<div class="selects" id="aging"></div>
+<div class="line"><label for="ageAmount">劣化の強さ</label><input id="ageAmount" type="range" min="25" max="150" step="5" value="100"><output id="ageVal">100%</output></div>
+<div class="selects" id="samples"></div>
+<p class="desc">視点を選ぶと時間が止まります。画面の切替ボタンか / で材質を比較できます。再生ボタンか T で再開します。</p>
 <h3>構造の比較</h3>
 <div class="selects" id="edition"></div>
 <div class="selects" id="study"><button id="frame23">夕景の比較位置で止める</button><button id="holdStudy">時間を止める</button></div>
@@ -212,7 +222,7 @@ body.locked .screen *{pointer-events:none!important}
 <h3>材質</h3>
 <div class="selects" id="finishes"></div>
 <div class="line"><label for="waterproof">濡れの補正</label><input id="waterproof" type="range" min="-100" max="100" step="5" value="0"><output id="wetVal">0%</output></div>
-<div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option></select></div>
+<div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option><option>欠けと剥離</option><option>雨だれ</option><option>退色と白華</option></select></div>
 <h3>ボクセル間接光</h3><div id="passes" class="selects"></div>
 <div class="line"><label for="gain">反射光の強さ</label><input type="range" id="gain" min="0" max="175" step="5" value="100"><output id="gainVal"></output></div>
 <h3>一人称で歩く　FPS</h3><div class="selects" id="spawns"></div>
@@ -228,7 +238,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.8.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.9.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});

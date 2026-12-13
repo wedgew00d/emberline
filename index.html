@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.8.0</title>
+<title>EMBERLINE　水没線　v0.9.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -129,15 +129,19 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
+#swapFinish{pointer-events:auto;position:absolute;right:0;bottom:62px;min-height:38px;padding:0 12px;gap:9px;background:#09151bc9;border:1px solid #fee4c64a;border-radius:6px;font-size:12px;letter-spacing:.04em;backdrop-filter:blur(9px)}
+#swapFinish:hover{background:#1d2e36e3}#swapFinish svg{width:15px;height:15px}
+@media(min-width:720px){#swapFinish{position:static;margin-right:auto}}
+@media(max-width:550px){#swapFinish{bottom:65px;padding:0 9px}}
 #panel #study{grid-template-columns:1.56fr 1fr;margin-top:6px}
-#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks),#panel #edition,#panel #skyMode{grid-template-columns:1fr 1fr}
-:is(#skyscapes,#forest,#breaks) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
-:is(#skyscapes,#forest,#breaks) small,#picks small{font-size:10px;color:#dfb17f}
-:is(#skyscapes,#forest,#breaks) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
-:is(#skyscapes,#forest,#breaks) div{text-align:left}
+#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples),#panel #edition,#panel #aging,#panel #skyMode{grid-template-columns:1fr 1fr}
+:is(#skyscapes,#forest,#breaks,#samples) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
+:is(#skyscapes,#forest,#breaks,#samples) small,#picks small{font-size:10px;color:#dfb17f}
+:is(#skyscapes,#forest,#breaks,#samples) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
+:is(#skyscapes,#forest,#breaks,#samples) div{text-align:left}
 #panel :is(#airSettings,#garden) input{width:min(38vw,132px)}
 #panel :is(#airSettings,#garden) output{font-variant-numeric:tabular-nums;min-width:44px;text-align:right}
-@media(max-width:360px){:is(#skyscapes,#forest,#breaks) button,#picks button{gap:3px;padding:4px;font-size:11px}}
+@media(max-width:360px){:is(#skyscapes,#forest,#breaks,#samples) button,#picks button{gap:3px;padding:4px;font-size:11px}}
 @media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
@@ -158,6 +162,7 @@ body.locked .screen *{pointer-events:none!important}
 </div></header>
 <footer>
 <div class="where"><div id="num">01</div><div><div id="mode">AUTO TOUR</div><div id="place"></div></div></div>
+<button id="swapFinish" aria-label="経年変化を切り替える" title="経年変化を切り替える　/" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 6h15l-4-4M18 14H3l4 4"/></svg><span id="materialName"></span></button>
 <div class="nav">
 <button id="prev" title="前の視点　←" aria-label="前の視点"></button>
 <button id="play" title="自動巡回を停止・再開　Space"></button>
@@ -175,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>材質の経年変化</h3>
+<div class="selects" id="aging"></div>
+<div class="line"><label for="ageAmount">劣化の強さ</label><input id="ageAmount" type="range" min="25" max="150" step="5" value="100"><output id="ageVal">100%</output></div>
+<div class="selects" id="samples"></div>
+<p class="desc">視点を選ぶと時間が止まります。画面の切替ボタンか / で材質を比較できます。再生ボタンか T で再開します。</p>
 <h3>構造の比較</h3>
 <div class="selects" id="edition"></div>
 <div class="selects" id="study"><button id="frame23">夕景の比較位置で止める</button><button id="holdStudy">時間を止める</button></div>
@@ -212,7 +222,7 @@ body.locked .screen *{pointer-events:none!important}
 <h3>材質</h3>
 <div class="selects" id="finishes"></div>
 <div class="line"><label for="waterproof">濡れの補正</label><input id="waterproof" type="range" min="-100" max="100" step="5" value="0"><output id="wetVal">0%</output></div>
-<div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option></select></div>
+<div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option><option>欠けと剥離</option><option>雨だれ</option><option>退色と白華</option></select></div>
 <h3>ボクセル間接光</h3><div id="passes" class="selects"></div>
 <div class="line"><label for="gain">反射光の強さ</label><input type="range" id="gain" min="0" max="175" step="5" value="100"><output id="gainVal"></output></div>
 <h3>一人称で歩く　FPS</h3><div class="selects" id="spawns"></div>
@@ -228,7 +238,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.8.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.9.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -2429,16 +2439,236 @@ function relight(light,sun,dense){
  fluxStats={fields:stats,ms:performance.now()-start};fluxKey=key;history=0
 }
 
+// RGB shares the periodic discharge texture. Keep alpha and the world RNG intact.
+// R: mineral blooms and erosion, G: undercut fracture, B: exposed aggregate.
+function packWeathering(pixels,w,h){
+ let state=0x63a710f2;
+ const rnd=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+ const map=length=>Float32Array.from({length},rnd);
+ const sat=x=>Math.max(0,Math.min(1,x));
+ function fbm(){
+  const out=new Float32Array(w*h);
+  let a=.56;
+  for(let s=64;s>=1;s>>=1){
+   const cols=w/s,rows=h/s,tile=map(cols*rows);
+   for(let y=0;y<h;y++){
+    const j=y/s|0,row=j*cols,next=((j+1)%rows)*cols;
+    const v=y/s-j,f=v*v*(3-2*v);
+    for(let x=0;x<w;x++){
+     const i=x/s|0,k=(i+1)%cols,u=x/s-i,g=u*u*(3-2*u);
+     const left=tile[row+i]*(1-f)+tile[next+i]*f;
+     const right=tile[row+k]*(1-f)+tile[next+k]*f;
+     out[y*w+x]+=((1-g)*left+g*right-.5)*a
+    }
+   }
+   a*=.694
+  }
+  return out
+ }
+ const stain=fbm(),warp=fbm();
+ // F2-F1 on a torus. Offset the coarse cells with a second, smaller warp,
+ // then interrupt the network so it doesn't form continuous polygons.
+ function field(fracture,cols){
+  const rows=cols*2,scale=cols/w;
+  const ax=map(cols*rows),ay=map(cols*rows),tone=map(cols*rows);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const k=x+y*w,s=stain[k],t=warp[k];
+   const u=x*scale+(fracture?.86:.23)*s,v=y*scale+(fracture?.79:.21)*t;
+   const i=Math.floor(u),j=Math.floor(v);
+   let a=10,b=10,id=0;
+   for(let dy=-1;dy<=1;dy++){
+    const row=((j+dy+rows)%rows)*cols;
+    for(let dx=-1;dx<=1;dx++){
+     const idx=row+(i+dx+cols)%cols;
+     const du=i+dx+.1+.8*ax[idx]-u,dv=j+dy+.1+.8*ay[idx]-v;
+     const d=du*du+dv*dv;
+     if(d<a){b=a;a=d;id=idx}else if(d<b)b=d
+    }
+   }
+   if(fracture){
+    const d=(Math.sqrt(b)-Math.sqrt(a))/scale;
+    const active=sat(.56+2*s-1.9*t);
+    pixels[4*k]=Math.round(255*sat(.5+s));
+    pixels[4*k+1]=Math.round(255*active*sat(1.32-d/(1.4+2*active)))
+   }else{
+    const pebble=sat((.29-a)*5.2);
+    pixels[4*k+2]=Math.round(255*sat(.27+.27*t+pebble*(.13+.55*tone[id])+.18*(rnd()-.5)))
+   }
+  }
+ }
+ field(true,7);field(false,116)
+}
+
+
+// Included by the material shader; main and reflected views share world coordinates.
+const erosionCode=`
+uniform float ageGain;
+float closeTo(float x,float radius){return 1.-smoothstep(.16*radius,radius,abs(x));}
+// Project gravity along each coach. The lead car has a different cant and height.
+// X = distance to a frame, Y = height above its sill, Z = distance to a rivet row.
+vec3 coachJoints(vec3 p,vec3 n){
+ vec2 axis=vec2(.924909,.380188);
+ vec2 delta=p.xz+vec2(0.,48.);
+ float x=dot(delta,axis),side=dot(delta,vec2(-axis.y,axis.x))-.55;
+ bool lead=x<22.8;
+ vec2 q=vec2(x-(lead?12.9:x<42.58?32.66:52.5),p.y-(lead?16.26:17.19));
+ if(lead)q=mat2(.994802,-.101823,.101823,.994802)*q;
+ if(abs(side)>2.31||abs(q.x)>10.1||q.y<.62||q.y>4.1)return vec3(9.);
+ float u=abs(q.x);
+ float post=min(min(abs(u-.95),abs(u-3.)),min(abs(u-5.05),abs(u-6.95)));
+ post=min(post,min(abs(u-7.97),abs(u-9.4)));
+ if(abs(dot(n.xz,axis))>.75)post=min(abs(abs(side)-.546),abs(abs(side)-1.55));
+ float row=min(abs(q.y-1.14),min(abs(q.y-1.83),abs(q.y-3.54)));
+ return vec3(post,q.y-2.16,row);
+}
+vec3 ageSurface(vec3 p,vec3 g,vec2 st,int m,float sill,float gap,float footprint,
+                float amount,bool slender,float up,float pores,float line,float pool,
+                inout vec3 base,inout vec3 n,inout float rough,inout float metal,
+                inout float wet,inout float rust,inout float chip){
+ bool stone=m==0||m==13,facade=m==2||m==14;
+ bool iron=m==1||m==20,coat=m==10||m==11||m==17;
+ bool timber=m==25;
+ if(!(stone||facade||iron||coat||timber||m==4))return vec3(0.);
+ float wall=1.-smoothstep(.45,.95,abs(g.y));
+ float fade=1.-smoothstep(.038,.32,footprint);
+ float lod=log2(max(.01,73.*footprint));
+ // The second projection breaks repetition and makes broad porous damage
+ // visible even after fine chips shrink below the pixel footprint.
+ vec2 ref=st*vec2(1.,.5)/7.;
+ vec3 coarse=textureLod(boltMap,ref*vec2(.347,.283)+.47,max(0.,lod-1.68)).rgb;
+ vec2 tc=ref+vec2(.051,.019)*(coarse.r-.5);
+ vec3 pat=textureLod(boltMap,tc,max(0.,lod)).rgb;
+ vec3 small=textureLod(boltMap,ref*3.37-.173,max(0.,lod+1.75)).rgb;
+ float grain=.56*small.r+.28*pat.b+.16*pores;
+ float wear=.56*pat.r+.25*coarse.r+.19*grain;
+ vec2 flowUV=vec2(st.x*.37+.009*pat.r,st.y*.011+.037*coarse.r);
+ vec3 flow=textureLod(boltMap,flowUV,max(0.,lod+1.23)).rgb;
+ float channel=.51*flow.r+.21*flow.b+.13*pat.r+.15*line;
+ float streak=wall*smoothstep(.46,.71,channel);
+ float trail=streak*(.34+.66*sill);
+ float relief=0.,bleach=0.,scale=0.;
+ vec3 old=base;
+ float oldWet=wet,oldR=rough,oldM=metal,oldRust=rust,oldChip=chip;
+ float fracture=pat.g*fade;
+ if(stone||facade){
+  // Exposed cement lightens; water from ledges and ferrous fixings stains it.
+  float washed=smoothstep(.39,.69,wear+.1*sill);
+  float oxide=wall*smoothstep(.59,.79,channel+.1*sill+.11*(coarse.r-.5));
+  float rim=gap*(.56+.44*pat.b);
+  float damage=smoothstep(.49,.68,wear+.22*rim+.14*fracture+.05*up);
+  relief=sat(fracture*1.4+.87*damage);
+  float pit=(1.-smoothstep(.14,.34,pat.b+.13*(small.r-.5)))*fade;
+  float pebbles=(pat.b-.467)*fade;
+  vec3 cement=base*vec3(1.17,1.066,.996)+vec3(.044,.038,.032)*washed;
+  cement*=.89+.6*(coarse.r-.5)+.85*(grain-.41)+.42*pat.r;
+  vec3 stoneTint=mix(vec3(.113,.101,.081),vec3(.542,.48,.387),sat(.41+pebbles*1.65));
+  cement=mix(cement,stoneTint,damage*(.17+.35*fade));
+  cement*=1.+damage*(pebbles*.79-.32*pit)+rim*.21;
+  cement*=1.-.76*fracture-.16*small.g*fade;
+  cement*=mix(vec3(1.08,1.07,1.04),vec3(.28,.274,.226),trail);
+  cement=mix(cement,vec3(.143,.052,.015)*(.64+pat.b),oxide*.69);
+  // Capillary action leaves a dark algae bed and a broken pale salt rim.
+  float h=p.y-1.14-.61*(coarse.r-.5)-.26*pat.r-.13*grain;
+  float damp=(1.-smoothstep(-.18,.42,h))*wall;
+  float salt=closeTo(h,.12+.06*flow.r)*wall;
+  if(lichen>.5){
+   float moss=smoothstep(.584,.74,wear+.135*trail+.21*damp+.14*sill*wall+.058*up);
+   cement=mix(cement,mix(vec3(.018,.029,.005),vec3(.169,.194,.046),grain),moss*(.63+.33*damp));
+  }
+  cement*=1.-.33*damp;
+  cement+=vec3(.155,.146,.121)*salt*(.18+grain);
+  if(facade){
+   // Glass retains its sky colour, interrupted by pale mineral smears.
+   base=base*vec3(1.13,1.05,.98)*(.87+.36*grain-.43*trail);
+   base+=vec3(.059,.055,.046)*trail;
+   base=mix(base,cement,.27+.24*gap);
+  }else base=cement;
+  wet=sat(wet+.27*damp+.29*trail*(.34+rain));
+  rough=clamp(rough+.12*damage-.31*trail-.076*washed-.14*damp,.14,.96);
+  bleach=sat(.55*washed+.76*salt);scale=stone?.75:.16;
+ }else if(coat||iron){
+  vec3 seam=coachJoints(p,g);
+  float below=smoothstep(-1.22,-.34,seam.y)*(1.-smoothstep(-.04,.064,seam.y));
+  float drip=below*closeTo(seam.x,.029+.117*grain);
+  float lip=closeTo(seam.y,.059)+closeTo(seam.z,.046);
+  float paintEdge=sat(.52*gap+.31*lip+.42*drip+.15*sill);
+  float metalWear=.37*pat.r+.235*grain+.245*small.r+.15*pores;
+  float stress=metalWear+.149*paintEdge+.048*fracture+.051*streak;
+  if(slender)stress-=.186;
+  float bare=smoothstep(.679,.76,stress);
+  float primer=smoothstep(.632,.698,stress)-bare;
+  float oxide=smoothstep(.629,.756,stress+.137*drip+(iron?(m==20?.154:.038):-.03));
+  float scuff=fracture*(.34+.66*small.r)*smoothstep(.45,.71,grain);
+  trail=sat(.61*trail+.98*drip+.26*lip*channel);
+  if(slender)trail*=.23;
+  if(coat){
+   bleach=smoothstep(.30,.71,wear+.084*up);
+   // Sun-bleached vermilion, off-white primer, bare metal and iron oxide.
+   if(m==17){
+    base=base*vec3(.934,1.22,1.22)+vec3(.023,.013,.011);
+    base=mix(base,vec3(.69,.185,.121)*(.66+.49*grain),.21+.405*bleach);
+   }else base*=vec3(1.11,1.08,1.06);
+   base*=.876+.29*grain+.36*(pat.r-.5);
+   base+=vec3(.165,.136,.109)*(1.04*streak*grain+scuff);
+   base=mix(base,vec3(.54,.451,.331)*(.55+.92*pat.b),primer*.84);
+   base=mix(base,vec3(.083,.074,.061)+.109*grain,bare);
+   chip=sat(bare+primer*.59+chip*.44);
+   rough=mix(rough,.52+.18*grain,.55*bleach+.27*primer);
+  }else{
+   base*=vec3(1.26,1.086,.957)*(.71+.72*grain);
+   base+=vec3(.095,.068,.04)*gap*(.32+pat.b)*(slender?.19:1.);
+   chip=sat(.36*gap+.48*bare);
+  }
+  rust=sat(max(oxide,.82*rust)+.46*trail+.13*drip);
+  vec3 ochre=mix(vec3(.042,.014,.006),vec3(.406,.143,.046),smoothstep(.27,.79,wear+.32*(pat.b-.42)));
+  base=mix(base,ochre,rust*.86);
+  base*=1.-.52*trail;
+  metal=mix(metal,.81,bare)*(1.-.96*rust);
+  rough=mix(rough,.865,rust*(1.-.58*wet));
+  wet=sat(wet+trail*(.09+rain*.38));
+  rough-=trail*.19;scale=iron?.32+rust*.32:.048+.29*rust+.19*chip;
+  relief=sat(.71*primer+.86*bare);
+ }else if(timber){
+  relief=smoothstep(.36,.58,channel);
+  base*=vec3(1.36,1.13,.95)*(.51+.82*relief+.23*grain-.42*fracture);
+  scale=.65;
+ }else{
+  float mist=sat(.51*gap+.72*streak+.22*pat.r);
+  base+=vec3(.083,.079,.071)*mist;
+  rough+=.16*mist;scale=.026;
+ }
+ #ifndef MIRROR
+ if(fade>.0){
+  vec2 e=vec2(exp2(max(0.,lod)),0.);
+  vec3 fx=textureLod(boltMap,tc+e.xy/512.,max(0.,lod)).rgb;
+  vec3 fy=textureLod(boltMap,tc+e.yx/1024.,max(0.,lod)).rgb;
+  vec3 heights=vec3(.59,stone?-.86:-.33,.31+.54*relief);
+  vec2 slope=vec2(dot(pat-fx,heights),dot(pat-fy,heights));
+  vec3 a=abs(g.y)>.7||abs(g.z)>=abs(g.x)?vec3(1,0,0):vec3(0,0,1);
+  vec3 b=abs(g.y)>.7?vec3(0,0,1):vec3(0,1,0);
+  vec3 bump=a*slope.x+b*slope.y;
+  n=normalize(n+(bump-g*dot(g,bump))*scale*amount*fade*(1.-pool*.85));
+ }
+ #endif
+ base=max(vec3(.001),mix(old,base,amount));
+ rough=clamp(mix(oldR,rough,amount),.121,.98);
+ wet=sat(mix(oldWet,wet,amount));metal=sat(mix(oldM,metal,amount));
+ rust=sat(mix(oldRust,rust,amount));chip=sat(mix(oldChip,chip,amount));
+ return clamp(vec3(relief,trail,bleach)*amount,0.,1.);
+}
+`;
+
 // Surface response is evaluated in linear space. Material IDs are shared
 // with the original city. No external maps and no change to the base layout.
 const surfaceCode=`
 uniform float pbrOn,dampness,inspect,lichen;
+`+erosionCode+`
 float fifth(float a){float x=a*a;return x*x*a;}
 vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
 // Band-limit height samples from the world footprint, including grazing angles.
 vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
-            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit){
+            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit,float sill,bool honey,bool petal,bool slender){
  bool iron=m==1||m==20,coat=m==10||m==11||m==17;
  bool stone=m==0||m==13,plant=m==3||m==9||m==19;
  bool window=m==2||m==4||m==14;
@@ -2509,12 +2739,40 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   n=normalize(geom+(a*grad.x+b*grad.y)*rise*nearMask);
  }
  #endif
+ vec3 damage=vec3(0.);
+ if(ageGain>.0){
+  float amount=ageGain*(1.-smoothstep(125.,330.,depth));
+  if(plant){
+   // Dark green undergrowth, olive in transmitted light. Keep flowers distinct.
+   if(honey)base*=mix(vec3(1.),vec3(1.05,1.09,.91),amount);
+   else if(petal)base*=mix(vec3(1.),vec3(1.37,1.021,.99),amount);
+   else{
+    float value=dot(base,vec3(.26,.66,.08));
+    vec3 olive=mix(base,vec3(value),.27)*vec3(1.12,.76,.67);
+    olive.r+=.139*base.g;
+    base=mix(base,olive*(.79+.38*broad.g),min(1.17,amount));
+    emit*=mix(vec3(1.),vec3(1.18,.83,.72),amount);
+   }
+  }else if(amount>.0){
+   damage=ageSurface(p,geom,uv0,m,sill,gap,footprint,amount,slender,up,pores,line,pool,
+                     base,n,rough,metal,wet,rust,chip);
+   if(stone||iron||coat){
+    // Sky and warm ground return on exposed ledges in the open shade.
+    float open=smoothstep(.13,.9,ao)*(1.-.68*sh*sat(dot(geom,sun)));
+    diffuse+=vec3(.183,.154,.12)*open*amount*(1.-.92*night)*(stone?1.28:.83);
+   }
+   diffuse=max(vec3(0.),diffuse+solar*sh*(sat(dot(n,sun))-sat(dot(geom,sun)))*(.49*min(1.,amount)));
+  }
+ }
  if(inspect>.5){
   if(inspect<1.5)return vec3(rough);
   if(inspect<2.5)return vec3(metal);
   if(inspect<3.5)return vec3(wet);
   if(inspect<4.5)return vec3(rust,chip,.11*line);
-  return .5+n*.5;
+  if(inspect<5.5)return .5+n*.5;
+  if(inspect<6.5)return vec3(damage.x);
+  if(inspect<7.5)return vec3(damage.y);
+  return vec3(damage.z);
  }
  if(light||m==7||m==8)return paint*diffuse+emit;
  // GGX distribution, height-correlated Smith masking and Schlick Fresnel.
@@ -2558,6 +2816,22 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
  // The inert body colour and its coating respond differently at grazing angles.
  vec3 color=base*diffuse*(1.-metal*.69)*(1.-.64*F)+emit;
  color+=direct*(plant?.41:1.)+indirect*(plant?.53:1.);
+ if(glazing>.02&&ageGain>.0&&depth<136.){
+  // A reflected skyline in the old glass. Anchor parallax to world positions,
+  // soften with the pane roughness and break it at dirty streaks.
+  vec3 toSky=p+r*39.;
+  vec2 plane=vec2(abs(geom.x)>abs(geom.z)?toSky.z:toSky.x,toSky.y);
+  float row=floor(plane.x*.093);
+  float roof=15.+26.*cells(vec2(row,18.));
+  float blur=.66+rough*3.;
+  float buildings=smoothstep(roof-blur,roof+blur,plane.y);
+  float canopy=textureLod(boltMap,plane*vec2(.041,.023),1.8+rough*2.).r;
+  float vis=smoothstep(.39,.63,.46*canopy+.49*buildings+.23);
+  float smear=damage.g;
+  vec3 sky=mix(vec3(.018,.037,.034)*(1.-.85*night),ambient*vec3(1.18,1.31,1.51),vis);
+  env=mix(env,sky,sat(ageGain*(m==4?.83:.51)*(1.-.61*smear)));
+  color+=env*(.086+.088*smear)*glazing*ageGain;
+ }
  color+=glazing*env*(.19+.67*rim)*skyOcclusion;
  if(coat||iron||wet>.23){
   float band=exp(-abs(r.y-.13)*13.)*(.32+.68*broad.a);
@@ -3026,7 +3300,10 @@ function makeDischarge(){
  }
  fork(244,-2,.41,175,2.58,0);
  const tex0=G.createTexture();G.bindTexture(T,tex0);
- G.texImage2D(T,0,G.RGBA,G.RGBA,G.UNSIGNED_BYTE,c);
+ // Lightning samples only alpha. Bake the wall atlas into the same allocation.
+ const rgba=ctx.getImageData(0,0,c.width,c.height).data;
+ packWeathering(rgba,c.width,c.height);
+ G.texImage2D(T,0,G.RGBA8,c.width,c.height,0,G.RGBA,G.UNSIGNED_BYTE,new Uint8Array(rgba.buffer));
  G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  return tex0
 }
@@ -3332,7 +3609,15 @@ void main(){
   vec2 bevel=sign(sideUV)*(1.-smoothstep(vec2(0.),vec2(max(.0001,radius)),gap));
   n=normalize(N+(tangentX*bevel.x+tangentY*bevel.y)*.45);
  }
- color=mat;normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
+ // Store proximity to the actual upper edge of this face in the spare
+ // three bits of the ID lane. Tangent signs also handle reversed instances.
+ float dy=abs(tangentX.y)>abs(tangentY.y)?
+  (.5-sign(tangentX.y)*sideUV.x)*sideSize.x:(.5-sign(tangentY.y)*sideUV.y)*sideSize.y;
+ float catchment=(1.-abs(N.y))*exp2(-1.03*max(0.,dy));
+ // Mark narrow steel separately so cables keep their dark protective skin.
+ int kind=(m==1&&min(sideSize.x,sideSize.y)<.115)?27:m;
+ color=vec4(mat.rgb,(float(kind)+32.*floor(.5+7.*catchment))/255.);
+ normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
 }
 `;
 const screen=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -3580,7 +3865,8 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 }
 
 `+surfaceCode+`
-vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
+vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ bool slender=mat==27;if(slender)mat=1;
  bool honey=mat==22,petal=mat==23;
  if(honey||petal||mat==24)mat=3;
  vec3 base=al*al;
@@ -3750,7 +4036,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
   diffuse+=gi;
  }
  if(giOnly>.5)return gi*base*2.6;
- if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit);
+ if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender);
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -3843,7 +4129,8 @@ void main(){
  if(air)col=sky(rd);
  else{
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
- col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
+ int token=int(al.a*255.+.5);
+ col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,token&31,n.w,z,float(token>>5)/7.);
  }
  if(inspect>.5){outC=packColor(air||p.y<=.001?vec3(.014,.022,.03):col,1.);return;}
  if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
@@ -4042,7 +4329,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
@@ -4304,7 +4591,7 @@ function render(p,look,fov,t){
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
  let args={...light,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
- lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex[opt.ruins&&opt.dense?2:1],
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -4855,7 +5142,11 @@ function notify(s,time=2400){
 }
 function awake(){
  body.classList.remove('sleep');clearTimeout(hideTimer);
- hideTimer=setTimeout(()=>{if(!body.classList.contains('panel')&&!touches.size&&!matchesControl())body.classList.add('sleep')},4400)
+ hideTimer=setTimeout(()=>{
+  // Leave the A/B control reachable while a locked view is under study.
+  if(!$('swapFinish').hidden)return;
+  if(!body.classList.contains('panel')&&!touches.size&&!matchesControl())body.classList.add('sleep')
+ },4400)
 }
 function matchesControl(){return !mobile&&!!document.querySelector("button:hover")}
 function resetKeys(){willJump=false;focusHeld=false;if(walker)walker.queue=0;keys.clear();touches.clear();joy=[0,0];joyID=null;stick.hidden=true;velocity=[0,0,0]}
@@ -4873,6 +5164,16 @@ function setGrove(on,feedback=false){
  if(on)opt.dense=true;
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
+}
+const finishViews=[
+ [28,.16,1,'崩れた高架'],[12,.82,1,'朱の塗膜'],[30,.5,4,'外壁の雨染み'],
+ [10,.68,1,'橋脚と藤'],[13,.7,4,'雨上がり'],[22,.065,0,'夕景の全体感']
+];
+function setAging(on,feedback=false){
+ opt.pbr=true;opt.aging=!!on;opt.indirect=false;opt.compare=false;
+ if(!on&&opt.inspect>=6){opt.inspect=0;$('mask').selectedIndex=0}
+ history=0;sync();
+ if(feedback)notify(on?'v0.9.0　経年変化':'v0.8.0　元の材質',1050)
 }
 function setRuins(on,feedback=false){
  opt.dense=true;opt.ruins=!!on;history=0;sync();
@@ -4900,8 +5201,15 @@ function sync(){
  for(let k in buttons)press(buttons[k],k==='grove'?opt.dense&&opt.grove:opt[k]);
  for(const k of ['fall','lichen'])buttons[k].disabled=!opt.dense||!opt.grove||k==='lichen'&&!opt.pbr;
  $('breeze').disabled=!opt.wind;
+ $('ageAmount').disabled=!opt.aging||!opt.pbr;
+ $('ageAmount').value=Math.round(opt.patinaGain*100);
+ $('ageVal').textContent=$('ageAmount').value+'%';
+ $('swapFinish').hidden=!opt.freeze||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ $('materialName').textContent=opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),opt.aging&&opt.pbr);
+ const sampleId=free||walker||!opt.freeze?-1:finishViews.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -5000,7 +5308,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;Object.assign(opt,{dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;Object.assign(opt,{aging:true,patinaGain:1,pbr:true,dense:true,ruins:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -5016,6 +5324,14 @@ function makeControls(){
   })
  }
  ['v0.7.0　旧構造','v0.8.0　崩落後'].forEach((label,i)=>button('edition',label,()=>setRuins(i)));
+ ['v0.8.0　元の材質','v0.9.0　経年変化'].forEach((label,i)=>button('aging',label,()=>setAging(i)));
+ $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
+ for(const [i,u,l,name] of finishViews)button('samples','<small>'+(i+1)+'</small>'+name,()=>{
+  setAging(opt.aging);setGrove(true);setSky(true);setLight(l,true);opt.ruins=true;
+  if(!opt.freeze)freeze();
+  select(i,u,false);resumeAfterFreeze=true;panel(false)
+ });
+ control($('swapFinish'),()=>setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -5057,7 +5373,7 @@ function makeControls(){
  e.append(b);$(k==='grove'?'masterGrowth':k in gardenOptions?'gardenFX':k in airOptions?'airFX':k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　, 植生　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　, 植生　L 天候　H 表示<br>T 時間停止　/ 経年変化　. 構造<br>B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
 }
 function setTide(on){
@@ -5071,6 +5387,7 @@ function setSurface(i){
 }
 function debugSurface(i){
  opt.inspect=i;$('mask').selectedIndex=i;
+ if(i>=6)opt.aging=true;
  if(i){opt.pbr=true;opt.indirect=false;opt.compare=false}
  history=0;sync()
 }
@@ -5095,7 +5412,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -5171,7 +5488,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

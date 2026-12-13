@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EMBERLINE　水没線｜マテリアルと経年変化を比べる</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
+body{background:#0a1114;color:var(--ink);margin:0;font:14px system-ui,"Yu Gothic UI",sans-serif}
+main{width:min(96vw,calc((100dvh - 253px)*16/9),1500px);min-width:min(96vw,730px);margin:auto;padding:16px 0}
+header,.intro,.brand,nav,.tools,footer,.line{display:flex;align-items:center}
+header,.intro,footer{justify-content:space-between;gap:10px}
+.brand{font:600 16px system-ui;letter-spacing:.22em;gap:13px}
+.brand svg{width:30px;fill:var(--glow)}
+small{font:11px system-ui;letter-spacing:.12em;color:var(--mute)}
+em{font:600 11px system-ui;letter-spacing:.16em;color:var(--glow);margin-right:12px}
+h1{font-size:18px;margin:0;letter-spacing:.08em;font-weight:500}
+.intro{margin:12px 0}
+.tools{background:#121e22;border:1px solid #263639;padding:2px;border-radius:7px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;border-radius:5px;transition:background .15s}
+.tools button{padding:6px 14px;font-size:12px;color:#d0dcdd}
+button[aria-pressed=true]{color:var(--glow);background:#293136}
+button:hover{background:#344248}
+button:focus-visible,input:focus-visible{outline:2px solid var(--glow);outline-offset:2px}
+#photo{position:relative;aspect-ratio:16/9;width:100%;border-radius:6px;overflow:hidden;background:#101b1d;user-select:none;--at:0%}
+#photo img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#old{clip-path:inset(0 calc(100% - var(--at)) 0 0)}
+#photo input{display:block;position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+#photo:focus-within{box-shadow:0 0 0 2px var(--glow)}
+.tag{position:absolute;top:16px;padding:7px 11px;color:#dedfd8;border:1px solid #ffffff25;border-radius:4px;font:600 12px system-ui;letter-spacing:.08em;background:#081015b8;backdrop-filter:blur(8px)}
+#before{left:16px}#after{right:16px;color:var(--glow)}
+.line{position:absolute;left:var(--at);top:0;bottom:0;width:2px;transform:translateX(-1px);background:#f5ede2e3;box-shadow:0 0 7px #0006;pointer-events:none;justify-content:center}
+.line svg{overflow:visible;width:42px;height:42px;flex:none}
+[hidden]{display:none!important}
+nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px auto}
+nav button{display:flex;align-items:center;gap:7px;white-space:nowrap;color:var(--mute);padding:5px;border:1px solid #253337;font-size:12px}
+nav button[aria-pressed=true]{border-color:#d89d62;background:#2c2722}
+nav img{width:min(40%,88px);aspect-ratio:16/9;object-fit:cover;border-radius:3px}
+footer{font-size:12px;color:var(--mute);line-height:1.65}
+@media(max-width:900px){nav button{font-size:12px;gap:5px}nav img{width:34%}footer small{display:none}}
+@media(max-width:650px){
+main{padding:14px 0 12px;width:94vw;min-width:0}
+header small{display:none}
+.brand{font-size:14px}.intro{align-items:flex-start;flex-direction:column}h1{font-size:17px}
+.tools{width:100%}.tools button{flex:1;font-size:13px}
+nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+nav img{width:100%}nav button{flex-direction:column;font-size:12px;padding:4px}
+.tag{font-size:10px;padding:4px 6px;top:6px}
+#before{left:6px}#after{right:6px}
+.tag span{display:none}.line svg{width:33px;height:33px}
+footer{font-size:13px}
+}
+@media(max-height:530px) and (orientation:landscape){
+main{width:min(93vw,calc((100dvh - 106px)*16/9));min-width:0;padding:4px 0}
+header,footer,nav img{display:none}.intro,nav{margin:4px 0}nav button{justify-content:center;font-size:11px}h1{font-size:14px}
+}
+#readout{font-size:12px;color:var(--mute);line-height:1.65;margin:9px 0 6px;letter-spacing:.02em}
+#before[data-target="true"]{color:#b9ecde}
+#photo img{object-fit:cover}
+#photo:has(input:focus-visible){outline:1px solid var(--glow)}
+.tools button{white-space:nowrap}
+nav img{max-width:80px}
+@media(max-width:1100px) and (min-width:651px){nav button{gap:4px;font-size:11px;padding:4px}nav img{width:28%}}
+@media(max-width:840px){.tools button{padding:7px 9px;font-size:12px}nav button{justify-content:center}}
+@media(max-width:730px){.tools button{padding:7px 5px;font-size:11px}}
+@media(max-width:650px){
+ .tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+ .tools button{grid-column:span 2;padding:9px 4px;font-size:13px}
+ .tools button:nth-child(n+4){grid-column:span 3}
+ .tools[data-plain="true"] button{grid-column:span 2}
+ nav img{max-width:none}
+ nav button{font-size:11px}
+ .intro{gap:8px}
+ #readout{font-size:11px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ #readout{display:none}
+ .intro{flex-direction:row;align-items:center;gap:3px}
+ .tools{display:flex;width:auto} .tools button{padding:5px 7px;font-size:11px}
+ h1{font-size:12px} h1 em{display:none}
+ nav{grid-template-columns:repeat(6,minmax(0,1fr))}nav button{padding:5px 0;font-size:10px}
+ main{width:min(96vw,calc((100dvh - 88px)*16/9))}
+}
+</style>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.9.0　 /　 WEBGL 2　 /　 材質の比較</small></header>
+<div class="intro">
+<h1 id="title" aria-live="polite"></h1>
+<div class="tools" aria-label="比較方法"><button>v0.8.0</button><button>v0.9.0</button><button>目標画</button><button>旧版と比較</button><button>目標画と比較</button></div>
+</div>
+<div id="photo">
+<img id="next" alt="v0.9.0 ブラウザ描画"><img id="old" alt="更新前の v0.8.0">
+<div class="tag" id="before">v0.8.0</div>
+<div class="tag" id="after">v0.9.0</div>
+<div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
+<input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
+</div>
+<div id="readout" aria-live="polite"></div>
+<nav aria-label="カットを選択"></nav>
+<footer><div id="caption"></div><small>ドラッグで境界を移動　 /　 1 – 6 で選択</small></footer>
+</main>
+<script>
+const shots=[
+ ['23','高架の大樹','夕照の中で、橋脚の明暗、緑の彩度、列車の朱色がどう変わるかを見比べられます。'],
+ ['29','崩れた高架','左の車体から右下の橋桁へ。褪せた赤い塗膜、骨材が露出した断面、鋼材の継ぎ目の錆が見どころです。'],
+ ['13','朱の塗膜','窓の隅から帯を伝う雨だれ、塗装が剥がれた箇所の明るい下塗り、下地の暗い鋼板に注目してください。'],
+ ['31','剥がれた外壁','床の縁から伸びる雨染みと、ガラスの曇りが残る窓を雨上がりの光で見比べられます。'],
+ ['11','橋脚と藤','藤の花の奥で、鋼材の錆、濡れたコンクリート、苔の色が重なります。'],
+ ['14','雨上がり','水没した横断歩道の向こう、対岸の護岸の水位跡と日差しを受けた草の色を見てください。']
+];
+const plates=/*DATA*/;
+const get=s=>document.querySelector(s),nav=get('nav'),bar=get('input'),buttons=[...document.querySelectorAll('.tools button')];
+let scene=0,mode=1,wipe=500;
+function select(i){
+ scene=i;
+ const shot=shots[i];
+ get('#next').src=plates[1][i];
+ get('#title').innerHTML='<em>VIEW　'+shot[0]+'</em>'+shot[1];
+ get('#caption').textContent=shot[2];
+ [...nav.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+ const hasTarget=!!plates[2][i];
+ buttons[2].hidden=buttons[4].hidden=!hasTarget;
+ get('.tools').dataset.plain=!hasTarget;
+ change(!hasTarget&&mode===2?1:!hasTarget&&mode===4?3:mode)
+}
+function change(m){
+ mode=m;
+ const target=m===2||m===4;
+ get('#old').src=plates[target?2:0][scene];
+ get('#old').alt=target?'目標画　生成イメージ':'v0.8.0 ブラウザ描画';
+ get('#before').dataset.target=target;
+ get('#before').textContent=target?'目標画 · i2i':'v0.8.0';
+ get('#readout').textContent=target?(m===2?(scene===0?'夕景の目標画です。画像生成による参考画像です。':'高架の近景の目標画です。画像生成による参考画像です。'):'左は画像生成による目標画、右は v0.9.0 のブラウザ描画です。'):(m===3?'左は v0.8.0、右は v0.9.0。境界を左右に動かして比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
+ draw(m===1?0:m<3?1000:wipe)
+}
+function draw(value){
+ bar.value=value;
+ get('#photo').style.setProperty('--at',value/10+'%');
+ get('#before').hidden=value<245;get('#after').hidden=value>755;
+ get('.line').hidden=value===0||value===1000;
+ bar.setAttribute('aria-valuetext','左の画像 '+(value/10)+'%');
+}
+function move(value){
+ wipe=Math.min(1000,Math.max(0,value));
+ if(mode<3)change(mode===2?4:3);else draw(wipe)
+}
+bar.oninput=()=>move(+bar.value);
+function slide(e){
+ if(!bar.hasPointerCapture(e.pointerId))return;
+ const r=bar.getBoundingClientRect();
+ move(Math.round(1000*(e.clientX-r.left)/r.width))
+}
+bar.onpointerdown=e=>{bar.setPointerCapture(e.pointerId);slide(e)};
+bar.onpointermove=slide;
+buttons.forEach((b,k)=>b.onclick=()=>{if(k>=3&&(mode===k||wipe<40||wipe>960))wipe=500;change(k)});
+shots.forEach((s,i)=>{
+ const b=document.createElement('button'),img=new Image();
+ img.src=plates[1][i];img.alt='';b.append(img,s[1]);b.onclick=()=>select(i);nav.append(b)
+});
+addEventListener('keydown',e=>{if(/^[1-6]$/.test(e.key))select(+e.key-1)});
+select(1);change(3);
+</script></html>

@@ -121,7 +121,15 @@ void main(){
   vec2 bevel=sign(sideUV)*(1.-smoothstep(vec2(0.),vec2(max(.0001,radius)),gap));
   n=normalize(N+(tangentX*bevel.x+tangentY*bevel.y)*.45);
  }
- color=mat;normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
+ // Store proximity to the actual upper edge of this face in the spare
+ // three bits of the ID lane. Tangent signs also handle reversed instances.
+ float dy=abs(tangentX.y)>abs(tangentY.y)?
+  (.5-sign(tangentX.y)*sideUV.x)*sideSize.x:(.5-sign(tangentY.y)*sideUV.y)*sideSize.y;
+ float catchment=(1.-abs(N.y))*exp2(-1.03*max(0.,dy));
+ // Mark narrow steel separately so cables keep their dark protective skin.
+ int kind=(m==1&&min(sideSize.x,sideSize.y)<.115)?27:m;
+ color=vec4(mat.rgb,(float(kind)+32.*floor(.5+7.*catchment))/255.);
+ normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
 }
 `;
 const screen=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0.,1.);}`;
@@ -369,7 +377,8 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 }
 
 `+surfaceCode+`
-vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
+vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ bool slender=mat==27;if(slender)mat=1;
  bool honey=mat==22,petal=mat==23;
  if(honey||petal||mat==24)mat=3;
  vec3 base=al*al;
@@ -539,7 +548,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
   diffuse+=gi;
  }
  if(giOnly>.5)return gi*base*2.6;
- if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit);
+ if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender);
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -632,7 +641,8 @@ void main(){
  if(air)col=sky(rd);
  else{
  vec4 al=texture(albedo,uv),n=texture(normTex,uv);
- col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,int(al.a*255.+.5),n.w,z);
+ int token=int(al.a*255.+.5);
+ col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,token&31,n.w,z,float(token>>5)/7.);
  }
  if(inspect>.5){outC=packColor(air||p.y<=.001?vec3(.014,.022,.03):col,1.);return;}
  if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
