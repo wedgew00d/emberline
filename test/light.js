@@ -1,18 +1,18 @@
 // Check projection, injection, night emissives and switching geometry in-place.
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const digest=a=>require('node:crypto').createHash('sha256').update(a).digest('hex');
-const src=['math','city','patina','detail','rail','habitat','radiance'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const src=['math','city','patina','detail','rail','habitat','growth','radiance'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
 const main=fs.readFileSync('src/pipeline.js','utf8');
 function test(){
- makeCity();
+ makeCity();plantCity();
  let grids=[lightGrid(160,96,160,2,[-160,-2,-228]),lightGrid(192,48,112,.5,[-32,5,-66])];
  fillGrids(grids);
  const data=[];
- for(const [id,dense] of [[0,true],[1,true],[2,true],[3,true],[0,false],[0,true],[4,true]]){
+ for(const [id,dense] of [[0,true],[1,true],[2,true],[3,true],[0,false],[0,true],[4,true],[0,true],[0,true]]){
   const row=[];
   for(let j=0;j<2;j++){
    const g=grids[j],before=digest(g.cover),base=digest(g.base);
-   let s=inject(g,lights[id],norm(lights[id].sun),dense,grids[j-1]);
+   let s=inject(g,lights[id],norm(lights[id].sun),dense,grids[j-1],data.length===7);
    assert.equal(digest(g.cover),before);assert.equal(digest(g.base),base);
    assert.ok(s.occupied>10000&&s.energy>100&&s.lamps>0);
    assert.ok(g.direction.every(v=>v>=0&&v<=1));
@@ -21,6 +21,8 @@ function test(){
   data.push(row)
  }
  assert.deepEqual(data[0],data[5]);
+ assert.deepEqual(data[0],data[8]);
+ for(let j of [0,1])assert.notEqual(data[7][j].hash,data[0][j].hash);
  assert.notEqual(data[0][1].hash,data[4][1].hash);
  for(let j=0;j<2;j++){
   assert.ok(data[1][j].energy>data[2][j].energy);

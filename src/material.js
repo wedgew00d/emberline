@@ -1,7 +1,7 @@
 // Surface response is evaluated in linear space. Material IDs are shared
 // with the original city. No external maps and no change to the base layout.
 const surfaceCode=`
-uniform float pbrOn,dampness,inspect;
+uniform float pbrOn,dampness,inspect,lichen;
 float fifth(float a){float x=a*a;return x*x*a;}
 vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
@@ -49,6 +49,14 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
   float ash=smoothstep(.43,.85,wear*.58+.42*runoff.g);
   base*=.97+(.5*(pores-.5)+.39*(micro-.45)-.21*ash)*nearMask;
   base=mix(base,vec3(.048,.081,.024),seep*.76*runoffWet);
+ }
+ // Moisture pools in pores and on upward-facing joints above the waterline.
+ if(lichen>.5&&(stone||m==25)&&depth<160.){
+  float stain=broad.r*.46+runoff.b*.28+pores*.15+micro*.11;
+  float dam=seep*.17+.087*up+.041*gap+.048*runoffWet+(m==25?.082:0.);
+  float cushion=smoothstep(.741,.819,stain+dam)*(1.-smoothstep(88.,160.,depth));
+  base=mix(base,mix(vec3(.013,.048,.017),vec3(.151,.237,.037),pores*pores)*(.61+micro),cushion);
+  rough=mix(rough,.82-.28*wet,cushion);
  }
  base=mix(base,vec3(.169,.046,.013)*(.59+pores),rust*.91);
  base*=1.-wet*(stone?.39:plant?.18:.113);

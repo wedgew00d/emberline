@@ -42,6 +42,16 @@ function buildSolids(){
    addCollider(a[k],a[k+1],a[k+2],axes.map(norm),dims,mat)
   }
  }
+ // Thick woody cores only. The flexible leaves never catch the player.
+ for(let cell of craft.values())if(cell.growth&&cell.lod===0){
+  for(let page of cell.parts)for(let i=0;i<page.used;i+=9){
+   if(page.u[i*4+33]!==153)continue;
+   const a=i*2+6,axes=[0,3,6].map(k=>Array.from(page.s.subarray(a+k,a+k+3),v=>v/1024));
+   const size=axes.map(v=>Math.hypot(...v));
+   if(size[0]<.52)continue;
+   addCollider(page.f[i],page.f[i+1],page.f[i+2],axes.map(norm),size,25)
+  }
+ }
  // Sealed hulls and roof vents are shared by both display densities.
  for(let [x,y,a] of [[12.9,16.26,.102],[32.66,17.19,0],[52.5,17.19,0]]){
   let m=compose(yaw(.39),roll(a)),base=railPoint(x,y,.55);
@@ -53,6 +63,7 @@ function buildSolids(){
 // Project a vertical cylinder onto each oriented slab. Solve the vertical
 // interval and the shallowest lateral exit. Decorative leaves are not solid.
 function span(o,x,z,r){
+ if(o.mat===25&&(!opt.dense||!opt.grove))return false;
  let lo=-1e7,hi=1e7,dx=x-o.x,dz=z-o.z;
  for(let j=0;j<3;j++){
   const a=o.axes[j],d=dx*a[0]+dz*a[2],h=o.half[j]+o.radii[j]*r;

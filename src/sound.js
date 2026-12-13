@@ -12,6 +12,7 @@ function soundSystem(ac=new AudioContext()){
  gain.gain.value=0;s.connect(f);f.connect(gain);gain.connect(master);s.start();
  return gain.gain
  }
+ const leaves=band(2530,1.04,.69),fronds=band(5230,1.27,.81);
  const air=band(145,.57,.72),foam=band(1050,.25,.92),pour=band(4350,.68,1.12),train=band(67,2.44,.51);
  const echo=ac.createDelay(2),feedback=ac.createGain(),tone=ac.createBiquadFilter();
  echo.delayTime.value=.667;feedback.gain.value=.37;tone.frequency.value=1240;
@@ -31,6 +32,14 @@ function soundSystem(ac=new AudioContext()){
  const drift=opt.drift??1;
  const gust=opt.sky?.048*sin((t*drift+(opt.anchor||0))*.65)*drift:0;
  air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100)+gust,now,.91);
+ const foliage=opt.grove&&opt.dense&&opt.wind&&!opt.freeze;
+ const canopy=foliage?Math.min(1,Math.exp(-Math.hypot(p[0]+24,p[1]-29,p[2]+54)/25)+
+  Math.exp(-Math.hypot(p[0]-6,p[1]-12,p[2]-62)/8)+Math.exp(-Math.hypot(p[0]-15,p[1]-13,p[2]+35)/12)+
+  Math.exp(-Math.hypot(p[0]+2,p[1]-1,p[2]-8)/9)):0;
+ const front=p[0]*.47+p[2]*.19-t*1.48;
+ const swish=canopy*(opt.breeze||0)*(.41+.39*sin(front)+.19*sin(front*2.37+t*1.2136+p[2]*.57));
+ leaves.setTargetAtTime(Math.max(0,swish)*.114,now,.21);
+ fronds.setTargetAtTime(Math.max(0,swish)*(.042+.019*cos(t*6.1)),now,.105);
  const delay=Math.hypot(p[0]-64,p[1]-76,p[2]+575)/343;
  const since=((t-(opt.stormStart||0)+13.8)%17)-delay;
  const heard=squall&&opt.thunder&&!opt.freeze&&since>0&&since<6;

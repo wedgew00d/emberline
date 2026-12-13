@@ -16,13 +16,14 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2];
+let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
 let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
 let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
 let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
-const duration=15,buttons={},airOptions={cast:'雲が落とす影',thunder:'遠雷と稲光　雨天'},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...airOptions,...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+const duration=15,buttons={},gardenOptions={grove:'追加の植生',fall:'落葉・花びら・蛍',lichen:'湿った苔の質感',wind:'草木の揺れ'},airOptions={cast:'雲が落とす影',thunder:'遠雷と稲光　雨天'},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...gardenOptions,...airOptions,...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
 opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
 function notify(s,time=2400){
  clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
@@ -44,6 +45,11 @@ function toggleHidden(){
  if(body.classList.contains('hidden'))notify(mobile?'タップで操作を表示':'H で操作を表示',1500)
 }
 function press(node,v){node.setAttribute('aria-pressed',String(!!v))}
+function setGrove(on,feedback=false){
+ if(on)opt.dense=true;
+ opt.grove=on;history=0;sync();
+ if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
+}
 function switchDensity(){
  opt.dense=!opt.dense;history=0;sync();
  notify((opt.dense?'超高密度':'元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
@@ -61,9 +67,11 @@ function sync(){
  $('sound').innerHTML=svg(audible?'sound':'mute');press($('sound'),audible);
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
- for(let k in buttons)press(buttons[k],opt[k]);
+ for(let k in buttons)press(buttons[k],k==='grove'?opt.dense&&opt.grove:opt[k]);
+ for(const k of ['fall','lichen'])buttons[k].disabled=!opt.dense||!opt.grove||k==='lichen'&&!opt.pbr;
+ $('breeze').disabled=!opt.wind;
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -101,7 +109,8 @@ function fly(dt){
  eye=add(eye,mul(velocity,dt));eye[1]=clamp(eye[1],.62,535);eye[0]=clamp(eye[0],-810,810);eye[2]=clamp(eye[2],-938,705)
 }
 function view(){return walker?groundView(walker,walkPrefs.angle,walkPrefs.motion*.01,W/H):free?[eye,add(eye,aim()),fov]:pose(index,progress)}
-function setLight(i){
+function setLight(i,follow=false){
+ autoLight=follow;
  opt.light=(i+names.length)%names.length;
  if(opt.light===3)opt.stormStart=globalTime;
  history=0;sync()
@@ -161,7 +170,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;resetSky();setLight(0);select(16,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;Object.assign(opt,{dense:true,grove:true,fall:true,lichen:true,wind:true,breeze:1});$('breeze').value='100';$('breezeVal').textContent='100%';resetSky();setLight(0,true);select(22,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -172,12 +181,13 @@ function makeControls(){
  initPilot(button);
  for(let i=16;i<paths.length;i++){
   const light=skies[i-16];
-  button('skyscapes','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
-   setSky(true);setLight(light);select(i);panel(false)
+  button(i<22?'skyscapes':'forest','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
+   if(i>=22)setGrove(true);setSky(true);setLight(light,i>=22);select(i);panel(false)
   })
  }
  ['従来の空','立体雲と霧'].forEach((label,i)=>button('skyMode',label,()=>setSky(i)));
  control($('restoreSky'),resetSky);
+ $('breeze').oninput=e=>{opt.breeze=+e.target.value*.01;$('breezeVal').textContent=e.target.value+'%';history=0};
  for(let [id,prop] of [['clouds','cover'],['banks','veil'],['speed','drift'],['shift','shift']]){
   $(id).oninput=e=>{
    const v=Number(e.target.value);
@@ -203,14 +213,14 @@ function makeControls(){
  for(let k in options){
  let e=document.createElement('div');e.className='line';
  e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
- control(b,()=>{if(k in airOptions){
+ control(b,()=>{if(k==='grove'){setGrove(!(opt.dense&&opt.grove));return}if(k in airOptions){
   opt[k]=!opt[k];if(k==='thunder'&&opt.thunder)setLight(3);
   setSky(true);return
  }if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
- e.append(b);$(k in airOptions?'airFX':k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
+ e.append(b);$(k==='grove'?'masterGrowth':k in gardenOptions?'gardenFX':k in airOptions?'airFX':k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　, 植生　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
 }
 function setTide(on){
@@ -248,7 +258,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -302,7 +312,10 @@ function loop(now){
  if(!opt.freeze)globalTime+=dt;
  if(playing){
  progress+=dt/duration;
- if(progress>=1)select(index+1,progress-1,true)
+ if(progress>=1){
+  select(index+1,progress-1,true);
+  if(autoLight&&(index>=22||index===0))setLight(index?skies[index-16]:0,true)
+ }
  }else if(walker)walkTick(real);else if(free)fly(dt);
  render(...view(),globalTime);
  if(!ready){
@@ -320,10 +333,10 @@ function show(i=0,t=0,n=1,light=0,u=0){
  return {count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,W,H,err:G.getError()}
 }
 function init(){
- makeCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ makeCity();plantCity();buildSolids();initGPU();
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
- index=(clamp((Number(params.get('view'))||17)|0,1,paths.length)-1);
+ index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');

@@ -27,7 +27,7 @@ with sync_playwright() as pw:
         }""",enabled)
         print(result,flush=True)
         assert result['err']==result['postError']==0
-        assert result['count']==(2011998 if enabled else 177569)
+        assert result['count']==(2227764 if enabled else 177569)
         assert (result['drawnFine']>0)==enabled
         assert result['submitted']<result['count']
         shots.append(result)

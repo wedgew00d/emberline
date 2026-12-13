@@ -1,8 +1,10 @@
 // Fixed-clock tests against the city and a small set of isolated obstacles.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const src=['math','city','patina','detail','rail','habitat','stride'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const src=['math','city','patina','detail','rail','habitat','growth','stride'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
 function checks(){
- makeCity();buildSolids();
+ makeCity();plantCity();buildSolids();
+ const o=[...fieldMap.values()].flat().find(x=>x.mat===25);
+ assert.ok(o&&span(o,o.x,o.z,.1));opt.grove=false;assert.ok(!span(o,o.x,o.z,.1));opt.grove=true;
  const run={x:0,y:1,fast:true},idle={x:0,y:0},speed=r=>Math.hypot(r.vx,r.vz);
  for(let i=0;i<starts.length;i++){
   const r=newRunner(i);
@@ -67,4 +69,5 @@ function checks(){
  advanceRunner(r,{...idle,jump:true},stepTime);assert.ok(r.crouched&&r.grounded);
  console.log('OK at 24–240 Hz. Slide, brake, air momentum, buffered jump, ledge grace, focus, walls, steps and low clearance.',dist)
 }
+const opt={dense:true,grove:true};
 eval(src+'\n('+checks.toString()+')()');

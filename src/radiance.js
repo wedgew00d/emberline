@@ -5,7 +5,7 @@ let fluxKey='',fluxStats={};
 function lightGrid(nx,ny,nz,s,origin){
  const size=nx*ny*nz,base=new Uint32Array(size),cover=new Uint8Array(size);
  const direction=new Float32Array(size),rgba=new Uint8Array(size*4);
- return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:[[],[]]}
+ return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:[[],[],[]]}
 }
 function stampBlock(grid,a,off,edit){
  const {nx,ny,nz,s,origin:o,base,cover}=grid;
@@ -17,7 +17,7 @@ function stampBlock(grid,a,off,edit){
  let D=a[off+9]/s,E=a[off+10]/s,F=a[off+11]/s;
  const sx=Math.sqrt(X*X+Y*Y+Z*Z),sy=Math.sqrt(A*A+B*B+C*C),sz=Math.sqrt(D*D+E*E+F*F);
  if(!glows&&Math.max(sx,sy,sz)<.34)return;
- const leaf=m===LEAF||m===MOSS;
+ const leaf=m===LEAF||m===MOSS||m===22;
  let alpha=glows?244:Math.min(1,1.7*sx)*Math.min(1,1.7*sy)*Math.min(1,1.7*sz)*(leaf?128:255);
  if(alpha<33)return;
  const ex=.5*(abs(X)+abs(A)+abs(D)),ey=.5*(abs(Y)+abs(B)+abs(E)),ez=.5*(abs(Z)+abs(C)+abs(F));
@@ -51,7 +51,7 @@ function fillGrids(volumes){
     for(let j=0;j<3;j++)a[j]=page.f[k+j];
     for(let j=0;j<9;j++)a[3+j]=page.s[k*2+6+j]/1024;
     let n=k*4+30;a[12]=page.u[n]*65536+page.u[n+1]*256+page.u[n+2];a[13]=page.u[n+3]-128;
-    stampBlock(grid,a,0,grid.edits[1])
+    stampBlock(grid,a,0,grid.edits[cell.growth?2:1])
    }
   }
   if(grid===volumes[0]){
@@ -106,12 +106,17 @@ function solarSweep(g,sun,coarse){
 }
 // Pack outgoing diffuse radiance premultiplied by optical coverage.
 // One unit of texture brightness corresponds to four linear radiance units.
-function inject(g,light,sun,dense,coarse){
- const {nx,ny,nz,rgba,base,cover,direction:vis}=g,edits=g.edits[+dense],save=[];
- for(let k=0;k<edits.length;k+=3){
+function inject(g,light,sun,dense,coarse,grove=false){
+ const {nx,ny,nz,rgba,base,cover,direction:vis}=g,save=[];
+ // Apply the two sparse layers in order, undoing them in reverse later.
+ // Keep the two arrays in place during weather changes.
+ for(let layer=+dense;layer<=(dense&&grove?2:+dense);layer++){
+  const edits=g.edits[layer];
+  for(let k=0;k<edits.length;k+=3){
   const i=edits[k],color=edits[k+1],m=color>>>24,w=edits[k+2];
   if(cover[i]===244||w<cover[i]&&m!==BULB&&m!==LAMP)continue;
   save.push(i,base[i],cover[i]);base[i]=color;cover[i]=w
+  }
  }
  solarSweep(g,sun,coarse);
  rgba.fill(0);
@@ -126,7 +131,7 @@ function inject(g,light,sun,dense,coarse){
    occupied++;
    const c=base[i],m=c>>>24;
    let r=(c>>16&255)/255,b=(c&255)/255,a=(c>>8&255)/255;
-   const leaf=m===LEAF||m===MOSS;
+   const leaf=m===LEAF||m===MOSS||m===22;
    const wx=x+xStep>=nx||x+xStep<0?1:1-cover[i+xStep]/255;
    const wy=y+1===ny?1:1-cover[i+yStep]/255,wz=z===0?1:1-cover[i-zStep]/255;
    let facing=abs(sun[0])*wx+sun[1]*wy+abs(sun[2])*wz;
@@ -157,11 +162,11 @@ function inject(g,light,sun,dense,coarse){
  return {occupied,energy,lamps}
 }
 function relight(light,sun,dense){
- const key=opt.light+'-'+dense;
+ const key=opt.light+'-'+dense+(dense&&opt.grove?'g':'');
  if(fluxKey===key)return;
  const start=performance.now(),stats=[];
  for(let g of fields){
-  stats.push(inject(g,light,sun,dense,g===fields[1]?fields[0]:null));
+  stats.push(inject(g,light,sun,dense,g===fields[1]?fields[0]:null,opt.grove));
   let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);
   G.texSubImage3D(t,0,0,0,0,g.nx,g.ny,g.nz,G.RGBA,G.UNSIGNED_BYTE,g.rgba);
   G.generateMipmap(t)

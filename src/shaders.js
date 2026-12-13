@@ -14,14 +14,15 @@ layout(location=1) in vec3 ax;
 layout(location=2) in vec3 bx;
 layout(location=3) in vec3 cx;
 layout(location=4) in vec4 pigment;
-layout(location=5) in float cutoff;
+layout(location=5) in vec2 reach;
+#define cutoff reach.x
 uniform float detailRange;
 flat out vec3 N;
 flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float mirror,windTime,sprayTime,tideOn;
+uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
@@ -65,13 +66,22 @@ void main(){
  // A coherent gust acts on each foliage voxel. Keep its faces rigid.
  if(windTime>=0.&&abs(ink.w*255.-3.)<.1){
  float gust=sin(windTime*1.41+dot(p,vec3(.26,.14,.28)))+.38*sin(windTime*3.48+p.x*1.48-p.z*1.05);
- world.xz+=vec2(.048,.012)*gust*min(1.,.4+length(a));
+ world.xz+=breeze*vec2(.048,.012)*gust*min(1.,.4+length(a));
  }
  if(windTime>=0.&&abs(ink.w*255.-19.)<.1){
   float stalkBase=world.y>15.?16.74:world.y>9.?11.21:world.y>2.9?3.4:.48;
   float sway=smoothstep(.0,1.43,world.y-stalkBase);
   float wave=sin(dot(world.xz,vec2(1.19,.88))+windTime*1.76)+.41*sin(world.z*3.11-windTime*3.1);
-  world.xz+=sway*wave*vec2(.083,.018);
+  world.xz+=breeze*sway*wave*vec2(.083,.018);
+ }
+ if(windTime>=0.&&ink.w*255.>21.5&&ink.w*255.<24.5){
+  float id=round(ink.w*255.);
+  float speed=windTime*1.48;
+  float front=dot(world.xz,vec2(.47,.19))-speed;
+  float gust=sin(front)+.47*sin(2.37*front+.82*speed+world.z*.57);
+  float bend=id==22.?.083:id==23.?.048*reach.y/37.:.118*max(0.,world.y-(p.y-reach.y/80.));
+  world.xz+=breeze*bend*(.34+gust)*vec2(.87,.32);
+  world.y-=breeze*bend*.13*abs(gust);
  }
  // The foam bank breaks into short rising pulses rather than rigid pillars.
  if(tideOn>.5&&abs(ink.w*255.-8.)<.1&&length(a)>.23&&p.y<3.6){
@@ -360,6 +370,8 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 
 `+surfaceCode+`
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
+ bool honey=mat==22,petal=mat==23;
+ if(honey||petal||mat==24)mat=3;
  vec3 base=al*al;
  float nv=max(0.,dot(n,-rd)),nl=max(0.,dot(n,sun));
  float sh=shade(p,n)*aperture(p);
@@ -434,6 +446,14 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  nl=.125+.81*abs(dot(n,sun));
  spec=.017;
  emit+=base*vec3(1.2,1.15,.51)*solar*sh*pow(max(0.,dot(rd,sun)),5.)*.19;
+ if(honey||petal){
+  base*=honey?vec3(1.37,1.06,.93):vec3(1.18,1.03,1.11);
+  emit+=base*(ambient*.29+solar*(.043+sh*.131)*pow(sat(dot(rd,sun)),2.));
+ }
+ }else if(mat==25){
+  float veins=noise(q*vec2(8.3,.45)+noise(q*.63)*2.4);
+  base*=.36+veins*.65+pat*.23;
+  spec=.026;
  }else if(mat==7||mat==8){
  float st=mat==7?noise(vec2(q.x*3.4,(p.y+tm*10.)*.45)):noise(p.xz*2.1+tm*1.7);
  float stream=noise(vec2(q.x*1.52,p.y*.21+tm*1.98));
@@ -455,6 +475,8 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
    emit*=.57;
   }
  }
+ }else if(mat==26){
+ emit=base*vec3(4.1,6.8,1.89);
  }else if(mat==15){
  emit=base*(sh*solar*1.23+night*2.5);
  }else{

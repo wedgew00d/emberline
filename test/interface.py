@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v060.html').resolve().as_uri()
+url=Path('output/Emberline-v070.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -22,7 +22,11 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate('!opt.dense && demo.stats().count===177569 && opt.freeze')
  if w>450:p.locator('#density').click()
  else:p.keyboard.press('v')
- assert p.evaluate('opt.dense && demo.stats().count===2011998 && opt.freeze')
+ assert p.evaluate('opt.dense && demo.stats().count===2227764 && opt.freeze')
+ p.keyboard.press(',')
+ assert p.evaluate('opt.dense && !opt.grove && demo.stats().count===2011998 && opt.freeze')
+ p.keyboard.press(',')
+ assert p.evaluate('opt.grove && demo.stats().count===2227764')
  p.keyboard.press('9')
  assert p.evaluate('index===8')
  p.keyboard.press('0')
@@ -47,6 +51,16 @@ def test(w,h,mobile,cut,b):
  p.screenshot(path=f'test/menu{w}.jpg',quality=93)
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
+ p.locator('#garden summary').click()
+ p.locator('#breeze').focus()
+ p.keyboard.press('End')
+ assert p.evaluate('opt.breeze===1.75')
+ p.locator('#masterGrowth button').click()
+ assert p.evaluate('!opt.grove && buttons.lichen.disabled && buttons.fall.disabled')
+ p.locator('#forest button').nth(5).click()
+ assert p.evaluate('index===27&&opt.grove&&opt.light===2&&$("panel").hidden')
+ p.keyboard.press('g')
+ p.locator('#garden summary').click()
  p.keyboard.press("y")
  assert p.evaluate("!opt.sky")
  p.locator("#skyMode button").nth(1).click()
@@ -148,7 +162,7 @@ def test(w,h,mobile,cut,b):
  assert not errors
 with sync_playwright() as pw:
  b=launch(pw)
- for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,17)]:
+ for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,23)]:
   if sys.argv[1:] and str(w) not in sys.argv[1:]:continue
   test(w,h,m,c,b)
  b.close()

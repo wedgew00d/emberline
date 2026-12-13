@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(150000)
     errors=[]
     p.on('pageerror',lambda e:errors.append(e))
-    p.goto(Path('output/Emberline-v060.html').resolve().as_uri()+'?test&q=1&nogi')
+    p.goto(Path('output/Emberline-v070.html').resolve().as_uri()+'?test&q=1&nogi')
     for mode in ['off','on','solo','reset']:
         data=p.evaluate("""mode=>{
           opt.gi=mode==='on'||mode==='solo';
@@ -34,7 +34,7 @@ with sync_playwright() as pw:
         if mode=='off':
             assert not data['fluxKey']
         elif mode=='on':
-            assert data['fluxKey']=='0-true' and data['difference']>9000
+            assert data['fluxKey']=='0-trueg' and data['difference']>9000
         elif mode=='solo':
             assert data['cache'] and data['lit']>5000 and data['difference']>50000
         else:

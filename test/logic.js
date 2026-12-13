@@ -1,7 +1,7 @@
 // Run in node from project root. No browser or npm modules needed.
 const fs=require('node:fs'),vm=require('node:vm');
 const assert=require('node:assert/strict');
-const src=['math','city','patina','detail','rail','habitat','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+const src=['math','city','patina','detail','rail','habitat','growth','cameras'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
 const checks=`
 makeCity();
 assert.equal(count,177569);
@@ -26,7 +26,7 @@ const digest=crypto.createHash('sha256').update(Buffer.concat(baseline.sort(Buff
 assert.equal(digest,'80f5d855ec2ab8642662ee06ad9ae4cf7c61d80a2ac2155ab212ca7ba816f556');
 baseline.length=0;
 console.log({count,towers,trees,cells:bins.size,bounds});
-assert.equal(paths.length,22);
+assert.equal(paths.length,28);
 assert.equal(seed,13351254);
 assert.equal(proxyCount,478);
 assert.equal(fineCount,1834907);
@@ -35,6 +35,31 @@ let opt={dense:true};
 assert.equal(worldCount(),2011998);
 opt.dense=false;assert.equal(worldCount(),177569);
 assert.ok(measure.cells>measure.runs);
+const oldFine=fineSeed;
+plantCity();assert.equal(seed,13351254);assert.equal(fineSeed,oldFine);
+opt.dense=true;assert.equal(worldCount(),2011998);
+opt.grove=true;console.log({growthCount,total:worldCount()});
+assert.equal(worldCount(),2011998+growthCount);
+assert.equal(growthCount,215766);
+assert.equal([...craft.values()].reduce((n,c)=>n+(c.growth?c.n:0),0),growthCount);
+assert.ok(flex===0&&!growing&&grade===-1);
+for(let pins of [springs,leafPoints,bloomPoints])assert.ok(pins.length&&pins.flat().every(Number.isFinite));
+const motes=(t,l)=>{
+ let n=0,digest=0;
+ Object.assign(opt,{light:l,wind:true,breeze:1});
+ seedFlight(t,(p,a,w,h,d,c,m)=>{
+  assert.ok([w,h,d,...p,...a.flat()].every(Number.isFinite)&&Math.min(w,h,d)>=0);
+  assert.equal(m,l===2?26:15);
+  digest+=dot(p,[1,2,3])+w;++n;
+ },[0,0,0]);
+ assert.equal(n,l===2?321:475);
+ return digest
+};
+const check=motes(2.2,0);
+assert.notEqual(check,motes(2.9,0));
+assert.notEqual(check,motes(2.2,2));
+assert.equal(check,motes(2.2,0));
+assert.equal(seed,13351254);
 let packed=0;
 for(const cell of craft.values()){
  let before=packed;
@@ -43,7 +68,7 @@ for(const cell of craft.values()){
   for(let i=0;i<a.used;i+=9){
    if(!Number.isFinite(a.f[i]+a.f[i+1]+a.f[i+2]))throw Error("position");
    const id=a.u[i*4+33]-128;
-   if(id<0||id>20)throw Error("palette");
+   if(id<0||id>25)throw Error("palette");
    for(let k=2*i+6;k<i*2+15;k+=3){
     if(!(a.s[k]||a.s[k+1]||a.s[k+2]))throw Error("zero size")
    }
