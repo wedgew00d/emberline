@@ -599,7 +599,8 @@ function planShore(c,t){
  }
  if(mask[1]){
   if(mask[0])for(const cell of b.cells)for(const pt of cell.points)stamp(...pt);
-  if(opt.grove)for(const i of [-22,19])for(const d of [-1,1])for(let j=0;j<(i<0?5:3);j++){
+  if(arborMode()){for(const pt of timber.contacts)stamp(...pt)}
+  else if(opt.grove)for(const i of [-22,19])for(const d of [-1,1])for(let j=0;j<(i<0?5:3);j++){
    const x=i+d*(3.73+.335*j),z=6.89;
    stamp(x*cos(.39)-z*sin(.39),x*sin(.39)+z*cos(.39)-48,.39,.23,.17,.89)
   }

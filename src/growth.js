@@ -9,7 +9,15 @@ function spot(p){return add(origin,apply(basisM,p))}
 function twig(p,q,r,c,m,g=1){layer(g,()=>beam(p,q,r,r*.91,c,m))}
 function wobble(p,w){return [p[0]+range(-w,w),p[1]+range(-w*.45,w*.45),p[2]+range(-w,w)]}
 // Bundle of tapered, twisted bark ribs. LOD0 contains solid heartwood.
+const woodGuides=[];
 function wood(path,r,R,root=false){
+ // Preserve the voxel representation for GI probes, old editions and A/B.
+ // Only the wood calls mark flex. Grass and tassels own it in other batches.
+ const savedFlex=flex;
+ if(edition!==1){
+  woodGuides.push({pts:path.map(spot),r,R,pier:root});
+  flex=254
+ }
  let N=path.length-1,ribs=r>1.1?12:r>.33?6:r>.14?3:0;
  let angle=rand()*PI,base=pick(walnut),prev=[],prevN;
  let shades=Array.from({length:ribs},()=>tint(pick(walnut),range(.8,1.13)));
@@ -33,6 +41,7 @@ function wood(path,r,R,root=false){
    prev[k]=tip
   }
  }
+ flex=savedFlex;
 }
 // Scalloped crown: light follows the outer shell. Broken edges use smaller
 // plates; all clusters retain the same silhouette in the water and CSM.

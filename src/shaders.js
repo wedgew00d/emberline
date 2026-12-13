@@ -22,7 +22,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float newFalls,mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -67,6 +67,11 @@ void main(){
  if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
   gl_Position=vec4(2.,2.,2.,1.);return;
  }
+ // 46 marks a city-tree beam, 254 is a path retained from wood().
+ bool street=abs(ink.w*255.-46.)<.1;
+ bool guide=fine&&reach.y==254.&&(abs(ink.w*255.-25.)<.1||abs(ink.w*255.-9.)<.1);
+ if(newWood>.5&&(street||guide)){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(street)ink.w=6./255.;
  // Bit 6 marks only blocks replaced by the structural mesh. Bit 7 is LOD encoding.
  if(ink.w>.19){
   if(formed>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -422,11 +427,12 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+localCode+canopyCode+cabinCode+surfaceCode+`
+`+localCode+canopyCode+cabinCode+surfaceCode+treeLighting+`
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
+ if(mat==21&&sill>.06)return treeLight(p,n,al,rd,z,sill,edge);
  if(mat==21)return wrackLight(p,n,al,rd,edge);
  int finishID=mat>=28?mat:0;
  if(finishID!=0)mat=16;
