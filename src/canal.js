@@ -2,7 +2,7 @@
 // atmospheric in-scatter on the camera side. All coordinates are in metres.
 const canalCode=`
 uniform sampler2D bedMap,stateTex;
-uniform float causticOn,foamOn,refractOn,waveGain;
+uniform float foamOn,refractOn,waveGain;
 vec2 basinUV(vec2 p){return (p+vec2(80.,216.))/vec2(160.,320.);}
 float inBasin(vec2 p){
  vec2 edge=min(p,1.-p);

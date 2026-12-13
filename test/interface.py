@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0110.html').resolve().as_uri()
+url=Path('output/Emberline-v0120.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,25 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ p.locator('#localShots button').nth(1).click()
+ assert p.evaluate("index===35&&opt.freeze&&progress===.37&&opt.light===0&&localMode()===3")
+ p.keyboard.press('Enter')
+ assert p.evaluate("!localMode()&&opt.freeze&&useWorks()")
+ p.locator('#swapFinish').click()
+ assert p.evaluate("localMode()===3&&opt.freeze&&progress===.37")
+ p.keyboard.press('g')
+ p.locator('#localMode button').nth(1).click()
+ assert p.evaluate("localMode()===1&&!opt.spill&&opt.amb")
+ p.locator('#localMode button').nth(2).click()
+ assert p.evaluate("localMode()===2&&!opt.crevice&&opt.gi")
+ p.locator('#localPower').fill('125')
+ assert p.evaluate("opt.power===1.25&&$('localVal').textContent==='125%'")
+ p.locator('#localPower').fill('100')
+ p.locator('#lightLayers button').nth(1).click()
+ assert p.evaluate("opt.lightDebug===1&&localMode()===3")
+ p.locator('#swapFinish').click()
+ assert p.evaluate("!opt.lightDebug&&localMode()===3")
+ p.keyboard.press('g')
  p.locator('#workShots button').first.click()
  assert p.evaluate("index===34&&progress===.7&&opt.freeze&&useWorks()")
  p.keyboard.press('-')

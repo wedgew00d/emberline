@@ -2,7 +2,7 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -64,7 +64,7 @@ function use(shader,args){
  }
 }
 function quad(r,s,a){bind(r);G.disable(G.DEPTH_TEST);G.bindVertexArray(null);use(s,a);G.drawArrays(G.TRIANGLES,0,3)}
-function createTextureData(){
+function createTextureData(near){
  // Seamless random field, hardware bilinear interpolation and mip filtering.
  let ar=new Uint8Array(512*512*4);for(let i=0;i<ar.length;i++)ar[i]=rand()*256;
  noiseTex=G.createTexture();G.bindTexture(T,noiseTex);G.texImage2D(T,0,G.RGBA8,512,512,0,G.RGBA,G.UNSIGNED_BYTE,ar);G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);G.texParameteri(T,G.TEXTURE_MAG_FILTER,G.LINEAR);
@@ -82,7 +82,7 @@ function createTextureData(){
  for(let l=clamp(floor(x-w),0,255);l<Math.min(x+w,256);l++)vox[offset+l]=Math.max(vox[offset+l],v)
  }
  }
- giTex[version]=G.createTexture();let t=G.TEXTURE_3D;G.bindTexture(t,giTex[version]);G.texImage3D(t,0,G.R8,256,128,256,0,G.RED,G.UNSIGNED_BYTE,vox);G.generateMipmap(t);
+ giTex[version]=G.createTexture();let t=G.TEXTURE_3D;G.bindTexture(t,giTex[version]);G.texImage3D(t,0,version===2?G.RG8:G.R8,256,128,256,0,version===2?G.RG:G.RED,G.UNSIGNED_BYTE,version===2?twoScales(vox,near):vox);G.generateMipmap(t);
  for(let p of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T,G.TEXTURE_WRAP_R])G.texParameteri(t,p,G.CLAMP_TO_EDGE);
  G.texParameteri(t,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);G.texParameteri(t,G.TEXTURE_MAG_FILTER,G.LINEAR)
  }
@@ -218,7 +218,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- botany=uploadBotany();prepareIvy();prepareWorks();createTextureData();prepareCanal();initSky();prepareLightFields();upload();
+ botany=uploadBotany();prepareIvy();createTextureData(prepareWorks());prepareCanal();initSky();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -267,7 +267,9 @@ function render(p,look,fov,t){
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
  advanceCanal(t);
- let args={...light,organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ const power=opt.local?opt.power:0;
+ let args={...light,cellMin:pocket.min,cellExtent:pocket.size.map(s=>s*pocket.step),
+ proximity:[opt.amb&&opt.crevice?power:0,opt.spill&&(opt.gi||opt.indirect)?power*opt.gain:0,+useWorks(),opt.lightDebug],organic:+opt.organic,...airParams(t,sun),reliefOn:+(opt.ruins&&opt.dense),tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex[opt.ruins&&opt.dense?2:1],
@@ -294,6 +296,6 @@ function render(p,look,fov,t){
  let f=tar.halo[i];quad(f,blur,{inputTex:tex0,delta:i%2?[0,1/f.h]:[1/f.w,0],threshold:i?0:.53-light.night*.34});tex0=f.t[0]
  }
  }
- quad(null,display,{...args,wipe:opt.compare?opt.wipe:0,rawAlbedo:g.t[0],rawNormal:g.t[1],inputTex:dst.t[0],halo:tar.halo[1].t[0],halo2:tar.halo[3].t[0],glow:+opt.bloom,expGain:light.expGain*opt.exposure});
+ quad(null,display,{...args,inspect:opt.lightDebug?1:opt.inspect,wipe:opt.compare?opt.wipe:0,rawAlbedo:g.t[0],rawNormal:g.t[1],inputTex:dst.t[0],halo:tar.halo[1].t[0],halo2:tar.halo[3].t[0],glow:+opt.bloom,expGain:light.expGain*opt.exposure});
  previous=c;history++;frameNo++
 }

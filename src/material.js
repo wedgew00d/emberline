@@ -8,7 +8,7 @@ vec3 fresnelSchlick(float vh,vec3 f){return f+(1.-f)*fifth(1.-vh);}
 // Trowel marks, pits and chipped paint in metre-based planar UVs.
 // Band-limit height samples from the world footprint, including grazing angles.
 vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
-            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit,float sill,bool honey,bool petal,bool slender){
+            float pane,float ao,float sh,float depth,vec3 diffuse,vec3 emit,float sill,bool honey,bool petal,bool slender,float tight,vec3 bleed){
  bool iron=m==1||m==20,coat=m==10||m==11||m==17;
  bool stone=m==0||m==13,plant=m==3||m==9||m==19;
  bool window=m==2||m==4||m==14;
@@ -153,6 +153,29 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
  vec3 fg=f0+(max(vec3(gloss),f0)-f0)*rim;
  float skyOcclusion=clamp(ao+.16,0.,1.);
  vec3 indirect=env*fg*(.18+.89*gloss)*skyOcclusion;
+ if(proximity.y>0.&&depth<89.&&(iron||stone||coat)){
+  // Wide, rough reflection of the bright sky facing the canal, including
+  // a warm low-sun lobe along the upper arc of a cable. Fade in crevices.
+  float broadSky=pow(sat(.55+.45*r.y),3.);
+  float sunset=1.-smoothstep(.39,.66,sun.y);
+  float band=pow(sat(dot(r,normalize(sun+vec3(0.,.41,0.)))),4.);
+  float spread=smoothstep(-.19,.79,n.y+.2*dot(n,sun));
+  float rimLight=pow(1.-nv,2.)*sat(.34+.66*n.y);
+  float mask=(1.-smoothstep(29.,89.,depth))*(1.-tight)*smoothstep(.026,.69,ao);
+  float sparkle=.54+.78*pores+nearMask*(.58*micro-.21);
+  float access=mask*proximity.y*mix(.66,1.,sh)*sparkle;
+  vec3 wrap=solar*(spread*.093+band*.122+rimLight*.16)*(.37+.86*sunset);
+  vec3 skyReturn=ambient*vec3(1.3,1.08,.87)*(.26+broadSky*.75);
+  vec3 weight=iron?vec3(.111,.081,.061):coat?vec3(.038):vec3(.015);
+  vec3 glint=(wrap+skyReturn)*weight*access*(.42+.97*gloss)*(slender?.78:1.);
+  if(slender){
+   float crown=smoothstep(.59,.99,n.y+.15*dot(n,sun));
+   float edgeRay=sat(dot(geom,sun)*.45+.55);
+   glint+=solar*vec3(.135,.113,.067)*crown*sunset*access*(.34+.66*edgeRay);
+  }
+  indirect+=glint+bleed*fg*(.26+.59*gloss);
+  indirect*=1.-tight*.54;
+ }
  // The inert body colour and its coating respond differently at grazing angles.
  vec3 color=base*diffuse*(1.-metal*.69)*(1.-.64*F)+emit;
  color+=direct*(plant?.41:1.)+indirect*(plant?.53:1.);

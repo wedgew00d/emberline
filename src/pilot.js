@@ -66,6 +66,7 @@ function walkKey(e){
  return true
 }
 function choosePass(id,hint=false){
+ opt.lightDebug=0;
  if(opt.inspect)debugSurface(0);
  opt.gi=id!==0;opt.indirect=id===2;history=0;
  sync();

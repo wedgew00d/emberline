@@ -350,6 +350,43 @@ void main(){
 `;
 const works={groups:[],stats:{},triangles:0,calls:0};
 function useWorks(){return opt.formed&&opt.dense&&opt.ruins}
+// Nearby beams and a distant facade can share the same large batch. Keep
+// triangle order and all LOD distances for comparisons. Coalesce the visible
+// blocks into at most two indexed draws by cutting out the largest void.
+function workBounds(data,indices){
+ const xyz=new Float32Array(data.buffer,data.byteOffset,data.byteLength/4);
+ const parts=[],stride=3*512;
+ for(let start=0;start<indices.length;start+=stride){
+  const end=Math.min(indices.length,start+stride);
+  let a=Infinity,b=Infinity,c=Infinity,d=-Infinity,e=-Infinity,f=-Infinity;
+  for(let j=start;j<end;j++){
+   let k=indices[j]*7,x=xyz[k],y=xyz[k+1],z=xyz[k+2];
+   a=Math.min(a,x);b=Math.min(b,y);c=Math.min(c,z);
+   d=Math.max(d,x);e=Math.max(e,y);f=Math.max(f,z)
+  }
+  parts.push({start,end,x:(a+d)*.5,y:(b+e)*.5,z:(c+f)*.5,dx:(d-a)*.5,dy:(e-b)*.5,dz:(f-c)*.5})
+ }
+ return parts
+}
+function workFrustum(c){
+ const [x,y,z]=c.b,a=c.tan[0]*1.012,b=c.tan[1]*1.012;
+ const planes=[z,add(mul(z,a),x),sub(mul(z,a),x),add(mul(z,b),y),sub(mul(z,b),y)];
+ return planes.map(n=>[...n,dot(n,c.eye)-.003,...n.map(abs)])
+}
+function visibleRanges(parts,planes){
+ let first=-1,last=-1,gap=3072,stop=0,resume=0;
+ outer:for(const b of parts){
+  for(const v of planes){
+   const far=b.x*v[0]+b.y*v[1]+b.z*v[2]+b.dx*v[4]+b.dy*v[5]+b.dz*v[6];
+   if(far<v[3])continue outer
+  }
+  if(first===-1)first=b.start;
+  else if(b.start-last>gap){gap=b.start-last;stop=last;resume=b.start}
+  last=b.end
+ }
+ if(first<0)return [];
+ return resume?[first,stop,resume,last]:[first,last]
+}
 function prepareWorks(){
  const {groups,stats}=structuralGeometry(worksPlan);works.stats=stats;
  works.main=createProgram(workVert,workFrag);
@@ -363,10 +400,11 @@ function prepareWorks(){
   G.vertexAttribPointer(1,4,G.BYTE,true,28,12);
   G.vertexAttribPointer(2,4,G.UNSIGNED_BYTE,true,28,16);
   G.vertexAttribPointer(3,2,G.FLOAT,false,28,20);
-  works.groups.push({vao,n:indices.length,center,radius,lod})
+  works.groups.push({vao,n:indices.length,center,radius,lod,parts:workBounds(data,indices)})
  }
  G.bindVertexArray(null);
- for(let a of Object.values(worksPlan))a.length=0
+ for(let a of Object.values(worksPlan))a.length=0;
+ return tracePocket(groups)
 }
 function drawWorks(c,shadow,reflection=false){
  const screen=!shadow&&!reflection;
@@ -374,7 +412,8 @@ function drawWorks(c,shadow,reflection=false){
  if(!useWorks())return;
  const [x,y,z]=c.b,[tx,ty]=c.tan,range=shadow?1:rangeFactor(c);
  use(shadow?works.shadow:works.main,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,weather:noiseTex});
- for(let {vao,n,center,radius,lod} of works.groups){
+ const planes=shadow?null:workFrustum(c);
+ for(let {vao,n,center,radius,lod,parts} of works.groups){
   const v=sub(center,c.eye),d=dot(v,z);
   if(shadow){
    if(lod>1||shadow>1&&lod||abs(dot(v,x))>tx+radius||abs(dot(v,y))>ty+radius)continue
@@ -382,8 +421,14 @@ function drawWorks(c,shadow,reflection=false){
    if(d+radius<=0||abs(dot(v,x))>tx*d+radius*Math.hypot(1,tx)||abs(dot(v,y))>ty*d+radius*Math.hypot(1,ty))continue;
    if(lod&&Math.hypot(...v)>radius+range*(lod===1?109:38)*(reflection?.65:1))continue
   }
-  G.bindVertexArray(vao);G.drawElements(G.TRIANGLES,n,G.UNSIGNED_INT,0);
-  if(screen){calls++;works.calls++;works.triangles+=n/3}
+  const ranges=shadow?[0,n]:visibleRanges(parts,planes);
+  if(!ranges.length)continue;
+  G.bindVertexArray(vao);
+  for(let j=0;j<ranges.length;j+=2){
+   const size=ranges[j+1]-ranges[j];
+   G.drawElements(G.TRIANGLES,size,G.UNSIGNED_INT,ranges[j]*4);
+   if(screen){calls++;works.calls++;works.triangles+=size/3}
+  }
  }
  G.bindVertexArray(null)
 }

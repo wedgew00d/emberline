@@ -390,8 +390,9 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+surfaceCode+`
+`+localCode+surfaceCode+`
 uniform float organic;
+float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  bool slender=mat==27;if(slender)mat=1;
  bool honey=mat==22,petal=mat==23;
@@ -534,6 +535,41 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  if(z<255.)ao*=ssao(p-eye,n,z);
  #endif
  }
+ float tight=0.;
+ vec3 bleed=vec3(0.);
+ float detail=1.-smoothstep(29.,89.,z);
+ bool solid=mat==0||mat==1||mat==10||mat==11||mat==13||mat==16||mat==17||mat==20||mat==25;
+ if(solid&&detail>.001&&(proximity.x+proximity.y)>.001){
+  vec4 closeLight=vec4(0.);
+  #ifndef MIRROR
+  closeLight=nearby(p,n,z);
+  #endif
+  float occlusion=pocketCover(p,n,z);
+  tight=clamp((closeLight.a*1.75+occlusion*.65)*detail*proximity.x,0.,.82);
+  // Preserve open edges and direct sunlight. Occlude broad, diffuse
+  // illumination more than the screened return on opposing surfaces.
+  ao*=1.-tight*.87;
+  if(proximity.y>0.){
+   // Ambient transfer under the deck. Use the local flux to tint the
+   // open faces, and the actual canal cells for the first wet courses.
+   vec3 at=(p+n*.42-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
+   vec3 rail=textureLod(railFlux,at,1.75).rgb*gridEdge(at)*4.;
+   float access=ao*(1.-tight)*(1.-.74*sh*nl);
+   vec3 low=rail*vec3(1.12,.87,.72)*.88;
+   low+=ambient*vec3(.72,.55,.38)*(.33+.56*sat(n.y+.24));
+   if(p.y<5.&&p.y>0.&&tideOn>.5){
+    vec2 bank=p.xz+n.xz*(1.34+p.y*.33);
+    vec3 st=vec3((bank.x+160.)/320.,.5/96.,(bank.y+228.)/320.);
+    vec3 pool=textureLod(cityFlux,st,.33).rgb*4.;
+    float wet=smoothstep(.058,.169,pool.g)*smoothstep(.018,.083,pool.b-pool.r*.55);
+    float caust=caustic(bank+p.y*.74,tm,p.y*.51)*causticOn;
+    low+=pool*vec3(.18,.77,.715)*wet*exp(-p.y*.84)*(.6+2.8*caust)*(.89-.69*n.y);
+   }
+   bleed=(closeLight.rgb*4.8*(1.-tight*.73)+low*access)*detail*proximity.y;
+   bleed/=1.+.67*max(bleed.r,max(bleed.g,bleed.b));
+  }
+ }
+ if(proximity.w>.5)return proximity.w<1.5?vec3(1.-tight):sqrt(max(vec3(0.),bleed*2.));
  vec3 bounce=mix(vec3(.64,.77,.68),vec3(1.05),sat(n.y*.54+.49));
  float skyLight=.66+.36*n.y;
  vec3 diffuse=ambient*bounce*(skyLight*ao)+solar*(nl*sh*.55+.009*ao*max(0.,n.x+.43));
@@ -560,6 +596,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
   gi=bounceLight(p,n,ao,sh,mat);
   // Thin leaves transmit the filtered warm return from the far side.
   if(mat==3||mat==19)gi+=vec3(.22,.172,.067)*solar*giGain*sh*pow(sat(dot(rd,sun)),5.)*.071;
+  gi=gi*(1.-tight*.61)+bleed;
   diffuse+=gi;
  }
  if(organic>.5&&(mat==3||mat==19)){
@@ -576,7 +613,8 @@ float sig=length(p-vec3(1.67,16.,60.7));
   else base*=vec3(.87,.83,.79);
  }
  if(giOnly>.5)return gi*base*2.6;
- if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender);
+ diffuse*=1.-tight*(.38-.23*sh*nl);
+ if(pbrOn>.5)return finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
  vec3 color=base*diffuse+emit;
  color+=spec*(pow(rs,mat==4?180.:34.)+.03)*solar*sh*nl;
  color+=glass*(ambient*vec3(.48,.75,.95)*(.33+sat(refl.y))*(.24+pow(1.-nv,3.))*ao+pow(rs,240.)*solar*sh*.68);
@@ -672,6 +710,7 @@ void main(){
  int token=int(al.a*255.+.5);
  col=surf(p,rd,normalize(n.xyz*2.-1.),al.rgb,token&31,n.w,z,float(token>>5)/7.);
  }
+ if(proximity.w>.5){outC=packColor(air||p.y<=.001?vec3(proximity.w<1.5?1.:0.):col,1.);return;}
  if(inspect>.5){outC=packColor(air||p.y<=.001?vec3(.014,.022,.03):col,1.);return;}
  if(giOnly>.5){outC=packColor(air?vec3(.001):col,1.);return;}
  #ifdef MIRROR

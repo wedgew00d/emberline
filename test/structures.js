@@ -45,6 +45,32 @@ function check(){
    assert.equal(data[28*a+19],data[28*c+19])
   }
  }
+ // For all tour views check that no vertex inside the entire frustum was
+ // culled. Draw order, step alignment and the two-range bound are invariant.
+ const groups=mesh.groups.map(g=>({...g,parts:workBounds(g.data,g.indices)}));
+ for(let j=0;j<paths.length;j++){
+  let [eye,aim,fov]=pose(j,.5,16/9);
+  let y=Math.tan(fov*PI/360);
+  let planes=workFrustum({eye,b:basis(norm(sub(aim,eye))),tan:[y*16/9,y]});
+  let omitted=0;
+  for(let {indices,data,parts} of groups){
+   const ranges=visibleRanges(parts,planes);
+   assert.ok([0,2,4].includes(ranges.length));
+   const v=new Float32Array(data.buffer);
+   for(let i=0;i<ranges.length;i++)assert.ok(ranges[i]%3===0&&ranges[i]<=indices.length&&(!i||ranges[i]>ranges[i-1]));
+   for(let p of parts){
+    if((p.start>=ranges[0]&&p.end<=ranges[1])||(p.start>=ranges[2]&&p.end<=ranges[3]))continue;
+    omitted+=p.end-p.start;
+    const plane=planes.find(t=>p.x*t[0]+p.y*t[1]+p.z*t[2]+p.dx*t[4]+p.dy*t[5]+p.dz*t[6]<t[3]);
+    assert.ok(plane);
+    for(let i=p.start;i<p.end;i++){
+     let k=indices[i]*7;
+     assert.ok(v[k]*plane[0]+v[k+1]*plane[1]+v[k+2]*plane[2]<=plane[3]+1e-6)
+    }
+   }
+  }
+  assert.ok(omitted>0)
+ }
  // Test the new swept solids as well as their voxel counterparts. Bound
  // candidate triangles against the whole camera segment before sampling.
  for(let shot of [34,35]){
