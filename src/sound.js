@@ -1,0 +1,48 @@
+// The air, water and distant railway bell use an audio-rate noise buffer and resonators.
+let audio=null,audible=false;
+function soundSystem(ac=new AudioContext()){
+ const master=ac.createGain();
+ const buf=ac.createBuffer(2,ac.sampleRate*5,ac.sampleRate);
+ for(let i=0;i<2;i++){let s=buf.getChannelData(i);for(let k=0;k<s.length;k++)s[k]=Math.random()*2-1}
+ master.gain.value=0;master.connect(ac.destination);
+ function band(freq,width,pitch){
+ let s=ac.createBufferSource(),f=ac.createBiquadFilter(),gain=ac.createGain();
+ s.buffer=buf;s.loop=true;s.playbackRate.value=pitch;
+ f.type='bandpass';f.frequency.value=freq;f.Q.value=width;
+ gain.gain.value=0;s.connect(f);f.connect(gain);gain.connect(master);s.start();
+ return gain.gain
+ }
+ const air=band(145,.57,.72),foam=band(1050,.25,.92),pour=band(4350,.68,1.12),train=band(67,2.44,.51);
+ const echo=ac.createDelay(2),feedback=ac.createGain(),tone=ac.createBiquadFilter();
+ echo.delayTime.value=.667;feedback.gain.value=.37;tone.frequency.value=1240;
+ echo.connect(feedback);feedback.connect(tone);tone.connect(echo);tone.connect(master);
+ function ring(freq,t,v,life){
+ let s=ac.createOscillator(),g=ac.createGain();s.frequency.value=freq;
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.034);g.gain.exponentialRampToValueAtTime(.00001,t+life);
+ s.connect(g);g.connect(master);g.connect(echo);s.start(t);s.stop(t+life+.1)
+ }
+ let next=0,step=0;
+ function refresh(p,t,now=ac.currentTime){
+ const reach=Math.min(...mistSources.map(m=>Math.hypot(p[0]-m[0],p[1]-.2*m[2],p[2]-m[1])));
+ air.setTargetAtTime(.23+.042*sin(t*.57)+.08*clamp(p[1]/100),now,.91);
+ foam.setTargetAtTime(.022+.14*Math.exp(-reach/30)+.022*Math.exp(-p[1]*.37),now,.63);
+ pour.setTargetAtTime(opt.light===3?.11:.006+.041*Math.exp(-reach*.038),now,.58);
+ train.setTargetAtTime(.16+.12*cos(.42*t),now,.95);
+ if(now>=next){
+ const f=[293.665,440,329.63,220,440,392,293.665,246.94][step++%8];
+ for(let [m,v,life] of [[1,.029,7.6],[2.005,.014,4.9],[2.98,.004,3.8],[4.125,.0028,1.7]])ring(f*m,now+.07,v,life);
+ if(step%2===0)ring(f*.5,now+.53,.012,9.2);
+ next=now+([3.2,8.4,5.1,14.8][step%4]);
+ }
+ }
+ return {ac,refresh,master}
+}
+async function setAudio(flag){
+ if(flag&&!audio)audio=soundSystem();
+ if(!audio)return;
+ audible=flag;
+ if(flag)await audio.ac.resume();
+ audio.master.gain.setTargetAtTime(flag?.67:0,audio.ac.currentTime,.23);
+ if(!flag)setTimeout(()=>{if(!audible)audio.ac.suspend()},1300);
+ sync()
+}

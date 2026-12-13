@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0b1315">
+<title>EMBERLINE　水没線　v0.1.0</title>
+<style>
+:root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;user-select:none;overscroll-behavior:none}
+#scene,#boot,.screen{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#scene{cursor:grab;outline:0}#scene:active{cursor:grabbing}
+.screen{pointer-events:none;transition:opacity .7s;opacity:1;background:linear-gradient(180deg,#020a0f66,transparent 17%,transparent 72%,#02070988)}
+.overlay{position:fixed;top:calc(22px + env(safe-area-inset-top));left:max(var(--pad),env(safe-area-inset-left));right:max(var(--pad),env(safe-area-inset-right));bottom:calc(23px + env(safe-area-inset-bottom));pointer-events:none}
+header,footer,.row,.brand,.nav,.tools,.line,.where{display:flex;align-items:center}
+header,footer,.line{justify-content:space-between}
+.brand{gap:12px;text-shadow:0 1px 14px #0006}
+.brand svg{height:31px;width:32px;color:var(--ember)}
+.word{font-size:17px;font-weight:600;letter-spacing:.28em}
+.ja{font-size:10px;letter-spacing:.49em;opacity:.84;margin-top:1px}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0}
+button{border:0;color:inherit;font:inherit;background:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:42px;min-height:42px;padding:0 10px;transition:color .2s,background-color .2s,border-color .2s;border-radius:5px;pointer-events:auto;touch-action:manipulation}
+button:hover,button:focus-visible{background:#f7f3e51a;color:#fff;outline:0}
+button:focus-visible{box-shadow:0 0 0 1px var(--ember) inset}
+button[aria-pressed=true]{color:var(--ember)}
+.tools,.nav{pointer-events:auto;background:#08121670;backdrop-filter:blur(11px);border:1px solid #f5fffb26;border-radius:8px;padding:3px;gap:1px}
+.tools i,.nav i{width:1px;height:18px;background:#fff3;margin:0 4px}
+#lightBtn{font-size:12px;letter-spacing:.15em}
+#lightBtn svg{color:var(--ember)}
+footer{position:absolute;left:0;bottom:25px;right:0;gap:16px;align-items:flex-end}
+.where{gap:16px;text-shadow:0 2px 10px #000b}
+#num{font:300 42px/1 "Helvetica Neue",Arial;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+#mode{font:600 10px/1.6 system-ui;letter-spacing:.19em;color:var(--ember)}
+#place{font-weight:500;font-size:clamp(15px,1.46vw,22px);letter-spacing:.13em}
+#play{color:var(--ember)}
+#play svg{width:23px;height:23px}
+#segments{position:absolute;bottom:-7px;left:0;right:0;display:flex;gap:7px}
+#segments button{display:block;min-width:0;flex:1;min-height:19px;position:relative;padding:0;border-radius:0;background:none}
+#segments span,#segments b{position:absolute;top:9px;height:2px;width:100%;background:#eef8f351;left:0}
+#segments b{background:var(--ember);transform-origin:left;transform:scaleX(0)}
+#segments button.chosen span{background:#fff9}
+#segments button:hover span{background:#fff;height:3px}
+body.sleep #scene{cursor:none}
+body.sleep .screen,body.hidden .screen,body.loading .screen,body.panel .screen,body.hidden #stats{opacity:0;pointer-events:none}
+body.sleep .screen *,body.hidden .screen *,body.loading .screen *,body.panel .screen *{pointer-events:none!important}
+[hidden]{display:none!important}
+#panel{position:fixed;right:max(15px,env(safe-area-inset-right));top:calc(14px + env(safe-area-inset-top));width:min(358px,calc(100vw - 30px));max-height:calc(100% - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;padding:17px 21px 19px;border:1px solid #deeee52e;border-radius:11px;background:#091418ed;box-shadow:0 22px 80px #0004;backdrop-filter:blur(20px);scrollbar-width:thin;overscroll-behavior:contain}
+h2,h3,p{margin:0}h2{font-size:16px;letter-spacing:.16em;font-weight:600}h3{color:var(--muted);font-size:11px;letter-spacing:.14em;margin:15px 0 7px}
+#panel .line{font-size:13px;min-height:37px}
+#panel .line+ .line{border-top:1px solid #a4c0ba1f}
+#panel .selects{display:grid;gap:5px;grid-template-columns:repeat(3,1fr)}
+#panel #lights{grid-template-columns:repeat(4,1fr)}
+#panel #jump{grid-template-columns:repeat(2,1fr)}
+.selects button{background:#b7d8d50b;border:1px solid #a4c0ba1c;min-height:35px;font-size:12px;letter-spacing:.04em;padding:0 6px}
+.selects button:hover{background:#b7d8d522}
+.selects button[aria-pressed=true]{border-color:#ffb06277;background:#d68c3e19}
+#jump button{justify-content:flex-start;gap:9px;letter-spacing:.01em}
+#jump small{color:#9baaa8;font-size:10px;font-variant-numeric:tabular-nums}
+#jump button[aria-pressed=true] small{color:var(--ember)}
+.toggle{font-size:11px;color:#8ea09e;min-height:35px;letter-spacing:.11em}
+.toggle:after{display:block;content:"";width:25px;height:13px;border-radius:13px;background:radial-gradient(circle at 7px 50%,#8ea09e 4px,transparent 5px),#d3e0db23}
+.toggle[aria-pressed=true]:after{background:radial-gradient(circle at 18px 50%,var(--ember) 4px,transparent 5px),#b265322e}
+input[type=range]{max-width:138px;accent-color:var(--ember)}
+.desc{font-size:11.5px;color:#b5c6c5;line-height:1.9;letter-spacing:.02em}
+#stats,#msg{position:fixed;pointer-events:none;padding:8px 12px;border-radius:5px;background:#031013be;font:12px/1.6 ui-monospace,monospace;white-space:pre;z-index:3}
+#stats{left:var(--pad);top:calc(93px + env(safe-area-inset-top))}
+#msg{left:50%;transform:translateX(-50%);bottom:26%;max-width:95%;font:13px/1.5 sans-serif;white-space:normal}
+#boot{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#1e3439,#091215 80%);z-index:5;transition:opacity .85s;pointer-events:none}
+body:not(.loading) #boot{opacity:0}
+#boot b{display:block;color:var(--ember);font-size:26px;letter-spacing:.3em;font-weight:500}
+#boot em{display:block;font-size:12px;letter-spacing:.19em;font-style:normal;color:#c5d3cf;margin-top:13px}
+#boot div{max-width:80vw;text-align:center;overflow-wrap:anywhere}
+#boot div:after{content:"";display:block;margin:24px auto;width:40px;height:1px;background:var(--ember);animation:pulse 1s ease-in-out alternate infinite}
+@keyframes pulse{from{opacity:.1}to{opacity:1;transform:scaleX(2)}}
+#stick{position:fixed;pointer-events:none;border:1px solid #fffc;border-radius:100%;width:86px;height:86px;background:#02141753;transform:translate(-50%,-50%)}
+#stick div{position:absolute;inset:31px;border-radius:50%;background:#ffcb8a}
+#fly{display:none}
+@media (pointer:coarse){
+ body.free #fly{display:flex;flex-direction:column;position:absolute;right:0;top:36%;background:#0d161b85;border:1px solid #fff3;border-radius:9px;pointer-events:auto}
+ #fly button{touch-action:none}
+}
+@media (max-width:700px),(max-height:500px){
+ :root{--pad:16px}
+ .overlay{top:calc(12px + env(safe-area-inset-top));bottom:calc(13px + env(safe-area-inset-bottom))}
+ .brand{gap:7px}.brand svg{width:25px;height:25px}.word{font-size:13px;letter-spacing:.22em}.ja{font-size:8px}
+ .nav,.tools{padding:1px;gap:0}
+ button{min-height:39px;min-width:37px;padding:0 7px}
+ .tools i,.nav i{margin:0 1px}
+ #num{font-size:32px}#mode{font-size:9px}#place{font-size:14px}
+ .where{gap:11px}
+ footer{bottom:20px}#lightBtn{font-size:11px;letter-spacing:.02em}
+ svg{width:18px;height:18px}#stats{top:69px}
+}
+@media (max-width:550px){
+ #lightBtn span{display:none}footer{align-items:flex-start;flex-direction:column;gap:14px}.nav{align-self:stretch;justify-content:space-around}.nav button{flex:1;min-height:45px}
+ .screen{background:linear-gradient(180deg,#02091070,transparent 23%,transparent 65%,#030d10aa)}
+ .selects button{font-size:11px}#panel{padding:13px}
+}
+@media (max-width:365px){.brand svg{display:none}.tools button{min-width:33px;padding:0 6px}}
+#wipe{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);cursor:ew-resize;border-radius:24px;border:1px solid #ffe1c0;background:#081418d9;touch-action:none;z-index:1;min-width:42px;min-height:42px;font:18px/1 system-ui;letter-spacing:2px;padding:0}
+#wipe:before,#wipe:after{font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.1em;position:absolute;top:-35px;padding:4px 7px;border-radius:4px;color:#fff;background:#091418ae;pointer-events:none}
+#wipe:before{content:'BASE';right:32px}
+#wipe:after{content:'FINAL';left:32px}
+body.panel #wipe,body.hidden #wipe{display:none}
+body.sleep:not(.hidden):has(#wipe:not([hidden])) #scene{cursor:grab}
+</style>
+</head>
+<body class="loading">
+<canvas id="scene" aria-label="水没した廃墟都市のリアルタイム3Dビュー" tabindex="0"></canvas>
+<div id="boot"><div><b>EMBERLINE</b><em id="status">水没線　都市を生成中</em></div></div>
+<div class="screen"><div class="overlay">
+<header>
+<div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>
+<div><div class="word">EMBERLINE</div><div class="ja">水没線</div></div></div>
+<div class="tools">
+<button id="lightBtn" title="光と天候を切り替え　L"></button><i></i>
+<button id="sound" title="環境音　M" aria-label="環境音"></button>
+<button id="full" title="全画面　F" aria-label="全画面"></button>
+<button id="settings" title="ビューと描画設定　G" aria-label="ビューと描画設定"></button>
+</div></header>
+<footer>
+<div class="where"><div id="num">01</div><div><div id="mode">AUTO TOUR</div><div id="place"></div></div></div>
+<div class="nav">
+<button id="prev" title="前の視点　←" aria-label="前の視点"></button>
+<button id="play" title="自動巡回を停止・再開　Space"></button>
+<button id="next" title="次の視点　→" aria-label="次の視点"></button><i></i>
+<button id="free" title="自由飛行　WASD / QE" aria-label="自由飛行"></button>
+<button id="photo" title="写真を保存　P" aria-label="写真を保存"></button>
+</div></footer>
+<div id="segments"></div><div id="fly"><button id="rise" aria-label="上昇"></button><button id="sink" aria-label="下降"></button></div>
+</div></div>
+<div id="stick" hidden><div></div></div>
+<button id="wipe" title="ドラッグで比較　ダブルクリックで終了" aria-label="配色と最終描画を比較" hidden>‹ ›</button>
+<div id="stats" hidden></div><div id="msg" role="status" hidden></div>
+<aside id="panel" hidden aria-label="ビューと描画設定">
+<div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>視点</h3><div class="selects" id="jump"></div>
+<h3>光と天候</h3><div class="selects" id="lights"></div>
+<h3>画質</h3><div class="selects" id="qualities"></div>
+<div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
+<div id="switches"></div>
+<h3>操作</h3>
+<p class="desc" id="help"></p>
+<div class="line"><span class="desc">EMBERLINE　v0.1.0</span><button id="reset">初期視点へ</button></div>
+</aside>
+<script>
+window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
+/*MAIN*/
+</script>
+</body></html>

@@ -1,0 +1,251 @@
+const icons={
+ sky:'<circle cx="12" cy="11" r="5"/><path d="M2 18h20M5 21h14M12 1v2M2 11h2M20 11h2M5 4l1.5 1.5M19 4l-1.5 1.5"/>',
+ sun:'<circle cx="12" cy="12" r="5"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3M4 4l2 2M18 18l2 2M4 20l2-2M18 6l2-2"/>',
+ moon:'<path d="M20 15A9 9 0 0 1 9 3a9.1 9.1 0 1 0 11 12Z"/><path d="M17 3v6M14 6h6"/>',
+ rain:'<path d="M7 15a5 5 0 0 1-1-10 7 7 0 0 1 12 2 4 4 0 0 1 0 8M10 13l-2 5M15 13l-3 8M18 17l-1 3"/>',
+ settings:'<path d="M3 7h3M11 7h10M3 17h10M18 17h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+ full:'<path d="M3 9V4h6M15 4h6v5M21 15v5h-6M9 20H3v-5"/>',
+ play:'<path d="M7 4 20 12 7 20Z" stroke-width=".7" fill="currentColor"/>',
+ pause:'<path d="M8.5 5.2v13.6M15.5 5.2v13.6" stroke-width="3.3"/>',
+ next:'<path d="m8 5 7 7-7 7"/>',prev:'<path d="m16 5-7 7 7 7"/>',
+ photo:'<path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/>',
+ sound:'<path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>',
+ mute:'<path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="m16 10 5 5m-5 0 5-5"/>',
+ free:'<path d="m21 3-7.4 18-3.1-7.4L3 10.4Z"/>',close:'<path d="M5 5l14 14m0-14L5 19"/>',
+ rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
+};
+const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
+const names=['夕照','晴天','月夜','雨天'],qualityNames=['軽量','標準','最高'];
+const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
+let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
+let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
+let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
+const duration=15,buttons={},options={compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
+function notify(s,time=2400){
+ clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
+ msgTimer=setTimeout(()=>$('msg').hidden=true,time)
+}
+function awake(){
+ body.classList.remove('sleep');clearTimeout(hideTimer);
+ hideTimer=setTimeout(()=>{if(!body.classList.contains('panel')&&!touches.size&&!matchesControl())body.classList.add('sleep')},4400)
+}
+function matchesControl(){return !mobile&&!!document.querySelector("button:hover")}
+function resetKeys(){keys.clear();touches.clear();joy=[0,0];joyID=null;stick.hidden=true;velocity=[0,0,0]}
+function panel(on){
+ body.classList.toggle('panel',on);$('panel').hidden=!on;resetKeys();awake()
+}
+function toggleHidden(){
+ panel(false);body.classList.toggle('hidden');
+ if(body.classList.contains('hidden'))notify(mobile?'タップで操作を表示':'H で操作を表示',1500)
+}
+function press(node,v){node.setAttribute('aria-pressed',String(!!v))}
+function sync(){
+ $('num').textContent=String(index+1).padStart(2,'0');
+ $('place').textContent=free?'自由飛行':paths[index][0];
+ $('mode').textContent=opt.freeze?'TIME LOCK':free?'FREE CAMERA':playing?'AUTO TOUR':'CAMERA HOLD';
+ $('play').innerHTML=svg(playing?'pause':'play');$('play').setAttribute('aria-label',playing?'自動巡回を止める':'自動巡回を再開');
+ $('lightBtn').innerHTML=svg(['sky','sun','moon','rain'][opt.light])+'<span>'+names[opt.light]+'</span>';
+ $('lightBtn').setAttribute('aria-label',names[opt.light]+'　光と天候を切り替え');
+ $('sound').innerHTML=svg(audible?'sound':'mute');press($('sound'),audible);
+ press($('free'),free);body.classList.toggle('free',free);
+ $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
+ for(let k in buttons)press(buttons[k],opt[k]);
+ for(let [id,n] of [['lights',opt.light],['qualities',opt.quality],['jump',free?-1:index]]){
+ Array.from($(id).children).forEach((e,i)=>press(e,i==n))
+ }
+ Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
+}
+function select(i,u=0,play=playing){
+ index=(i+paths.length)%paths.length;free=false;progress=u;history=0;playing=play;resetKeys();sync()
+}
+function toggleRun(){if(opt.freeze){opt.freeze=false;select(index,progress,true);return}if(free)select(index,progress,true);else{playing=!playing;sync()}}
+let resumeAfterFreeze=false;
+function freeze(){
+ if(opt.freeze){opt.freeze=false;if(resumeAfterFreeze&&!free)playing=true}
+ else{resumeAfterFreeze=playing;opt.freeze=true;playing=false}
+ history=0;sync()
+}
+function compare(){
+ opt.compare=!opt.compare;
+ if(opt.compare){$('wipe').style.left='50%';opt.wipe=.5;panel(false)}
+ sync()
+}
+function enterFree(hint=false){
+ if(free)return;
+ const [p,q,F]=pose(index,progress),v=norm(sub(q,p));
+ eye=p;fov=F;direction=Math.atan2(v[0],-v[2]);elev=Math.asin(v[1]);playing=false;free=true;sync();
+ if(hint)notify(mobile?'左をドラッグで移動　右で視点操作':'ドラッグで視点操作　WASD で移動　Q / E で昇降',3400)
+}
+function aim(){return [sin(direction)*cos(elev),sin(elev),-cos(direction)*cos(elev)]}
+function fly(dt){
+ let fw=aim(),rt=[cos(direction),0,sin(direction)];
+ const axis=(a,b)=>Number(keys.has(a))-Number(keys.has(b));
+ let speed=keys.has('ShiftLeft')||keys.has('ShiftRight')?52:keys.has('KeyZ')?2.5:12;
+ const dir=add(mul(fw,axis('KeyW','KeyS')-joy[1]),mul(rt,axis('KeyD','KeyA')+joy[0]));
+ dir[1]+=axis('KeyE','KeyQ');
+ velocity=mix3(velocity,mul(dir,speed/Math.max(1,Math.hypot(...dir))),1-Math.exp(-dt*11));
+ eye=add(eye,mul(velocity,dt));eye[1]=clamp(eye[1],.62,535);eye[0]=clamp(eye[0],-810,810);eye[2]=clamp(eye[2],-938,705)
+}
+function view(){return free?[eye,add(eye,aim()),fov]:pose(index,progress)}
+function setLight(i){opt.light=(i+4)%4;history=0;sync()}
+function fit(){
+ let r=Math.min(devicePixelRatio,[1,1.5,2][opt.quality]),cap=[930000,2230000,5250000][opt.quality];
+ let f=Math.min(sqrt(cap/Math.max(1,innerWidth*innerHeight)),r,4096/Math.max(innerWidth,innerHeight))*scale;
+ let w=Math.max(2,Math.floor(innerWidth*f)),h=Math.max(2,Math.floor(innerHeight*f));
+ if(w!=W||h!=H||target.level!==opt.quality){resize(w,h);target.level=opt.quality}
+ low=high=0
+}
+function quality(i){opt.contact=i>0;opt.quality=i;scale=1;opt.adaptive=i!==2;fit();sync()}
+function report(dt){
+ ms+=dt;samples++;
+ if(ms<.8)return;
+ fps=samples/ms;ms=0;samples=0;
+ $('stats').textContent=fps.toFixed(1)+' fps   '+W+' × '+H+'   '+(fp?'HDR':'RGB8')+'\n'+rendered.toLocaleString()+' instances · '+qualityNames[opt.quality]+' '+Math.round(scale*100)+'%\n'+(free?eye:previous.eye).map(x=>x.toFixed(1)).join('   ')+' m';
+ if(opt.adaptive&&frameNo>22){
+ low=fps<32?low+1:0;high=fps>54?high+1:0;
+ if(low>=3&&scale>.61){scale=Math.max(.61,scale-.10);fit()}
+ else if(high>=11&&scale<1){scale=Math.min(1,scale+.06);fit()}
+ }
+}
+async function photograph(large=false){
+ if(saving||!ready)return;saving=true;
+ let prev=[W,H],v=view(),f=Math.min((large&&!mobile?3840:mobile?1700:2304)/Math.max(W,H),sqrt((large&&!mobile?8400000:mobile?2100000:3200000)/(W*H)));
+ try{
+ notify('写真を現像中…',60000);resize(W*f,H*f);
+ for(let i=0;i<(mobile?4:8);i++){await new Promise(requestAnimationFrame);render(...v,globalTime)}
+ const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error();
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+ a.download='Emberline-'+(index+1)+'-'+names[opt.light]+'-'+Date.now()+'.png';
+ document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),45000);
+ notify('PNG　'+W+' × '+H,2200)
+ }catch(e){notify('保存できませんでした。画質を下げてお試しください。')}
+ finally{resize(...prev);target.level=opt.quality;saving=false;lastT=0;fit();requestAnimationFrame(loop)}
+}
+async function fullscreen(){
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen({navigationUI:'hide'})}catch(e){notify('このブラウザでは全画面表示を利用できません')}
+}
+function pressSound(){setAudio(!audible).catch(()=>notify('このブラウザで音声を開始できませんでした'))}
+function control(node,action){
+ node.onclick=()=>{if(saving)return;awake();action();node.blur()}
+}
+function makeControls(){
+ for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
+ let events={prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{opt.freeze=false;opt.compare=false;setLight(0);select(0,0,true);panel(false)}};
+ for(let k in events)control($(k),events[k]);
+ function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
+ paths.forEach((p,i)=>{
+ button('jump','<small>0'+(i+1)+'</small>'+p[0],()=>{select(i);panel(false)});
+ let b=button('segments','<span></span><b></b>',()=>select(i));
+ b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
+ });
+ names.forEach((s,i)=>button('lights',s,()=>setLight(i)));
+ qualityNames.forEach((s,i)=>button('qualities',s,()=>quality(i)));
+ for(let k in options){
+ let e=document.createElement('div');e.className='line';
+ e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
+ control(b,()=>{if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ e.append(b);$('switches').append(e);buttons[k]=b
+ }
+ $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–8 視点　Space 巡回　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ sync()
+}
+function bindInput(){
+ const wipe=$('wipe');
+ wipe.onpointerdown=e=>{wipe.setPointerCapture(e.pointerId);awake()};
+ wipe.onpointermove=e=>{if(wipe.hasPointerCapture(e.pointerId)){opt.wipe=clamp(e.clientX/innerWidth,.047,.953);wipe.style.left=(opt.wipe*100)+'%';awake()}};
+ wipe.ondblclick=compare;
+ wipe.onkeydown=e=>{if(e.key==='Enter'){compare();e.stopPropagation()}};
+ const coords=(evt)=>[evt.clientX,evt.clientY];
+ addEventListener('keydown',e=>{
+ if(saving||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(e.code==='Escape'){if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
+ if(e.target.tagName==='INPUT'&&e.code!=='KeyG')return;
+ if(e.code==='Space'&&e.target.tagName==='BUTTON')return;
+ awake();
+ if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight'].includes(e.code)){
+ if(!e.repeat&&e.code!='ShiftLeft'&&e.code!='ShiftRight'&&e.code!=='KeyZ')enterFree();
+ keys.add(e.code);return
+ }
+ if(e.repeat)return;
+ if(e.code.startsWith('Digit')&&Number(e.key)>=1&&Number(e.key)<=8){select(Number(e.key)-1);panel(false);return}
+ const fn={KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ if(fn){e.preventDefault();fn()}
+ });
+ addEventListener('keyup',e=>keys.delete(e.code));
+ addEventListener('blur',resetKeys);
+ document.addEventListener('visibilitychange',()=>{
+ lastT=0;resetKeys();
+ if(audio&&audible){if(document.hidden)audio.ac.suspend();else audio.ac.resume().catch(()=>{})}
+ });
+ for(let [id,key] of [['rise','KeyE'],['sink','KeyQ']]){
+ let el=$(id);
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);keys.add(key);awake()};
+ el.onlostpointercapture=()=>{keys.delete(key);awake()}
+ }
+ canvas.onpointerdown=e=>{
+ if(saving)return;
+ if(!$('panel').hidden){panel(false);return}
+ body.classList.remove('hidden');awake();canvas.focus({preventScroll:true});canvas.setPointerCapture(e.pointerId);
+ const p=coords(e);
+ touches.set(e.pointerId,{last:p,start:p,active:false,move:e.pointerType==='touch'&&p[0]<innerWidth*.43&&joyID===null})
+ };
+ canvas.onpointermove=e=>{
+ const r=touches.get(e.pointerId);
+ if(!r){if(e.pointerType==='mouse')awake();return}
+ let p=coords(e),d=sub(p,r.start),l=Math.hypot(...d);
+ if(!r.active&&l<3)return;
+ r.active=true;enterFree();
+ if(r.move){
+ joyID=e.pointerId;stick.hidden=false;
+ stick.style.left=r.start[0]+'px';stick.style.top=r.start[1]+'px';joy=mul(d,1/Math.max(42,l));
+ stick.firstElementChild.style.transform='translate('+joy[0]*33+'px,'+joy[1]*33+'px)';
+ }else{
+ let k=2*Math.tan(fov*PI/360)/innerHeight;direction+=(p[0]-r.last[0])*k;elev=clamp(elev-(p[1]-r.last[1])*k,-1.52,1.52)
+ }
+ r.last=p
+ };
+ canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);if(e.pointerId===joyID){joyID=null;joy=[0,0];stick.hidden=true}awake()};
+ canvas.onwheel=e=>{e.preventDefault();if(saving)return;enterFree();fov=clamp(fov+Math.sign(e.deltaY)*3,24,96);history=0;awake()};
+ canvas.oncontextmenu=e=>e.preventDefault();
+ let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!saving)fit()},120)})
+}
+function loop(now){
+ if(saving||G.isContextLost())return;
+ let real=lastT?(now-lastT)/1000:0,dt=clamp(real,0,.085);lastT=now;
+ if(!opt.freeze)globalTime+=dt;
+ if(playing){
+ progress+=dt/duration;
+ if(progress>=1)select(index+1,progress-1,true)
+ }else if(free)fly(dt);
+ render(...view(),globalTime);
+ if(!ready){
+ ready=true;body.classList.remove('loading');setTimeout(()=>$('boot').hidden=true,1000);awake()
+ }
+ if(!body.classList.contains('sleep'))$('segments').children[index].lastChild.style.transform='scaleX('+progress+')';
+ if(audible)audio.refresh(previous.eye,globalTime);
+ if(real>0)report(real);
+ requestAnimationFrame(loop)
+}
+// Fixed-clock interface for comparisons, testing and frame export.
+function show(i=0,t=0,n=1,light=0,u=0){
+ opt.light=light;history=0;
+ for(let j=0;j<n;j++)shot(i,u,t);
+ return {count,towers,trees,rendered,W,H,err:G.getError()}
+}
+function init(){
+ makeCity();initGPU();
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,eye:previous?.eye,glError:G.getError()})};
+ if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
+ index=(clamp((Number(params.get('view'))||1)|0,1,8)-1);
+ opt.light=clamp(Number(params.get('light'))|0,0,3);
+ if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
+ if(params.has('clean'))body.classList.add('hidden');
+ if(params.has('q')){opt.quality=clamp(Number(params.get('q'))|0,0,2);opt.adaptive=false;opt.contact=opt.quality>0}
+ fit();makeControls();bindInput();
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('boot').hidden=false;body.classList.add('loading');$('status').textContent='GPU の復帰を待っています'});
+ canvas.addEventListener('webglcontextrestored',()=>location.reload());
+ $('status').textContent='光と影を計算中';requestAnimationFrame(loop)
+}
+if(manual)init();else requestAnimationFrame(()=>requestAnimationFrame(init));
