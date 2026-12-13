@@ -26,6 +26,7 @@ function coach(id){
   box(-8.93,1.75,0,.67,1.06,2.87,0x554e43,CABIN);
   box(-8.3,1.5,.8,.41,.58,.52,0x352b22,CABIN);
   box(-8.09,1.98,.8,.12,.79,.58,0x352b22,CABIN);
+  furnishing=id*2;
   for(let d of [-1,1])for(let x of [-4.65,-3,-1.35,1.35,3,4.65,7.44,8.52]){
    box(x,1.51,d*1.16,.93,.29,.64,0x996041,CABIN);
    box(x,1.87,d*1.451,.93,.77,.14,0x80503a,CABIN);
@@ -33,6 +34,7 @@ function coach(id){
   }
  });
  layer(2,()=>{
+  furnishing=id*2+1;
   for(let s of [-1,1]){
    box(0,3.167,s*.79,18.75,.06,.06,brass,CABIN);
    for(let j=-7;j<=8;j+=.58){
@@ -44,6 +46,7 @@ function coach(id){
    }
    for(let x of [-7,-5,-1,1,5,7])box(x,2.19,s*.91,.055,2.17,.053,brass,CABIN);
   }
+  furnishing=-1;
   for(let i=-8.31;i<9;i+=1.64){
    box(i,3.29,0,.68,.06,1.22,0xc6a477,CABIN);
    box(i,3.22,0,.31,.063,1.08,0xffbf6d,BULB);

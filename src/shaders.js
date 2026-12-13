@@ -25,6 +25,7 @@ flat out vec3 tangentX,tangentY;
 uniform float mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 uniform float formed;
+uniform vec3 fitMask;
 #ifndef SHADOW
 `+plantVertex+`
 #endif
@@ -55,6 +56,12 @@ void main(){
  if(ink.w>.19){
   if(formed>.5){gl_Position=vec4(2.,2.,2.,1.);return;}
   ink.w-=64./255.;
+ }
+ // 32..37 are pairs of legacy seat / strap batches, one pair per car.
+ if(ink.w>.124){
+  int id=int(ink.w*255.+.5)-32;
+  if((int(fitMask[id/2])&(1<<(id&1)))!=0){gl_Position=vec4(2.,2.,2.,1.);return;}
+  ink.w=16./255.;
  }
  int i=gl_VertexID/4;
  vec3 A=i==0?b:i==1?c:a;
@@ -394,6 +401,8 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
+ int finishID=mat>=28?mat:0;
+ if(finishID!=0)mat=16;
  receiverID=0.;
  if(mat==3&&leafLight>.5&&edge>.12){
   float bits=floor(edge*255.+.5);
@@ -703,7 +712,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
  if(pbrOn>.5){
   vec3 c=finish(p,n,-rd,q,mat,base,edge,glass,ao,sh,z,diffuse,emit,sill,honey,petal,slender,tight,bleed);
   if(cabin.w>0.&&z<94.&&inspect<.5)
-   c=coachLight(p,n,-rd,mat,base,edge,ao,z,c);
+   c=coachLight(p,n,-rd,mat,base,edge,ao,z,c,finishID);
   return c;
  }
  vec3 color=base*diffuse+emit;

@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0160.html').resolve().as_uri()
+url=Path('output/Emberline-v0170.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -54,6 +54,21 @@ def test(w,h,mobile,cut,b):
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
  assert p.evaluate("$('panel').scrollWidth<=$('panel').clientWidth")
+ for n,mode in enumerate([0,1,2,4,7]):
+  p.locator('#fitMode button').nth(n).click()
+  assert p.evaluate('interiorMode()')==mode
+ p.locator('#fitShots button').first.click()
+ assert p.evaluate("study==='fit'&&index===39&&opt.freeze&&progress===.5&&opt.light===4")
+ p.keyboard.press('F7')
+ assert p.evaluate('interiorMode()===0&&opt.freeze&&cabinMode()===7')
+ p.locator('#swapFinish').click()
+ assert p.evaluate('interiorMode()===7&&opt.freeze')
+ p.keyboard.press('F4')
+ assert p.evaluate("study==='fit'&&!playing&&!opt.freeze")
+ p.locator('#settings').click()
+ p.locator('#fitTime').click()
+ assert p.evaluate('opt.freeze&&index===39&&progress===.5')
+ p.locator('#settings').click()
  for n,mode in enumerate([0,1,2,4,7]):
   p.locator('#cabinMode button').nth(n).click()
   assert p.evaluate('cabinMode()')==mode

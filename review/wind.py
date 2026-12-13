@@ -1,4 +1,4 @@
-"""Capture a four-second fixed-camera WebGL sequence with the demo's sound from the interior."""
+"""Capture a four-second tracking WebGL sequence with the demo's sound from the interior."""
 import argparse
 import base64
 from pathlib import Path
@@ -24,7 +24,7 @@ def capture(page, dest):
     # in equal steps. Never interpolate between source images.
     for i in range(-2, COUNT):
         png, err = page.evaluate("""([i,hz])=>{
-          shot(38,.5,1.27+Math.max(0,i)/hz);
+          shot(39,.04+.92*Math.max(0,i)/(hz*4-1),1.27+Math.max(0,i)/hz);
           return [canvas.toDataURL().split(',')[1],G.getError()]
         }""", [i, RATE])
         if err:
@@ -39,11 +39,10 @@ def soundtrack(page):
     pcm = page.evaluate("""async()=>{
       const ac=new OfflineAudioContext(2,44100*4,44100);
       const sound=soundSystem(ac);
-      const pos=pose(38,.5,16/9)[0];
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<96;i++)sound.refresh(pos,1.27+i/24,i/24);
+      for(let i=0;i<96;i++)sound.refresh(pose(39,.04+.92*i/95,16/9)[0],1.27+i/24,i/24);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -89,7 +88,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 72 captured wind-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Wind-v0160.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Wind-v0170.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

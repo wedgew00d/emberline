@@ -61,14 +61,16 @@ float leafyPane(vec2 h,float spread){
  #endif
  return 1.-.984*block*frame;
 }
-float railShadow(vec3 p,vec3 L){
+uniform vec3 fitMask;
+float railShadow(vec3 p,vec3 L,int car){
+ bool curved=(int(fitMask[car])&2)!=0;
  // Two lines of stanchions. Project each post back along the window ray.
  float mask=1.;
  for(int s=-1;s<=1;s+=2){
-  float t=(float(s)*.91-p.z)/L.z;
+  float t=(float(s)*(curved?.79:.91)-p.z)/L.z;
   if(t<=.02)continue;
   float x=abs(p.x+t*L.x);
-  float gap=min(abs(x-1.),min(abs(x-5.),abs(x-7.)));
+  float gap=curved?min(abs(x-.793),min(abs(x-5.185),abs(x-6.875))):min(abs(x-1.),min(abs(x-5.),abs(x-7.)));
   mask*=mix(.095,1.,smoothstep(.021,.039+.009*t,gap));
  }
  return mask;
@@ -78,7 +80,7 @@ float skylight(vec3 p,int car,float w){
  vec2 h=p.xy+t*bankRay.xy;
  float f=sideOpening(h,w,1.,car);
  if(f>.0&&car==0)f*=leafyPane(h,.71+.37*t);
- return f*railShadow(p,bankRay);
+ return f*railShadow(p,bankRay,car);
 }
 // Approximate a row of finite ceiling diffusers with two nearest panels.
 // The unpowered lenses reflect the aisle rather than emitting light.
@@ -101,7 +103,7 @@ vec3 fluorescent(vec3 p,vec3 n){
  return vec3(1.,.506,.194)*flux*(.32+1.57*night+.32*rain);
 }
 float interiorEdge(float x,float w){return 1.-smoothstep(.0,w,abs(x));}
-vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge,float ao,float depth,vec3 scene){
+vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge,float ao,float depth,vec3 scene,int finishID){
  if(world.y<16.||world.y>21.||world.x<1.||world.x>60.)return scene;
  vec3 p=(world-carCentre)*leadAxes;
  if(abs(p.z)>1.86)return scene;
@@ -119,9 +121,10 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
  bool fixture=m==18;
  bool furniture=m==16;
  bool floorPanel=furniture&&p.y<1.205&&n.y>.81;
- bool seat=furniture&&p.y>1.36&&p.y<2.27&&az>.817&&albedo.g<.20&&albedo.r>.14;
- bool pole=furniture&&!seat&&!floorPanel&&p.y<3.15&&abs(az-.91)<.045;
- bool wall=az>1.49&&az<1.67&&face<-.68;
+ bool cloth=finishID==28,metal=finishID==29,ivory=finishID==30;
+ bool seat=cloth||(finishID==0&&furniture&&p.y>1.36&&p.y<2.27&&az>.817&&albedo.g<.20&&albedo.r>.14);
+ bool pole=finishID==0&&furniture&&!seat&&!floorPanel&&p.y<3.15&&abs(az-.91)<.045;
+ bool wall=finishID==31||az>1.49&&az<1.67&&face<-.68;
  bool roof=p.y>3.18&&n.y<-.75;
  bool interior=furniture||fixture||wall||roof||az<1.54;
  float weight=1.-smoothstep(48.,90.,depth);
@@ -149,7 +152,9 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
  vec3 fabric=albedo;
  float seam=0.;
  vec3 glint=vec3(0.);
- if(seat){
+ if(cloth){
+  fabric*=vec3(.80,.685,.671);
+ }else if(seat){
   // Seams follow the actual chair pads. Fade the weave before it aliases.
   float x=abs(p.x),dx=min(abs(x-1.35),min(abs(x-3.),abs(x-4.65)));
   if(x>6.)dx=min(abs(x-7.44),abs(x-8.52));
@@ -170,7 +175,7 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
  if(wall||roof)fabric=mix(fabric,vec3(.09,.098,.104),roof?.81:.19);
  if(roof)dark=mix(dark,vec3(.027,.032,.039),.64);
  if(wall){dark*=.71;fabric*=vec3(.73,.72,.65);}
- if(pole||furniture&&p.y>2.61)fabric*=.52;
+ if(pole||finishID==0&&furniture&&p.y>2.61)fabric*=.52;
  if(roof)dark*=.31;
  if(pole)dark*=.33;
  vec3 lit=mix(scene,dark,atm);
@@ -182,7 +187,7 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
   if(floorPanel){
    // Upper sky incident from the same side grazes the floor past the seat bases.
    vec2 h=p.xy+(1.64-p.z)*vec2(.48,.724);
-   beam+=.87*day*sideOpening(h,w+.011,1.,car)*railShadow(p,vec3(.48,.724,1.))
+   beam+=.87*day*sideOpening(h,w+.011,1.,car)*railShadow(p,vec3(.48,.724,1.),car)
       *(car==0?leafyPane(h,1.9):1.);
   }
   // Sun enters from the opposite bank only when the projected point is
@@ -192,7 +197,7 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
   float sunlit=0.;
   if(s.z<-.16){
    float d=(-1.64-p.z)/s.z;
-   sunlit=sideOpening(p.xy+d*s.xy,w,-1.,car)*railShadow(p,s);
+   sunlit=sideOpening(p.xy+d*s.xy,w,-1.,car)*railShadow(p,s,car);
   }
   float wrap=.016+.984*sat(dot(n,key));
   float decay=.46+.54*shelter;
@@ -248,7 +253,17 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
   float strip=interiorEdge(az-.56,.096)+interiorEdge(az-1.396,.11);
   glint+=vec3(.084,.061,.036)*strip*age*(.17+.6*day+lamp);
  }
- if(pole||furniture&&p.y>2.61){
+ if(metal||ivory){
+  // Reflect the bright strips of sky in the curved steel and varnish.
+  vec3 R=reflect(-v,n);
+  float streak=pow(abs(R.z),12.)*(.18+.82*smoothstep(-.94,.32,R.y));
+  float sunStrip=pow(sat(dot(R,normalize(vec3(.24,.25,.9)))),23.);
+  float rim=pow(1.-sat(dot(n,v)),3.);
+  vec3 gloss=mix(vec3(.28,.42,.57),vec3(.92,.545,.186),smoothstep(-.4,.4,R.z));
+  glint+=(gloss*streak*.91+vec3(1.,.64,.27)*sunStrip+vec3(.19,.14,.096)*rim)*edge*(.17+.77*day+.53*lamp);
+  if(ivory)lit+=albedo*(.045+.137*day+.099*lift)*(.34+.66*sat(n.y+.55))*shelter;
+  if(metal)lit*=.71;
+ }else if(pole||finishID==0&&furniture&&p.y>2.61){
   float rim=pow(1.-sat(dot(n,v)),3.);
   // The apparent half-cylinder in the thin brass stanchions. Avoid using
   // the bright centre of the box as the only highlight.
@@ -262,6 +277,14 @@ vec3 coachLight(vec3 world,vec3 normal,vec3 viewDir,int m,vec3 albedo,float edge
    glint+=(vec3(.44,.267,.088)*stripe+vec3(.16,.21,.23)*cool)*(.14+.69*day+lamp)*(.64+age);
   }
   glint+=vec3(.62,.43,.24)*(side*.41+edge*edge*.035+rim*.16)*(.17+day*.31+lift+.42*lamp);
+ }
+ if(floorPanel&&(int(fitMask[car])&1)!=0){
+  float x=abs(p.x),dx=min(abs(x-1.35),min(abs(x-3.),abs(x-4.65)));
+  if(p.x>6.)dx=min(abs(x-7.44),abs(x-8.52));
+  vec2 off=vec2(dx,abs(az-1.16));
+  float under=1.-smoothstep(0.,.195,length(max(off-vec2(.35,.24),0.)));
+  glint*=1.-under*.87;
+  lit*=1.-.64*under;
  }
  lit+=glint*atm;
  return mix(scene,max(lit,vec3(.0)),weight);

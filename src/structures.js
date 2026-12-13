@@ -387,11 +387,7 @@ function visibleRanges(parts,planes){
  if(first<0)return [];
  return resume?[first,stop,resume,last]:[first,last]
 }
-function prepareWorks(){
- const {groups,stats}=structuralGeometry(worksPlan);works.stats=stats;
- works.main=createProgram(workVert,workFrag);
- works.shadow=createProgram(workVert,'void main(){}','#define SHADOW');
- for(let {data,indices,center,radius,lod} of groups){
+function meshVAO(data,indices){
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,data,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
@@ -400,6 +396,14 @@ function prepareWorks(){
   G.vertexAttribPointer(1,4,G.BYTE,true,28,12);
   G.vertexAttribPointer(2,4,G.UNSIGNED_BYTE,true,28,16);
   G.vertexAttribPointer(3,2,G.FLOAT,false,28,20);
+  return vao
+}
+function prepareWorks(){
+ const {groups,stats}=structuralGeometry(worksPlan);works.stats=stats;
+ works.main=createProgram(workVert,workFrag);
+ works.shadow=createProgram(workVert,'void main(){}','#define SHADOW');
+ for(let {data,indices,center,radius,lod} of groups){
+  const vao=meshVAO(data,indices);
   works.groups.push({vao,n:indices.length,center,radius,lod,parts:workBounds(data,indices)})
  }
  G.bindVertexArray(null);
