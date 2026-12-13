@@ -21,7 +21,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float mirror,windTime;
+uniform float mirror,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
@@ -73,6 +73,16 @@ void main(){
   float wave=sin(dot(world.xz,vec2(1.19,.88))+windTime*1.76)+.41*sin(world.z*3.11-windTime*3.1);
   world.xz+=sway*wave*vec2(.083,.018);
  }
+ // The foam bank breaks into short rising pulses rather than rigid pillars.
+ if(tideOn>.5&&abs(ink.w*255.-8.)<.1&&length(a)>.23&&p.y<3.6){
+  float pulse=.5+.5*sin(dot(p.xz,vec2(2.38,1.44))+sprayTime*4.27);
+  world.y=world.y*(.12+.34*pulse);
+  world.xz+=(world.xz-p.xz)*(.31*pulse-.24);
+ }
+ if(tideOn>.5&&abs(ink.w*255.-7.)<.1){
+  float w=1.-smoothstep(0.,18.,world.y);
+  world.xz+=w*vec2(.076,.093)*sin(dot(p.xz,vec2(8.7,.9))+sprayTime*3.1);
+ }
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
@@ -110,7 +120,7 @@ in vec2 uv;out vec4 outC;
 uniform sampler2D depthTex,noiseMap;
 uniform sampler2DShadow nearSh,farSh;
 uniform mat3 sunCam;
-uniform float density;
+uniform float density,tideOn;
 uniform vec3 sun,solar,ambient,skyTop,horizon,fogCol;
 uniform float tm,night,overcast,haze,phase,rain;
 uniform vec2 shStep;
@@ -196,7 +206,8 @@ void main(){
  float d=dens(p)*(.79+.5*m);
  d+=2.4*smoothstep(.49,.84,noise(p.xz*.019+vec2(.019*tm,y*.021))*.67+.33*m)*exp(-abs(y-5.)*.17);
  float steam=min(length(p.xz-vec2(-36,-61)),length(p.xz-vec2(36,-103)));
- d+=17.*exp(-.019*steam*steam-.016*y*y)*(.26+m);
+ if(tideOn>.5)steam=min(steam,length(p.xz-vec2(19.,-176.)));
+ d+=mix(17.,10.6,tideOn)*exp(-.019*steam*steam-.016*y*y)*(.26+m);
  float a=1.-exp(-haze*ds*d);
  float vis=shadowAt(p);
  ins+=vis*T*a;
@@ -421,6 +432,20 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  base*=.41+.39*st+.35*stream+.53*strands;
  emit=base*(mat==7?.25:.56)*(ambient+solar*.083);
  emit+=vec3(.55,.82,1.)*.11*night;
+ if(tideOn>.5){
+  float down=p.y+tm*12.6;
+  float curtain=dot(p.xz,abs(p.x+38.)<9.?vec2(.77,-.636):p.z< -145.?vec2(.86,.51):vec2(.61,.79));
+  float jet=noise(vec2(curtain*4.1,down*.51)+vec2(.31*strands,.67*stream));
+  float bright=smoothstep(.28,.79,.42*jet+.41*strands+.17*st);
+  float foam=(1.-smoothstep(.2,3.55,p.y))*smoothstep(.16,.63,jet);
+  if(mat==7){
+   base=mix(vec3(.082,.242,.256),vec3(.657,.865,.904),sat(bright+foam*.55));
+   emit=base*(ambient*.31+solar*.036)*(.54+bright*.53)+vec3(.006,.028,.04);
+  }else{
+   base*=mix(.53,.89,jet);
+   emit*=.57;
+  }
+ }
  }else if(mat==15){
  emit=base*(sh*solar*1.23+night*2.5);
  }else{
@@ -486,7 +511,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
 }
 `;
 
-const shadeEnd=`
+const shadeEnd=canalCode+`
 uniform vec4 contacts[4];
 vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 st=p.xz;
@@ -522,6 +547,9 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
   }
  }
  ripple*=fade*.88+.12;
+ #ifndef MIRROR
+ if(tideOn>.5&&giOnly<.5&&inspect<.5)return canal(p,rd,t,depth,ripple,crest);
+ #endif
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
  float fres=.075+.9*pow(1.-nv,4.72);
@@ -538,7 +566,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  }
  if(giOnly>.5)return vec3(0.);
  vec2 uvR=uv+vec2(ripple.x,ripple.y)*vec2(.15,.37)*sat(depth*.5);
- vec3 ref=hasMirror>.5?unpackColor(texture(mirrorTex,clamp(uvR,.002,.998))):ambient*.7;
+ vec3 ref=hasMirror>.5?unpackColor(textureLod(mirrorTex,clamp(uvR,.002,.998),0.)):ambient*.7;
  col=mix(col,ref,fres);
  float gleam=max(dot(sun,r),.0);
  col+=solar*sh*(pow(gleam,540.)*1.34+pow(gleam,49.)*.095+2.7*pow(gleam,2850.));
@@ -609,7 +637,7 @@ void main(){
  float m=exp(-dot(closest*vec3(.7,1.,.7),closest)*.022);
  if(m>.002){
  float mask=noise(closest.xz*.28+vec2(-.13*tm,closest.y*.2-.16*tm));
- col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*smoothstep(0.,6.,len));
+ col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
  if(rain>.05){

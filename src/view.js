@@ -20,7 +20,7 @@ const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
 let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
 let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
 let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
-const duration=15,buttons={},options={dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+const duration=15,buttons={},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
 opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
 function notify(s,time=2400){
  clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
@@ -60,7 +60,8 @@ function sync(){
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
- for(let [id,n] of [['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
+ for(let [id,n] of [['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -141,7 +142,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(15,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -150,6 +151,11 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ for(let i=12;i<paths.length;i++)button('picks','<small>'+(i+1)+'</small>'+paths[i][0],()=>{select(i);panel(false)});
+ ['従来','材質のみ','材質＋水'].forEach((s,i)=>button('stages',s,()=>stageMode(i)));
+ $('crestGain').oninput=e=>{
+  const v=+e.target.value;opt.waveGain=v*.01;$('waveVal').textContent=v+'%';setTide(true)
+ };
  ['従来','PBR'].forEach((s,i)=>button('finishes',s,()=>setSurface(i)));
  $('mask').onchange=e=>debugSurface(e.target.selectedIndex);
  $('waterproof').oninput=e=>{
@@ -162,12 +168,18 @@ function makeControls(){
  for(let k in options){
  let e=document.createElement('div');e.className='line';
  e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
- control(b,()=>{if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
- e.append(b);$('switches').append(e);buttons[k]=b
+ control(b,()=>{if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ e.append(b);$(k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
+}
+function setTide(on){
+ opt.tide=!!on;history=0;sync()
+}
+function stageMode(i){
+ opt.tide=i===2;opt.indirect=false;opt.compare=false;setSurface(i>0)
 }
 function setSurface(i){
  opt.pbr=!!i;opt.inspect=0;$('mask').selectedIndex=0;history=0;sync()
@@ -198,7 +210,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -271,9 +283,9 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
- index=(clamp((Number(params.get('view'))||9)|0,1,paths.length)-1);
+ index=(clamp((Number(params.get('view'))||16)|0,1,paths.length)-1);
  opt.light=clamp(Number(params.get('light'))|0,0,3);
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');

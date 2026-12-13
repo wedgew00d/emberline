@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.4.0</title>
+<title>EMBERLINE　水没線　v0.5.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -128,7 +128,7 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
-#panel #finishes{grid-template-columns:1fr 1fr}
+#panel #picks,#panel #finishes{grid-template-columns:1fr 1fr}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
 </head>
@@ -165,7 +165,15 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
-<h3>質感と反射</h3>
+<h3>今回の見どころ</h3>
+<div class="selects" id="picks"></div>
+<h3>光と天候</h3><div class="selects" id="lights"></div>
+<h3>材質と水の比較</h3>
+<div class="selects" id="stages"></div>
+<details id="waterSettings"><summary>水の細部</summary>
+<div class="line"><label for="crestGain">波の強さ</label><input id="crestGain" type="range" min="0" max="175" step="5" value="100"><output id="waveVal">100%</output></div>
+<div id="waterFX"></div></details>
+<h3>材質</h3>
 <div class="selects" id="finishes"></div>
 <div class="line"><label for="waterproof">濡れの補正</label><input id="waterproof" type="range" min="-100" max="100" step="5" value="0"><output id="wetVal">0%</output></div>
 <div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option></select></div>
@@ -178,13 +186,13 @@ body.locked .screen *{pointer-events:none!important}
 <div class="line"><label for="motion">カメラ揺れ</label><input type="range" id="motion" min="0" max="130" step="5" value="75"><output id="motionVal"></output></div>
 <p class="desc" id="keysWalk"></p></details>
 <h3>巡回カメラ</h3><div class="selects" id="jump"></div>
-<h3>光と天候</h3><div class="selects" id="lights"></div>
+
 <h3>画質</h3><div class="selects" id="qualities"></div>
 <div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.4.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.5.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});

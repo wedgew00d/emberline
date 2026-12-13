@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     p.set_default_timeout(150000)
     errors=[]
     p.on('pageerror',lambda e:errors.append(e))
-    p.goto(Path('output/Emberline-v040.html').resolve().as_uri()+'?test&q=1&nogi')
+    p.goto(Path('output/Emberline-v050.html').resolve().as_uri()+'?test&q=1&nogi')
     for mode in ['off','on','solo','reset']:
         data=p.evaluate("""mode=>{
           opt.gi=mode==='on'||mode==='solo';

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.4.0</title>
+<title>EMBERLINE　水没線　v0.5.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -128,7 +128,7 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:610px){#walk svg{display:none}}
 @media(max-width:450px){#density{display:none}.tools button{min-width:35px}#gi{letter-spacing:0}#stats{font-size:11px}}
 @media(max-width:345px){.nav button{min-width:30px}#panel input[type=range]{max-width:115px}}
-#panel #finishes{grid-template-columns:1fr 1fr}
+#panel #picks,#panel #finishes{grid-template-columns:1fr 1fr}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
 </style>
 </head>
@@ -165,7 +165,15 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
-<h3>質感と反射</h3>
+<h3>今回の見どころ</h3>
+<div class="selects" id="picks"></div>
+<h3>光と天候</h3><div class="selects" id="lights"></div>
+<h3>材質と水の比較</h3>
+<div class="selects" id="stages"></div>
+<details id="waterSettings"><summary>水の細部</summary>
+<div class="line"><label for="crestGain">波の強さ</label><input id="crestGain" type="range" min="0" max="175" step="5" value="100"><output id="waveVal">100%</output></div>
+<div id="waterFX"></div></details>
+<h3>材質</h3>
 <div class="selects" id="finishes"></div>
 <div class="line"><label for="waterproof">濡れの補正</label><input id="waterproof" type="range" min="-100" max="100" step="5" value="0"><output id="wetVal">0%</output></div>
 <div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option></select></div>
@@ -178,13 +186,13 @@ body.locked .screen *{pointer-events:none!important}
 <div class="line"><label for="motion">カメラ揺れ</label><input type="range" id="motion" min="0" max="130" step="5" value="75"><output id="motionVal"></output></div>
 <p class="desc" id="keysWalk"></p></details>
 <h3>巡回カメラ</h3><div class="selects" id="jump"></div>
-<h3>光と天候</h3><div class="selects" id="lights"></div>
+
 <h3>画質</h3><div class="selects" id="qualities"></div>
 <div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.4.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.5.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -1690,6 +1698,317 @@ vec3 finish(vec3 p,vec3 geom,vec3 v,vec2 uv0,int m,vec3 paint,float gap,
 }
 `;
 
+// One world-fixed grid. Static channels encode bathymetry, shore distance
+// and the two horizontal transport components (signed metres per second).
+const basin={w:400,h:800,step:.4,x:-80,z:-216};
+function survey(){
+ const {w,h,step,x:x0,z:z0}=basin,grid=new Uint8Array(w*h*4),shore=new Float32Array(w*h);
+ shore.fill(250);
+ for(const cell of bins.values()){
+  if(cell.proxy||cell.min[1]>.12||cell.max[1]<-.15)continue;
+  const a=cell.items;
+  for(let k=0;k<a.length;k+=14){
+   if(![CON,STEEL,ROAD,WINDOW].includes(a[k+13]))continue;
+   let r=j=>(abs(a[k+3+j])+abs(a[k+6+j])+abs(a[k+9+j]))*.5;
+   let x=a[k],y=a[k+1],z=a[k+2],rx=r(0),rz=r(2);
+   if(abs(y)>r(1)+.09||rx<.12||rz<.12)continue;
+   let minX=Math.max(0,floor((x-rx-x0)/step)),maxX=Math.min(w-1,floor((x+rx-x0)/step));
+   let minZ=Math.max(0,floor((z-rz-z0)/step)),maxZ=Math.min(h-1,floor((z+rz-z0)/step));
+   if(maxZ<minZ||maxX<minX)continue;
+   let axes=[k+3,k+6,k+9].map(i=>[a[i],a[i+1],a[i+2],Math.hypot(a[i],a[i+1],a[i+2])]);
+   for(let j=minZ;j<=maxZ;j++)for(let i=minX;i<=maxX;i++){
+    const dx=x0+step*(i+.5)-x,dz=z0+step*(j+.5)-z;
+    if(axes.every(([u,v,s,l])=>abs(dx*u-y*v+dz*s)<l*(l*.5+.07)))shore[j*w+i]=0
+   }
+  }
+ }
+ // Fine wetland mounds don't belong to the base bins.
+ for(let [x,z,r] of [[-2.98,7.96,1.53],[3.53,5.3,1.76],[-13.61,5.88,1.72],[-14,-13,1.9],[13.96,-23,2.2],[-11,-67,2.76],[18,-77,2.86]]){
+  const u=floor((x-x0)/step),v=floor((z-z0)/step);
+  for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++)if((j*j+i*i)*step*step<r*r)shore[(v+j)*w+u+i]=0
+ }
+ // Two chamfer sweeps. No per-frame search for the nearest waterline.
+ for(const s of [1,-1]){
+  for(let k=0;k<w*h;k++){
+   let i=s>0?k:w*h-1-k,j=i-s*w,n=shore[i];
+   if(i%w===0||i%w===w-1)continue;
+   if(j>=0&&j<w*h)n=Math.min(n,shore[j]+step,shore[j-1]+1.414*step,shore[j+1]+1.414*step);
+   shore[i]=Math.min(n,shore[i-s]+step)
+  }
+ }
+ let water=0;
+ for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+  let x=x0+(i+.5)*step,z=z0+(j+.5)*step,t=j*w+i,d=shore[t];
+  let gx=shore[Math.min(w*h-1,t+1)]-shore[Math.max(0,t-1)],gz=shore[Math.min(w*h-1,t+w)]-shore[Math.max(0,t-w)];
+  const len=Math.max(.001,Math.hypot(gx,gz));gx/=len;gz/=len;
+  let vx=.218*sin(z*.089+x*.078)+.074*cos(x*.36),vz=.54+.087*sin(x*.179)+.17*cos(z*.12);
+  let boil=0;
+  for(let [a,b] of [[-36,-61],[36,-103],[19,-176]]){
+   let dx=x-a,dz=z-b,jet=Math.exp(-.009*(dx*dx+dz*dz));
+   vx+=dx*.23*jet;vz+=dz*.23*jet;boil+=jet
+  }
+  let side=clamp(1-d/5),toward=(gx*vx+gz*vz)*side;
+  vx-=toward*gx;vz-=toward*gz;
+  let waterway=clamp((-z+14)/56)*clamp((64+z)/8)+clamp((-z-68)/45);
+  let depth=.45+waterway*1.84+.26*sin(z*.29)+.2*cos(x*.45+z*.14)+clamp((z-17)*.09)*2.1+boil*2;
+  depth=Math.max(.33,depth);
+  depth=mix(.17,depth,clamp(d*.24));
+  if(d)water++;
+  grid[t*4]=d?clamp(Math.round(depth*51),1,255):0;
+  grid[t*4+1]=clamp(Math.round(d*25.5),0,255);
+  grid[t*4+2]=128+clamp(Math.round(vx*74),-127,127);
+  grid[t*4+3]=128+clamp(Math.round(vz*74),-127,127)
+ }
+ return {grid,water}
+}
+// Reflected boundary conditions for the height field. Advect foam with the
+// measured current. RGBA8 stores relative elevation with a neutral value of 128.
+const waveCode=`
+precision highp float;
+in vec2 uv;
+uniform sampler2D stateTex,bedMap;
+uniform float clockSec,storm;
+uniform vec4 events[4];
+out vec4 outC;
+float neighbor(vec2 q,float center){
+ return texture(bedMap,q).r<.018?center:texture(stateTex,q).r;
+}
+void main(){
+ vec2 d=1./vec2(textureSize(stateTex,0));
+ vec4 map=texture(bedMap,uv);
+ const float level=128./255.;
+ if(map.r<.018){outC=vec4(level,level,0.,1.);return;}
+ vec2 p=uv*vec2(160.,320.)-vec2(80.,216.);
+ vec2 flow=(map.ba*255.-128.)/74.;
+ vec3 prev=texture(stateTex,uv).rgb;
+ float lap=neighbor(uv+d.xy*vec2(1,0),prev.r)+neighbor(uv-d.xy*vec2(1,0),prev.r)
+          +neighbor(uv+d.xy*vec2(0,1),prev.r)+neighbor(uv-d.xy*vec2(0,1),prev.r)-4.*prev.r;
+ float next=prev.r+(prev.r-prev.g)*.937+lap*.216-(prev.r-level)*.021;
+ float foam=texture(stateTex,uv-flow/vec2(160.,320.)/30.).b*.973;
+ float jets=min(length(p-vec2(-36.,-61.)),min(length(p-vec2(36.,-103.)),length(p-vec2(19.,-176.))));
+ float splash=0.;
+ if(jets<7.){
+  splash=(1.-smoothstep(1.,6.6,jets))*(.58+.42*cos(jets*3.5-12.6*clockSec+2.*sin(p.x*1.35)));
+  next+=.038*splash*sin(clockSec*15.7+p.x*2.1+p.y*1.6);
+ }
+ if(storm>.5){
+  float seed=fract(52.982*fract(dot(floor(gl_FragCoord.xy)+floor(clockSec*30.)*.381,vec2(.06711,.00584))));
+  if(seed>.9987)next-=.043;
+ }
+ for(int i=0;i<4;i++){
+  vec4 e=events[i];float age=clockSec-e.z;
+  if(age<0.||age>.052||e.w==0.)continue;
+  float l=length(p-e.xy);
+  float hit=max(0.,1.-l/(.58+.19*e.w))*e.w;
+  next-=hit*.138;splash+=hit*2.3;
+ }
+ foam=max(foam,splash);
+ foam+=max(0.,abs(prev.r-prev.g)-.025)*.48;
+ outC=vec4(clamp(next,.008,.992),prev.r,min(1.,foam),1.);
+}`;
+let waterClock=-1,waterIndex=0,simulation,atlas,waveSolver,openPixels;
+function prepareCanal(){
+ const {w,h}=basin,data=survey();openPixels=data.water;
+ atlas=tex(w,h,G.RGBA8,G.LINEAR);
+ G.bindTexture(T,atlas);G.texSubImage2D(T,0,0,0,w,h,G.RGBA,G.UNSIGNED_BYTE,data.grid);
+ waveSolver=createProgram(screen,waveCode);
+ simulation=[0,1].map(()=>fbo(w/2,h/2,[hdr],false,G.LINEAR,true));
+ resetCanal()
+}
+function resetCanal(){
+ for(let f of simulation){bind(f);G.clearBufferfv(G.COLOR,0,new Float32Array([128/255,128/255,0,1]))}
+ waterIndex=0;waterClock=-1
+}
+function advanceCanal(t){
+ if(!opt.tide||opt.inspect||opt.indirect)return;
+ const tick=floor(t*30+.00001);
+ if(tick===waterClock)return;
+ if(waterClock<0||tick<waterClock||tick-waterClock>6){
+  resetCanal();waterClock=tick-2
+ }
+ while(waterClock<tick){
+  const dest=1-waterIndex;
+  quad(simulation[dest],waveSolver,{stateTex:simulation[waterIndex].t[0],bedMap:atlas,
+    clockSec:++waterClock/30,storm:+(opt.light===3),'events[0]':waves});
+  waterIndex=dest
+ }
+}
+
+// Ballistic particles are world-space blocks, shared by the main and mirror
+// passes. The impact energy determines initial vertical and radial velocities.
+function spray(t,dyn){
+ function spit(x,z,a,speed,vertical,age,width){
+  let y=age*(vertical-4.905*age);
+  if(y<0)return;
+  let r=age*speed;
+  let d=width*clamp(y*6+.2);
+  dyn([x+cos(a)*r,y+.04,z+sin(a)*r],yaw(a),d,d*(1.+.41*abs(vertical-9.81*age)),d,.5+sin(21.*a)>.31?0xd1ece6:0x79bcc5,SPRAY)
+ }
+ for(let j=0;j<3;j++){
+  let [x,z,h,w]=mistSources[j],a=[-.69,.92,.54][j];
+  for(let k=0;k<194;k++){
+   let b=sin(k*55.632)*.51*w,c=1.23+.37*cos(k*8.12),v=4.1+2.55*sin(k*75.1);
+   let age=(k*.483+t*4.905/v)%1*(v/4.905);
+   spit(x+b*cos(a)-c*sin(a),z+b*sin(a)+c*cos(a),a+1.57+sin(k*35.21)*1.84,2.41+1.84*cos(k*12.23),v,age,.043+.017*sin(k*36.))
+  }
+ }
+ for(let k=0;k<16;k+=4){
+  let age=t-waves[k+2],power=waves[k+3];
+  if(age<0||age>1.5||!power)continue;
+  for(let i=0;i<44;i++){
+   const a=i*2.39996;
+   spit(waves[k],waves[k+1],a,(1.76+.41*cos(47.*i))*power,(2.36+sin(i*5.71))*sqrt(power),
+    age,.016*sqrt(power))
+  }
+ }
+}
+
+// One refracted ray to a variable-depth street bed, planar reflected colour,
+// atmospheric in-scatter on the camera side. All coordinates are in metres.
+const canalCode=`
+uniform sampler2D bedMap,stateTex;
+uniform float causticOn,foamOn,refractOn,waveGain;
+vec2 basinUV(vec2 p){return (p+vec2(80.,216.))/vec2(160.,320.);}
+float inBasin(vec2 p){
+ vec2 edge=min(p,1.-p);
+ return smoothstep(.0,.042,min(edge.x,edge.y));
+}
+float cascadeDistance(vec2 q){
+ return min(length(q-vec2(-36.,-61.)),min(length(q-vec2(36.,-103.)),length(q-vec2(19.,-176.))));
+}
+vec2 advected(vec2 p,vec2 velocity,float t){
+ float a=fract(t*.246),b=fract(a+.5);
+ vec2 rate=velocity*4.065;
+ vec2 q1=(p-rate*(a-.5))*vec2(1.12,3.5);
+ vec2 q2=(p-rate*(b-.5))*vec2(1.12,3.5)+vec2(32.11,8.44);
+ vec2 r1=textureLod(noiseMap,q1/512.,0.).rg;
+ vec2 r2=textureLod(noiseMap,q2/512.,0.).rg;
+ return mix(r1,r2,abs(2.*a-1.));
+}
+// A moving network of light ridges, projected in the refracted solar direction.
+float caustic(vec2 p,float time,float deep){
+ vec2 w=p*1.91+vec2(.24,-.32)*time;
+ vec2 warp=textureLod(noiseMap,(w*.69-time*.31)/512.,0.).ga;
+ w+=(warp-.5)*1.84;
+ vec3 f=textureLod(noiseMap,(w+vec2(time*.23,.0))/512.,0.).rgb;
+ vec3 q=textureLod(noiseMap,(mat2(.84,-.54,.54,.84)*w+time*.15)/512.,0.).bga;
+ vec3 h=abs(f*.58+.42*q-.5);
+ float l=min(h.r,min(h.g,h.b));
+ return exp(-l*(51.-11.*sat(deep)))*smoothstep(.13,.68,warp.x)*sat(1.4-deep*.31);
+}
+vec3 submergedRoad(vec2 x,float waterDepth,float width){
+ // Fractured lanes and an old crossing run through the flooded avenue.
+ vec2 st=vec2(x.x+x.y*.072,x.y);
+ vec2 q=floor(st*6.5)*.153846;
+ float blot=noise(st*1.18);
+ float gravel=cells(floor(x*15.));
+ float crack=noise(st*vec2(7.,1.2)+blot*1.1);
+ vec3 bed=mix(vec3(.089,.113,.084),vec3(.209,.189,.133),noise(q*.57));
+ bed*=.58+.41*blot+.39*gravel;
+ vec2 tile=abs(fract(st*vec2(.63,.81))-.5);
+ float seams=smoothstep(.466,.5,max(tile.x,tile.y));
+ bed*=1.-seams*.36*(1.-width);
+ float crossing=(1.-smoothstep(1.67,1.76,abs(st.y-4.3)))*(1.-smoothstep(.235,.263,abs(fract(st.x*.96)-.5)));
+ float lane=(1.-smoothstep(.043,.072,abs(abs(st.x)-.171)))*smoothstep(2.,2.4,abs(st.y-4.3));
+ float line=max(crossing,lane)*(1.-smoothstep(6.3,6.6,abs(st.x)));
+ float intact=smoothstep(.23,.46,.56*crack+.28*gravel+.16*blot);
+ bed=mix(bed,mix(vec3(.64,.382,.067),vec3(.61,.61,.474),crossing),line*intact*.83*(1.-width));
+ float algae=smoothstep(.51,.77,noise(q*.54)*.65+.35*blot);
+ return mix(bed,vec3(.046,.139,.071),algae*.73);
+}
+vec3 canal(vec3 p,vec3 rd,float t,float geomGap,vec2 oldRipple,float crest){
+ vec2 st=p.xz,coord=basinUV(st);
+ float inside=inBasin(coord);
+ vec4 bed=textureLod(bedMap,coord,0.);
+ float bottom=mix(4.1,max(.115,bed.r*5.),inside);
+ float coast=mix(10.,bed.g*10.,inside);
+ vec2 flow=mix(vec2(.07,.52),(bed.ba*255.-128.)/74.,inside);
+ vec2 dx=vec2(.005,0.),dz=vec2(0.,.0025);
+ vec4 wave=textureLod(stateTex,coord,0.);
+ vec2 slope=vec2(textureLod(stateTex,coord+dx,0.).r-textureLod(stateTex,coord-dx,0.).r,
+                 textureLod(stateTex,coord+dz,0.).r-textureLod(stateTex,coord-dz,0.).r)*inside;
+ float whirl=1.-smoothstep(1.,11.5,cascadeDistance(st));
+ float shoal=1.-smoothstep(.1,2.4,coast);
+ float near=1.-smoothstep(17.,82.,t);
+ vec2 field=advected(st,flow,tm);
+ vec2 q=st+vec2(.22,.27)*field;
+ // Differentiated, nonparallel wave fronts. Wind and the current travel
+ // in different directions. Filter the short fronts at grazing angles.
+ vec2 swells=vec2(.44,.90)*cos(dot(q,vec2(.71,1.52))-tm*1.93)*.036;
+ swells+=vec2(-.952,.305)*cos(dot(q,vec2(-2.75,.83))-tm*2.68)*.025;
+ swells+=vec2(-.32,.95)*cos(dot(q,vec2(-1.57,4.71))-tm*3.11)*.018;
+ float hf=sat(near+.34);
+ vec2 ripple=oldRipple*(.58+.17*rain+.58*crest)+waveGain*(
+    (swells*.92+vec2(.058,.099)*(field-.5)*hf)*(1.+whirl+rain*.52)
+    +slope*.89+whirl*(field.gr-.5)*.165);
+ ripple*=1.-.83*smoothstep(109.,368.,t);
+ vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
+ vec3 r=reflect(rd,n);
+ float nv=sat(dot(n,-rd)),nl=sat(dot(n,sun));
+ float reflection=.024+.952*fifth(1.-nv);
+ float sh=shade(p,vec3(0.,1.,0.));
+ vec3 through=refract(rd,n,.75019);
+ vec2 path=through.xz/max(.42,-through.y);
+ float approx=mix(bottom,max(.09,textureLod(bedMap,basinUV(st+path*bottom),0.).r*5.),.63*inside);
+ float depth=min(approx,max(.04,geomGap*abs(rd.y)));
+ vec2 bedPoint=st+mix(rd.xz/max(.26,-rd.y),path,refractOn)*depth;
+ float lengthInWater=depth/max(.41,-through.y);
+ vec3 trans=exp(-vec3(1.61,.704,.423)*lengthInWater);
+ vec3 bottomColor=vec3(.08,.121,.09);
+ if(t<85.){
+  bottomColor=submergedRoad(bedPoint,depth,1.-near);
+  // A single screen-space correction samples real submerged debris. Reject
+  // off-screen rays, sky samples and foreground geometry above the surface.
+  if(refractOn>.5){
+   vec3 b=vec3(bedPoint.x,-depth,bedPoint.y);
+   vec2 bx=projected(b-eye);
+   if(dot(b-eye,cam[2])>.1&&all(greaterThan(bx,vec2(.002)))&&all(lessThan(bx,vec2(.998)))){
+    float terrain=dist(textureLod(depthTex,bx,0.).r);
+    vec3 at=eye+ray(bx)*terrain;
+    if(at.y<-.02&&at.y>-depth-.14&&length(at.xz-bedPoint)<2.){
+     vec3 stain=textureLod(albedo,bx,0.).rgb;
+     bottomColor=mix(bottomColor,stain*stain,.78);
+     trans=exp(-vec3(1.61,.704,.423)*(-at.y)/max(.41,-through.y));
+    }
+   }
+  }
+ }
+ vec2 sunFloor=bedPoint+sun.xz*depth*.92;
+ float focus=near*causticOn*caustic(sunFloor,tm,depth)*sh;
+ vec3 lamp=(ambient*.86+solar*sh*(.13+.68*sun.y))*(.52+.48*smoothstep(.0,.63,coast));
+ vec3 floorLight=bottomColor*(lamp+solar*vec3(.37,.72,.82)*focus*.93);
+ vec3 deep=mix(vec3(.009,.104,.122),vec3(.018,.19,.178),noise(st*.082+field*.44));
+ vec3 body=deep*(ambient*.93+solar*sh*(.081+.36*nl));
+ vec3 col=body*(1.-trans)+floorLight*trans;
+ col+=vec3(.001,.013,.014)*(1.-night)*sat(.41+sun.y);
+ if(giGain>0.){
+  vec3 loc=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
+  vec3 scatter=cone(cityFlux,loc,normalize(r+vec3(0.,.35,0.)),1./vec3(160.,96.,160.));
+  col+=deep*scatter*giGain*gridEdge(vec3(loc.x,.42,loc.z))*.79;
+ }
+ float breakage=sat(whirl+rain*.5+length(slope)*2.+crest);
+ vec2 offset=(ripple*vec2(.121,.248))*smoothstep(0.,.61,geomGap);
+ vec2 reflectUV=clamp(uv+offset,.001,.999);
+ float level=clamp(.21+1.56*breakage+.73*smoothstep(28.,140.,t)+.36*abs(field.r-.5),0.,3.3);
+ vec3 mirror=hasMirror>.5?unpackColor(textureLod(mirrorTex,reflectUV,level)):mix(ambient*.59,skyTop,sat(r.y));
+ col=mix(col,mirror,sat(reflection+.08+.081*breakage));
+ float gleam=max(dot(sun,r),.0);
+ col+=solar*sh*(pow(gleam,660.)*1.27+.071*pow(gleam,68.)+pow(gleam,3150.)*2.65);
+ // Narrow advected capillary rims at obstacles, larger aerated patches at the weirs.
+ float foam0=1.-smoothstep(.01,.15,max(0.,geomGap)*(.64+nv));
+ float foam1=1.-smoothstep(.02,.21+field.g*.43,coast);
+ float lace=noise((st+field*.31)*6.2+tm*vec2(-.21,.29));
+ float pockets=smoothstep(.34,.73,.58*lace+.42*field.r);
+ float foam=sat(max(foam0*.58,foam1*.72)*(.10+.88*pockets)+whirl*(.23+.92*pockets)*(.38+.62*whirl)
+                +wave.b*inside*.79+crest*.76);
+ vec3 froth=vec3(.54,.741,.697)*(ambient*.78+solar*sh*(.33+.41*nl))+.041*(1.-night*.7);
+ froth*=1.-whirl*.34;
+ col=mix(col,froth,foamOn*foam*.88);
+ col+=vec3(.027,.45,.44)*smoothstep(.781,.934,lace*.51+field.r*.49)*night*(.19+foam);
+ return col;
+}
+`;
+
 const common=`
 uniform vec3 eye;
 uniform mat3 cam;
@@ -1713,7 +2032,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float mirror,windTime;
+uniform float mirror,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 void main(){
  // Detail axes come from signed 16-bit lanes in 1/1024 m units.
@@ -1765,6 +2084,16 @@ void main(){
   float wave=sin(dot(world.xz,vec2(1.19,.88))+windTime*1.76)+.41*sin(world.z*3.11-windTime*3.1);
   world.xz+=sway*wave*vec2(.083,.018);
  }
+ // The foam bank breaks into short rising pulses rather than rigid pillars.
+ if(tideOn>.5&&abs(ink.w*255.-8.)<.1&&length(a)>.23&&p.y<3.6){
+  float pulse=.5+.5*sin(dot(p.xz,vec2(2.38,1.44))+sprayTime*4.27);
+  world.y=world.y*(.12+.34*pulse);
+  world.xz+=(world.xz-p.xz)*(.31*pulse-.24);
+ }
+ if(tideOn>.5&&abs(ink.w*255.-7.)<.1){
+  float w=1.-smoothstep(0.,18.,world.y);
+  world.xz+=w*vec2(.076,.093)*sin(dot(p.xz,vec2(8.7,.9))+sprayTime*3.1);
+ }
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
@@ -1802,7 +2131,7 @@ in vec2 uv;out vec4 outC;
 uniform sampler2D depthTex,noiseMap;
 uniform sampler2DShadow nearSh,farSh;
 uniform mat3 sunCam;
-uniform float density;
+uniform float density,tideOn;
 uniform vec3 sun,solar,ambient,skyTop,horizon,fogCol;
 uniform float tm,night,overcast,haze,phase,rain;
 uniform vec2 shStep;
@@ -1888,7 +2217,8 @@ void main(){
  float d=dens(p)*(.79+.5*m);
  d+=2.4*smoothstep(.49,.84,noise(p.xz*.019+vec2(.019*tm,y*.021))*.67+.33*m)*exp(-abs(y-5.)*.17);
  float steam=min(length(p.xz-vec2(-36,-61)),length(p.xz-vec2(36,-103)));
- d+=17.*exp(-.019*steam*steam-.016*y*y)*(.26+m);
+ if(tideOn>.5)steam=min(steam,length(p.xz-vec2(19.,-176.)));
+ d+=mix(17.,10.6,tideOn)*exp(-.019*steam*steam-.016*y*y)*(.26+m);
  float a=1.-exp(-haze*ds*d);
  float vis=shadowAt(p);
  ins+=vis*T*a;
@@ -2113,6 +2443,20 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z){
  base*=.41+.39*st+.35*stream+.53*strands;
  emit=base*(mat==7?.25:.56)*(ambient+solar*.083);
  emit+=vec3(.55,.82,1.)*.11*night;
+ if(tideOn>.5){
+  float down=p.y+tm*12.6;
+  float curtain=dot(p.xz,abs(p.x+38.)<9.?vec2(.77,-.636):p.z< -145.?vec2(.86,.51):vec2(.61,.79));
+  float jet=noise(vec2(curtain*4.1,down*.51)+vec2(.31*strands,.67*stream));
+  float bright=smoothstep(.28,.79,.42*jet+.41*strands+.17*st);
+  float foam=(1.-smoothstep(.2,3.55,p.y))*smoothstep(.16,.63,jet);
+  if(mat==7){
+   base=mix(vec3(.082,.242,.256),vec3(.657,.865,.904),sat(bright+foam*.55));
+   emit=base*(ambient*.31+solar*.036)*(.54+bright*.53)+vec3(.006,.028,.04);
+  }else{
+   base*=mix(.53,.89,jet);
+   emit*=.57;
+  }
+ }
  }else if(mat==15){
  emit=base*(sh*solar*1.23+night*2.5);
  }else{
@@ -2178,7 +2522,7 @@ float sig=length(p-vec3(1.67,16.,60.7));
 }
 `;
 
-const shadeEnd=`
+const shadeEnd=canalCode+`
 uniform vec4 contacts[4];
 vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec2 st=p.xz;
@@ -2214,6 +2558,9 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
   }
  }
  ripple*=fade*.88+.12;
+ #ifndef MIRROR
+ if(tideOn>.5&&giOnly<.5&&inspect<.5)return canal(p,rd,t,depth,ripple,crest);
+ #endif
  vec3 n=normalize(vec3(ripple.x,1.,ripple.y)),r=reflect(rd,n);
  float nl=max(0.,dot(n,sun)),nv=max(0.,-dot(rd,n));
  float fres=.075+.9*pow(1.-nv,4.72);
@@ -2230,7 +2577,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  }
  if(giOnly>.5)return vec3(0.);
  vec2 uvR=uv+vec2(ripple.x,ripple.y)*vec2(.15,.37)*sat(depth*.5);
- vec3 ref=hasMirror>.5?unpackColor(texture(mirrorTex,clamp(uvR,.002,.998))):ambient*.7;
+ vec3 ref=hasMirror>.5?unpackColor(textureLod(mirrorTex,clamp(uvR,.002,.998),0.)):ambient*.7;
  col=mix(col,ref,fres);
  float gleam=max(dot(sun,r),.0);
  col+=solar*sh*(pow(gleam,540.)*1.34+pow(gleam,49.)*.095+2.7*pow(gleam,2850.));
@@ -2301,7 +2648,7 @@ void main(){
  float m=exp(-dot(closest*vec3(.7,1.,.7),closest)*.022);
  if(m>.002){
  float mask=noise(closest.xz*.28+vec2(-.13*tm,closest.y*.2-.16*tm));
- col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*smoothstep(0.,6.,len));
+ col=mix(col,ambient*1.28+solar*.025,m*(.17+.46*mask)*(1.-tideOn*.59)*smoothstep(0.,6.,len));
  }
  }
  if(rain>.05){
@@ -2428,22 +2775,23 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
-function tex(w,h,fmt,filter=G.NEAREST,isShadow=false){
+function tex(w,h,fmt,filter=G.NEAREST,isShadow=false,mips=false){
  let t=G.createTexture();G.bindTexture(T,t);
- G.texStorage2D(T,1,fmt,w,h);
+ G.texStorage2D(T,mips?1+floor(Math.log2(Math.max(w,h))):1,fmt,w,h);
  for(let v of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(T,v,G.CLAMP_TO_EDGE);
  for(let v of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(T,v,filter);
+ if(mips)G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  if(isShadow){G.texParameteri(T,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);G.texParameteri(T,G.TEXTURE_COMPARE_FUNC,G.LEQUAL)}
  return t
 }
-function fbo(w,h,formats,depth=false,filter=G.NEAREST,permanent=false){
+function fbo(w,h,formats,depth=false,filter=G.NEAREST,permanent=false,mips=false){
  w=Math.max(1,w|0);h=Math.max(1,h|0);
  const f=G.createFramebuffer(),r={f,w,h,t:[]};G.bindFramebuffer(G.FRAMEBUFFER,f);
- formats.forEach((k,i)=>{let t=tex(w,h,k,filter);G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0+i,T,t,0);r.t.push(t)});
+ formats.forEach((k,i)=>{let t=tex(w,h,k,filter,false,mips);G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0+i,T,t,0);r.t.push(t)});
  if(depth){r.z=tex(w,h,D,permanent?G.LINEAR:G.NEAREST,permanent);G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,T,r.z,0)}
  G.drawBuffers(formats.length?formats.map((_,i)=>G.COLOR_ATTACHMENT0+i):[G.NONE]);
  if(!formats.length)G.readBuffer(G.NONE);
@@ -2591,7 +2939,7 @@ function drawCity(c,isShadow=0,reflection=false){
 }
 let dynamicN=0;
 function wildlife(t,c){
- let data=new Float32Array(13*1200),B=new Uint32Array(data.buffer),idx=0;
+ let data=new Float32Array(13*2200),B=new Uint32Array(data.buffer),idx=0;
  const dyn=(p,a,w,h,d,color,m)=>{for(let k of p)data[idx++]=k;for(let i=0;i<3;i++){let s=i==0?w:i==1?h:d;for(let v of a[i])data[idx++]=v*s}B[idx++]=(color<<16&16711680)+(color&65280)+(color>>>16)+(m<<24)};
  for(let group=0;group<3;group++)for(let i=0;i<(group==0?16:26);i++){
  let k=t*(group==0?.116:.077)+group+i*.012,angle=-k-.6;
@@ -2614,6 +2962,7 @@ function wildlife(t,c){
  let pos=[a[0]+f*cos(rot)-d*sin(rot),a[2]*(1.-(1.-u)**2),a[1]+f*sin(rot)+d*cos(rot)];
  dyn(pos,I,.087,.13+.88*(1.-u),.078,0xc2ece9,8)
  }
+ if(opt.tide&&opt.foam)spray(t,dyn);
  G.bindBuffer(G.ARRAY_BUFFER,dynBuf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,idx),G.DYNAMIC_DRAW);dynamicN=idx/13
 }
 const lights=[
@@ -2632,7 +2981,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();prepareLightFields();upload();
+ createTextureData();prepareCanal();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -2642,7 +2991,7 @@ function resize(w,h){
  const rgba=[G.RGBA8,G.RGBA8],main=[hdr];
  target={
  geom:fbo(w,h,rgba,true),mirrorG:fbo(w*s,h*s,rgba,true),
- mirror:fbo(w*s,h*s,main,false,G.LINEAR),light:fbo(w,h,main),
+ mirror:fbo(w*s,h*s,main,false,G.LINEAR,false,true),light:fbo(w,h,main),
  fog:fbo(w*k,h*k,[hdr],false,G.LINEAR),
  hist:[fbo(w,h,main,false,G.LINEAR),fbo(w,h,main,false,G.LINEAR)],
  halo:[4,4,12,12].map(d=>fbo(w/d,h/d,main,false,G.LINEAR))
@@ -2660,7 +3009,7 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
@@ -2678,7 +3027,9 @@ function render(p,look,fov,t){
  }
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
- let args={...light,pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ advanceCanal(t);
+ let args={...light,tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -2686,6 +3037,7 @@ function render(p,look,fov,t){
  const flip=([x,y,z])=>[x,-y,z],ref={...c,eye:flip(c.eye),b:c.b.map(flip)};
  gpass(mg,ref,true,t);
  quad(tar.mirror,mirrorLit,{...args,eye:ref.eye,cam:ref.b.flat(),depthTex:mg.z,albedo:mg.t[0],normTex:mg.t[1]})
+ if(opt.tide){G.bindTexture(T,tar.mirror.t[0]);G.generateMipmap(T)}
  }
  gpass(g,c,false,t);
  quad(tar.fog,fast?fastAir:fullAir,args);
@@ -2717,7 +3069,10 @@ const paths=[
  ["ホームの残照",[5.28,12.64,66.83],[5.88,13.77,59.8],57,[7.55,13.04,63.46],[5.15,14.23,55.25],55],
  ["橋脚の下で",[2.14,6.15,-22.71],[13.71,10.44,-34.21],55,[7.43,8.43,-27.35],[16.2,12.84,-37.16],54],
  ["水辺の花",[.27,1.04,11.35],[-2.44,3.82,-1.6],53,[.74,1.71,6.99],[-4,4.34,-3.8],55],
- ["朱の塗膜",[-1.45,18.21,-40.12],[6.08,18.77,-44.12],42,[3.51,17.94,-39.03],[8.51,17.81,-42.13],49]
+ ["朱の塗膜",[-1.45,18.21,-40.12],[6.08,18.77,-44.12],42,[3.51,17.94,-39.03],[8.51,17.81,-42.13],49],
+ ["横断歩道",[-6.45,2.79,11.65],[-3.54,-.29,2.1],61,[-4.78,3.79,6.91],[-.77,.16,1.26],58],
+ ["放水の飛沫",[27,5.24,-93],[38,4.63,-105],65,[32.8,3.66,-99.24],[37.43,1.61,-104.5],70],
+ ["水路を渡る風",[-8.19,1.3,9.24],[-6.8,9.5,-45.8],65,[-5.16,1.05,-4.27],[-7,8.31,-44.32],66]
 ];
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
@@ -3159,7 +3514,7 @@ const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
 let index=0,progress=0,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,free=false;
 let eye=[0,0,0],direction=0,elev=0,fov=60,velocity=[0,0,0],joy=[0,0],joyID=null;
 let fps=0,ms=0,samples=0,low=0,high=0,lastT=0,scale=1,ready=false,saving=false,hideTimer,msgTimer,stick=$('stick');
-const duration=15,buttons={},options={dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
+const duration=15,buttons={},waterOptions={tide:'水路のシミュレーション',refraction:'水中の屈折',caustics:'水底の集光模様',foam:'泡と飛沫'},options={...waterOptions,dense:'超高密度ボクセル',compare:'配色と最終描画を比較',freeze:'時間を止める',adaptive:'自動解像度',contact:'接触影',wind:'葉の揺れ',amb:'遮蔽陰影　AO',volume:'霧の中の光芒',reflections:'水面の鏡像',bloom:'ブルーム',taa:'時間方向のアンチエイリアス',stats:'描画情報'};
 opt.stats=false;opt.compare=false;opt.wipe=.5;opt.freeze=false;opt.wind=true;opt.contact=!mobile;
 function notify(s,time=2400){
  clearTimeout(msgTimer);$('msg').textContent=s;$('msg').hidden=false;
@@ -3199,7 +3554,8 @@ function sync(){
  press($('free'),free);body.classList.toggle('free',free);
  $('stats').hidden=!opt.stats;$('wipe').hidden=!opt.compare;
  for(let k in buttons)press(buttons[k],opt[k]);
- for(let [id,n] of [['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
+ for(let [id,n] of [['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -3280,7 +3636,7 @@ function control(node,action){
 }
 function makeControls(){
  for(let id of ['settings','full','prev','next','photo','free','close','rise','sink'])$(id).innerHTML=svg(id);
- let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(8,0,true);panel(false)}};
+ let events={gi:toggleGI,walk:toggleWalk,density:switchDensity,prev:()=>select(index-1),next:()=>select(index+1),play:toggleRun,lightBtn:()=>setLight(opt.light+1),settings:()=>panel(true),close:()=>panel(false),photo:()=>photograph(),full:fullscreen,sound:pressSound,free:()=>free?select(index,progress,false):enterFree(true),reset:()=>{debugSurface(0);opt.freeze=false;opt.compare=false;opt.dense=true;setLight(0);select(15,0,true);panel(false)}};
  for(let k in events)control($(k),events[k]);
  function button(parent,label,action){let e=document.createElement('button');e.innerHTML=label;control(e,action);$(parent).append(e);return e}
  paths.forEach((p,i)=>{
@@ -3289,6 +3645,11 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ for(let i=12;i<paths.length;i++)button('picks','<small>'+(i+1)+'</small>'+paths[i][0],()=>{select(i);panel(false)});
+ ['従来','材質のみ','材質＋水'].forEach((s,i)=>button('stages',s,()=>stageMode(i)));
+ $('crestGain').oninput=e=>{
+  const v=+e.target.value;opt.waveGain=v*.01;$('waveVal').textContent=v+'%';setTide(true)
+ };
  ['従来','PBR'].forEach((s,i)=>button('finishes',s,()=>setSurface(i)));
  $('mask').onchange=e=>debugSurface(e.target.selectedIndex);
  $('waterproof').oninput=e=>{
@@ -3301,12 +3662,18 @@ function makeControls(){
  for(let k in options){
  let e=document.createElement('div');e.className='line';
  e.textContent=options[k];let b=document.createElement('button');b.className='toggle';b.setAttribute('aria-label',options[k]);
- control(b,()=>{if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
- e.append(b);$('switches').append(e);buttons[k]=b
+ control(b,()=>{if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ e.append(b);$(k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
- help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　L 天候　H 表示<br>T 時間停止　B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
  sync()
+}
+function setTide(on){
+ opt.tide=!!on;history=0;sync()
+}
+function stageMode(i){
+ opt.tide=i===2;opt.indirect=false;opt.compare=false;setSurface(i>0)
 }
 function setSurface(i){
  opt.pbr=!!i;opt.inspect=0;$('mask').selectedIndex=0;history=0;sync()
@@ -3337,7 +3704,7 @@ function bindInput(){
  }
  if(e.repeat)return;
  if(e.code.startsWith('Digit')&&/^[0-9]$/.test(e.key)){select((Number(e.key)||10)-1);panel(false);return}
- const fn={KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%6);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -3410,9 +3777,9 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
- index=(clamp((Number(params.get('view'))||9)|0,1,paths.length)-1);
+ index=(clamp((Number(params.get('view'))||16)|0,1,paths.length)-1);
  opt.light=clamp(Number(params.get('light'))|0,0,3);
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');

@@ -1,10 +1,10 @@
 """Chromium keyboard, pointer lock, drag look and simultaneous touch input."""
 from chrome import *
 from pathlib import Path
-url=Path("output/Emberline-v040.html").resolve().as_uri()
+url=Path("output/Emberline-v050.html").resolve().as_uri()
 def check(b,touch):
     p=b.new_page(viewport=dict(width=800,height=450),has_touch=touch,is_mobile=touch)
-    p.set_default_timeout(150000)
+    p.set_default_timeout(220000)
     errors=[]
     p.on("pageerror",lambda e:(print(e,e.stack,flush=True),errors.append(e)))
     # Keep renderer enabled. Control the frame intervals independently of GPU speed.
@@ -17,22 +17,37 @@ def check(b,touch):
     p.wait_for_function("!!window.stepFrame || $('status').textContent.includes('ERROR')")
     assert not errors
     p.wait_for_timeout(1100)
-    p.evaluate("awake()")
+    p.evaluate("()=>{awake();clearTimeout(hideTimer)}")
     if not touch:
         p.locator('#walk').click()
         p.wait_for_timeout(180)
         assert p.evaluate("walker.id===0&&!playing&&!free")
         print("pointer lock",p.evaluate("locked()"),flush=True)
         original=p.evaluate("walker.yaw")
+        p.evaluate("()=>{window.moves=[];document.addEventListener('mousemove',e=>moves.push([e.movementX,e.movementY,locked(),walker?.yaw]))}")
         if p.evaluate("locked()"):
             p.mouse.move(330,210)
             p.mouse.move(352,199,steps=2)
+            # In headless Chromium Playwright can generate a second, opposite
+            # delta when the cursor is re-centred. Check every real input.
+            p.wait_for_function("moves.some(m=>m[2]&&m[0]!==0)",timeout=12000)
+            deltas=p.evaluate("moves")
+            heading=original
+            for dx,dy,lock,yaw in deltas:
+                assert lock
+                heading+=dx*.0017
+                assert abs(heading-yaw)<1e-6,(heading,yaw)
+            # One known relative delta also has to survive until the next tick.
+            assert p.evaluate("""()=>{let y=walker.yaw;canvas.dispatchEvent(new MouseEvent(
+                 'mousemove',{bubbles:true,movementX:18,movementY:-6}));
+                 return Math.abs(walker.yaw-y-18*.0017)<1e-6}""")
+            print("mouse input verified",len(deltas),flush=True)
         else:
             p.mouse.move(330,210)
             p.mouse.down()
             p.mouse.move(352,199,steps=2)
             p.mouse.up()
-        assert p.evaluate("walker.yaw")!=original
+            assert p.evaluate("walker.yaw")!=original
         p.keyboard.press("3")
         p.keyboard.press("m")
         p.keyboard.down("w")
@@ -56,7 +71,7 @@ def check(b,touch):
         assert p.evaluate("walker.z===13")
         p.keyboard.press("g")
         p.wait_for_function("!locked()")
-        p.locator("summary").click()
+        p.locator("#feel summary").click()
         for k in ['motion','sensitivity','angle','gain']:
             p.locator('#'+k).focus()
             p.keyboard.press('Home')

@@ -2,22 +2,23 @@ const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("we
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
-const drawData=[],opt={pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex,staticVAO,dynVAO,dynBuf;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
 const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
-function tex(w,h,fmt,filter=G.NEAREST,isShadow=false){
+function tex(w,h,fmt,filter=G.NEAREST,isShadow=false,mips=false){
  let t=G.createTexture();G.bindTexture(T,t);
- G.texStorage2D(T,1,fmt,w,h);
+ G.texStorage2D(T,mips?1+floor(Math.log2(Math.max(w,h))):1,fmt,w,h);
  for(let v of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(T,v,G.CLAMP_TO_EDGE);
  for(let v of [G.TEXTURE_MIN_FILTER,G.TEXTURE_MAG_FILTER])G.texParameteri(T,v,filter);
+ if(mips)G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  if(isShadow){G.texParameteri(T,G.TEXTURE_COMPARE_MODE,G.COMPARE_REF_TO_TEXTURE);G.texParameteri(T,G.TEXTURE_COMPARE_FUNC,G.LEQUAL)}
  return t
 }
-function fbo(w,h,formats,depth=false,filter=G.NEAREST,permanent=false){
+function fbo(w,h,formats,depth=false,filter=G.NEAREST,permanent=false,mips=false){
  w=Math.max(1,w|0);h=Math.max(1,h|0);
  const f=G.createFramebuffer(),r={f,w,h,t:[]};G.bindFramebuffer(G.FRAMEBUFFER,f);
- formats.forEach((k,i)=>{let t=tex(w,h,k,filter);G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0+i,T,t,0);r.t.push(t)});
+ formats.forEach((k,i)=>{let t=tex(w,h,k,filter,false,mips);G.framebufferTexture2D(G.FRAMEBUFFER,G.COLOR_ATTACHMENT0+i,T,t,0);r.t.push(t)});
  if(depth){r.z=tex(w,h,D,permanent?G.LINEAR:G.NEAREST,permanent);G.framebufferTexture2D(G.FRAMEBUFFER,G.DEPTH_ATTACHMENT,T,r.z,0)}
  G.drawBuffers(formats.length?formats.map((_,i)=>G.COLOR_ATTACHMENT0+i):[G.NONE]);
  if(!formats.length)G.readBuffer(G.NONE);
@@ -165,7 +166,7 @@ function drawCity(c,isShadow=0,reflection=false){
 }
 let dynamicN=0;
 function wildlife(t,c){
- let data=new Float32Array(13*1200),B=new Uint32Array(data.buffer),idx=0;
+ let data=new Float32Array(13*2200),B=new Uint32Array(data.buffer),idx=0;
  const dyn=(p,a,w,h,d,color,m)=>{for(let k of p)data[idx++]=k;for(let i=0;i<3;i++){let s=i==0?w:i==1?h:d;for(let v of a[i])data[idx++]=v*s}B[idx++]=(color<<16&16711680)+(color&65280)+(color>>>16)+(m<<24)};
  for(let group=0;group<3;group++)for(let i=0;i<(group==0?16:26);i++){
  let k=t*(group==0?.116:.077)+group+i*.012,angle=-k-.6;
@@ -188,6 +189,7 @@ function wildlife(t,c){
  let pos=[a[0]+f*cos(rot)-d*sin(rot),a[2]*(1.-(1.-u)**2),a[1]+f*sin(rot)+d*cos(rot)];
  dyn(pos,I,.087,.13+.88*(1.-u),.078,0xc2ece9,8)
  }
+ if(opt.tide&&opt.foam)spray(t,dyn);
  G.bindBuffer(G.ARRAY_BUFFER,dynBuf);G.bufferData(G.ARRAY_BUFFER,data.subarray(0,idx),G.DYNAMIC_DRAW);dynamicN=idx/13
 }
 const lights=[
@@ -206,7 +208,7 @@ function initGPU(){
  fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
  combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- createTextureData();prepareLightFields();upload();
+ createTextureData();prepareCanal();prepareLightFields();upload();
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -216,7 +218,7 @@ function resize(w,h){
  const rgba=[G.RGBA8,G.RGBA8],main=[hdr];
  target={
  geom:fbo(w,h,rgba,true),mirrorG:fbo(w*s,h*s,rgba,true),
- mirror:fbo(w*s,h*s,main,false,G.LINEAR),light:fbo(w,h,main),
+ mirror:fbo(w*s,h*s,main,false,G.LINEAR,false,true),light:fbo(w,h,main),
  fog:fbo(w*k,h*k,[hdr],false,G.LINEAR),
  hist:[fbo(w,h,main,false,G.LINEAR),fbo(w,h,main,false,G.LINEAR)],
  halo:[4,4,12,12].map(d=>fbo(w/d,h/d,main,false,G.LINEAR))
@@ -234,7 +236,7 @@ function bake(sunCam){
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(geo,{pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(geo,{tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
@@ -252,7 +254,9 @@ function render(p,look,fov,t){
  }
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
- let args={...light,pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
+ advanceCanal(t);
+ let args={...light,tideOn:+opt.tide,foamOn:+opt.foam,causticOn:+opt.caustics,refractOn:+opt.refraction,waveGain:opt.waveGain,
+ bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,inspect:opt.inspect,dampness:opt.dampness,'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex,
  contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
@@ -260,6 +264,7 @@ function render(p,look,fov,t){
  const flip=([x,y,z])=>[x,-y,z],ref={...c,eye:flip(c.eye),b:c.b.map(flip)};
  gpass(mg,ref,true,t);
  quad(tar.mirror,mirrorLit,{...args,eye:ref.eye,cam:ref.b.flat(),depthTex:mg.z,albedo:mg.t[0],normTex:mg.t[1]})
+ if(opt.tide){G.bindTexture(T,tar.mirror.t[0]);G.generateMipmap(T)}
  }
  gpass(g,c,false,t);
  quad(tar.fog,fast?fastAir:fullAir,args);

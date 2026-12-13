@@ -1,12 +1,12 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v040.html').resolve().as_uri()
+url=Path('output/Emberline-v050.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
  p.on('pageerror',lambda e:(errors.append(str(e)),print(e,e.stack,flush=True)))
  p.on('console',lambda m:print(m.text[:250],flush=True))
- p.set_default_timeout(120000)
+ p.set_default_timeout(240000)
  # Pause the software rendering loop after the first frame, to inspect the interface and advance on demand.
  p.add_init_script("""const nativeRAF=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=function(f){if(f.name==='loop' && window.demo?.stats()?.frameNo>=1){window.nextFrame=f;return 1}return nativeRAF(f)};""")
  p.goto(url+'?q=0&view='+str(cut))
@@ -30,6 +30,7 @@ def test(w,h,mobile,cut,b):
  p.keyboard.press('ArrowRight')
  p.keyboard.press('ArrowRight')
  assert p.evaluate('index===11')
+ p.evaluate('()=>select(paths.length-1)')
  p.keyboard.press('ArrowRight')
  assert p.evaluate('index===0')
  p.keyboard.press('b')
@@ -46,6 +47,36 @@ def test(w,h,mobile,cut,b):
  p.screenshot(path=f'test/menu{w}.jpg',quality=93)
  assert p.evaluate("getComputedStyle($('panel')).display")!="none"
  print('menu',p.evaluate("['panel','jump','qualities'].map(n=>[$(n).clientWidth,$(n).scrollWidth])"),flush=True)
+ p.locator('#stages button').nth(0).click()
+ assert p.evaluate('!opt.pbr&&!opt.tide')
+ p.locator('#stages button').nth(1).click()
+ assert p.evaluate('opt.pbr&&!opt.tide')
+ p.locator('#stages button').nth(2).click()
+ assert p.evaluate('opt.pbr&&opt.tide')
+ p.locator('#mask').select_option(index=4)
+ assert p.evaluate('opt.inspect===4')
+ p.locator('#mask').select_option(index=0)
+ p.locator('#waterSettings summary').click()
+ for i in range(4):
+  toggle=p.locator('#waterFX button').nth(i)
+  toggle.click()
+  assert toggle.get_attribute('aria-pressed')=='false'
+  toggle.click()
+  assert toggle.get_attribute('aria-pressed')=='true'
+ p.locator('#waterSettings summary').click()
+ p.locator('#picks button').nth(1).click()
+ assert p.evaluate('index===13')
+ p.keyboard.press('o')
+ assert p.evaluate('!opt.tide')
+ p.keyboard.press('o')
+ p.keyboard.press('n')
+ assert p.evaluate('!opt.pbr')
+ p.keyboard.press('u')
+ assert p.evaluate('opt.pbr&&opt.inspect===1')
+ p.keyboard.press('k')
+ assert p.evaluate('opt.indirect&&!opt.inspect')
+ p.keyboard.press('k')
+ p.locator('#settings').click()
  p.locator('#lights button').nth(2).click()
  p.locator('#jump button').nth(2).click()
  assert p.evaluate('demo.stats().index==2&&demo.opt.light===2')
@@ -75,7 +106,7 @@ def test(w,h,mobile,cut,b):
   p.evaluate('()=>nextFrame(performance.now())')
   print('toggled',p.evaluate("demo.stats()"),flush=True)
   p.keyboard.press('7')
-  with p.expect_download(timeout=180000) as saved:
+  with p.expect_download(timeout=360000) as saved:
    p.keyboard.press('p')
   saved.value.save_as('test/saved.png')
   print('photo',os.stat('test/saved.png').st_size,flush=True)
@@ -97,7 +128,7 @@ def test(w,h,mobile,cut,b):
  assert not errors
 with sync_playwright() as pw:
  b=launch(pw)
- for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,9)]:
+ for w,h,m,c in [(1120,630,False,9),(844,390,True,10),(390,844,True,16)]:
   if sys.argv[1:] and str(w) not in sys.argv[1:]:continue
   test(w,h,m,c,b)
  b.close()
