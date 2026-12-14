@@ -167,7 +167,7 @@ function ivyBatch(model,start,count,n,offset=0){
   G.bindBuffer(G.ARRAY_BUFFER,model.buffer)
  }
  for(let j=0;j<5;j++)G.vertexAttribPointer(j,j===4?1:3,G.FLOAT,false,52,52*start+j*12);
- G.drawElementsInstanced(G.TRIANGLES,n,G.UNSIGNED_SHORT,offset,count)
+ G.drawElementsInstanced(G.TRIANGLES,n,G.UNSIGNED_SHORT,offset,count);account(n*count/3);
 }
 function drawIvy(c,mirror,t){
  const model=ivyModel();
@@ -180,7 +180,8 @@ function drawIvy(c,mirror,t){
  if(!(opt.organic&&opt.dense&&opt.grove))return;
  let bound=false;
  const [x,y,z]=c.b,range=[39,65,87][opt.quality]*(mirror?.61:1);
- for(let {center,radius,start,count,first,links} of groups){
+ for(const group of groups){
+  const {center,radius,start,count,first,links}=group;
   let v=sub(center,c.eye),d=Math.hypot(...v),depth=dot(v,z);
   if(d>range||depth< -radius||abs(dot(x,v))>depth*c.tan[0]+radius*Math.hypot(1,c.tan[0])||
     abs(dot(y,v))>depth*c.tan[1]+radius*Math.hypot(1,c.tan[1]))continue;
@@ -191,7 +192,7 @@ function drawIvy(c,mirror,t){
   }
   G.uniform1f(shader.uniforms.gain[0],clamp((range-d)/9));
   if(links)batch(first,links,24);
-  if(reduced&&opt.quality===0)batch(start,count,reduced,full*2);
+  if(reduced&&(!opt.quality||opt.lod&&!screenLevel(group,c,mirror,d-radius,.2,7,18)))batch(start,count,reduced,full*2);
   else if(leafFeature(1)&&!mirror&&d<5.8)batch(start,count,fine,(full+reduced)*2);
   else batch(start,count,full)
  }

@@ -1,6 +1,6 @@
 // Exercise the draw plan using the same cameras and quality paths as the renderer.
 const fs=require('node:fs'),assert=require('node:assert/strict');
-const code=['math','cameras','spillway'].map(k=>fs.readFileSync('src/'+k+'.js','utf8')).join('\n');
+const code=['math','cameras','budget','spillway'].map(k=>fs.readFileSync('src/'+k+'.js','utf8')).join('\n');
 const opt={tide:true,dense:true,quality:1,foam:true,falls:7,discharge:1};
 const mistSources=[[-38,-63,29,11],[38,-105,38,9],[20,-178,22,14]];
 const H=720,noiseTex=0,used=[],calls=[];

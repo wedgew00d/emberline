@@ -85,7 +85,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 36 captured flow-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Meadow-v0250.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Meadow-v0260.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

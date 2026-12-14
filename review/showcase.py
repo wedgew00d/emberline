@@ -5,7 +5,7 @@ from pathlib import Path
 import subprocess
 from wind import ROOT, sync_playwright, launch
 
-VIEWS = [68, 69, 70, 71]
+VIEWS = [69, 23, 58, 8]
 OUT = ROOT / 'output'
 
 
@@ -45,16 +45,16 @@ def sound(wipes_only=False):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--folder', type=Path, default=OUT / 'review')
-    cli.add_argument('--clip', type=Path, default=OUT / 'Emberline-Meadow-v0250.mp4')
-    cli.add_argument('--out', type=Path, default=OUT / 'Emberline-v0250.mp4')
+    cli.add_argument('--clip', type=Path, default=OUT / 'Emberline-Meadow-v0260.mp4')
+    cli.add_argument('--out', type=Path, default=OUT / 'Emberline-v0260.mp4')
     cli.add_argument('--wipes-only',action='store_true',help='Four 5-second comparisons at the original resolution')
     args = cli.parse_args()
     duration = 5 if args.wipes_only else 4.1
     inputs, filters = [], []
     # The labels travel with their respective sides of the wipe.
     for i, view in enumerate(VIEWS):
-        for j, version in enumerate(('0240','0250')):
-            inputs.extend(['-loop','1','-framerate','30','-t',str(duration),'-i',str(args.folder/f'{version}-{i}.webp')])
+        for j, version in enumerate(('0250','0260')):
+            inputs.extend(['-loop','1','-framerate','30','-t',str(duration),'-i',str(args.folder/f'{version}-{[1,4,5,7][i]}.webp')])
             text = f'VIEW  {view}    /    v0.{version[1:3]}.0'
             x = '32' if j == 0 else 'w-tw-32'
             filters.append(f'[{2*i+j}:v]format=yuv444p,setsar=1,'

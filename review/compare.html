@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜花弁・葉身・群生</title>
+<title>EMBERLINE　水没線｜動的 LOD と描画負荷</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -133,22 +133,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.25.0　 /　 WEBGL 2　 /　 花弁・葉身・群生の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.26.0　 /　 WEBGL 2　 /　 動的 LOD と描画負荷の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.24.0</button><button>v0.25.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.25.0</button><button>v0.26.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.25.0 ブラウザ描画"><img id="old" alt="更新前の v0.24.0">
-<div class="tag" id="before">v0.24.0</div>
-<div class="tag" id="after">v0.25.0</div>
+<img id="next" alt="v0.26.0 ブラウザ描画"><img id="old" alt="更新前の v0.25.0">
+<div class="tag" id="before">v0.25.0</div>
+<div class="tag" id="after">v0.26.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="雨上がりの草花と浅瀬の群生"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="4視点の更新前後の比較"></video>
 </div>
-<div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.24.0</button><button>花弁のみ</button><button>葉身と穂のみ</button><button>群生のみ</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 動画</button>
+<div id="layers" hidden role="group" aria-label="左側の描画設定"><b>左側</b>
+ <button>v0.25.0</button><button>軽快 LOD</button><button>軽快 LOD</button><button>軽快 LOD</button>
+ <span>右側　自動 LOD</span><button id="watch" hidden aria-controls="movie">▶ 動画</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -156,16 +156,17 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['68','朱の花冠','外側に反る朱い花弁と、中心に集まる雄しべ。花を横から見ると、縁の起伏がよく分かります。'],
- ['69','光の停車場','ホームに差す光の中に、小さな白い花と橙の花が混ざっています。右奥の穂に光が当たります。'],
- ['70','穂を渡る風','草の根元から見上げた停車場。逆光で葉の折れと、穂先の細い枝分かれが浮かびます。'],
- ['71','浅瀬の花島','水際の石から奥へ、低い葉、花、穂が重なります。水面に映る輪郭も見比べられます。'],
- ['72','日陰の白菊','日陰に回ると花弁に空の色が映り、黄色い花芯が際立ちます。'],
- ['69','夕映えの駅','同じホームの夕暮れ。花の影側に残る青みと、光を通した穂の暖かさを比べられます。'],
- ['71','薄暮の浅瀬','夕日に縁取られた島の草花。水面の反射と葉の間の暗がりにも注目してください。'],
- ['72','雨の白菊','雨雲の下の白菊。茎を取り巻く細い葉に、弱い光沢が残ります。']
+ ['68','朱の花冠','近景の花弁と雄しべを残し、奥の花は輪郭を保ったまま分割を減らしています。'],
+ ['69','光の停車場','白い花と橙の花の密度を保ちながら、距離と画角に合わせて花芯の作り込みを変えます。'],
+ ['70','穂を渡る風','手前の葉身の折れや穂先の細い枝と、ホームの奥のシルエットを見比べてください。'],
+ ['71','浅瀬の花島','水面に映る花と護岸。画面の外にある小さな群生を区画ごとに省きます。'],
+ ['23','高架の大樹','枝先と幹の陰影、足元の草花、水面に映る高架が重なるカットです。'],
+ ['58','光をすくう枝','扇葉の切れ込みと透過光。細い葉柄は画面上の大きさに応じて省きます。'],
+ ['38','砕石と鉄筋','断面の輪郭や赤錆に注目。材質と座標が一致する護岸の頂点を共有しました。'],
+ ['08','水没都市','遠景の建物と運河の奥行き。街の細部は見える区画から GPU へ転送します。']
 ];
-const isolated=[1,0,2,3,0,0,0,0];
+const isolated=[0,1,0,0,3,2,0,0];
+const metrics=/*COUNTS*/;
 const plates=/*DATA*/;
 const clip=/*FILM*/;
 const get=s=>document.querySelector(s),nav=get('nav'),bar=get('input'),buttons=[...document.querySelectorAll('.tools button')];
@@ -175,18 +176,16 @@ const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
  watch.textContent='▶ 動画';watch.setAttribute('aria-pressed','false');
- get('#caption').textContent=layer?[
-  '', '左は花弁と花芯を変更。右では葉の形やつぼみも変わります。',
-  '左は葉身と穂を変更。右ではその間に咲く花の輪郭も変わります。',
-  '左は小さな株とつぼみを追加。右では元の株の葉や花も変わります。'
- ][layer]:shots[scene][2]
+ const t=metrics[scene];
+ const cost=(!t||mode===2||mode===4)?'':layer?'軽快 '+t[2]+'万 → 自動 '+t[1]+'万':t[0]+'万 → '+t[1]+'万　−'+Math.round((1-t[1]/t[0])*100)+'%';
+ get('#caption').textContent=(cost?'通常描画の三角形　'+cost+'　｜　':'')+(layer?'左は軽快 LOD、右は自動 LOD。手前の輪郭と遠くの細部を比べられます。':shots[scene][2])
 }
 watch.onclick=()=>{
  if(!movie.hidden){stopMovie();return}
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='花と草の見え方を、環境音と一緒に確認できます。動画を閉じると静止画の比較に戻ります。';
+ get('#caption').textContent='同じカメラの静止画を使った20秒のワイプ比較です。再生を閉じると境界を操作できます。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -214,10 +213,10 @@ function change(m){
  layers.forEach((b,i)=>{b.hidden=!!i&&i!==isolated[scene];b.setAttribute('aria-pressed',i===layer)});
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.24.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.25.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.24.0';
- get('#readout').textContent=target?(m===2?'同じ視点を基に生成した目標画です。':'左は画像生成による目標画、右は v0.25.0 のブラウザ描画です。'):(m===3?'左が v0.24.0、右が v0.25.0。境界を動かして花弁や葉の重なりを比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.25.0';
+ get('#readout').textContent=target?(m===2?'同じ視点を基に生成した目標画です。':'左は画像生成による目標画、右は v0.26.0 のブラウザ描画です。'):(m===3?'左が v0.25.0、右が v0.26.0。同じ時刻・画角で撮影。計測は 1280 × 720 の主カメラのみ。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }
@@ -251,5 +250,5 @@ addEventListener('keydown',e=>{if(/^[1-8]$/.test(e.key))select(+e.key-1);
  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
   e.preventDefault();select((scene+(e.key==='ArrowRight'?1:-1)+shots.length)%shots.length)
  }});
-select(0);change(3);
+select(1);change(3);
 </script></html>

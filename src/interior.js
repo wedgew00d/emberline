@@ -351,7 +351,7 @@ function prepareInterior(){
  interiorMesh.stats=stats;
  interiorMesh.main=createProgram(saloonVert,saloonFrag);
  interiorMesh.shadow=createProgram(saloonVert,'void main(){}','#define SHADOW');
- interiorMesh.groups=groups.map(({bit,data,indices})=>({bit,vao:meshVAO(data,indices),n:indices.length}));
+ interiorMesh.groups=groups.map(({bit,data,indices})=>({bit,...meshVAO(data,indices),n:indices.length}));
  G.bindVertexArray(null)
 }
 function drawInterior(c,shadow,mirror=false){
@@ -367,8 +367,8 @@ function drawInterior(c,shadow,mirror=false){
    if(d<-10.4||[0,1].some(k=>abs(dot(v,c.b[k]))>d*c.tan[k]+10.4*Math.hypot(1,c.tan[k])))continue
   }
   use(shadow?mesh.shadow:mesh.main,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,carAxes:axes.flat(),centre,weather:noiseTex});
-  for(let {bit,vao,n} of mesh.groups)if(bit&masks[i]){
-   G.bindVertexArray(vao);G.drawElements(G.TRIANGLES,n,G.UNSIGNED_INT,0);
+  for(let {bit,vao,type,n} of mesh.groups)if(bit&masks[i]){
+   G.bindVertexArray(vao);G.drawElements(G.TRIANGLES,n,type,0);account(n/3);
    if(screen){calls++;mesh.calls++;mesh.triangles+=n/3}
   }
  }

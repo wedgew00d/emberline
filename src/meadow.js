@@ -10,7 +10,7 @@ function registerPlant(base,tip,kind,tuft){
 // Each shape is shared across all sites. Units are metres at a 1 m stalk.
 // Slots 1..7 in the high bits of material 26 distinguish the soft tissues.
 // Fireflies, which have no use for sill height, retain slot zero.
-function herbMesh(species,fine){
+function herbMesh(species,fine,mid=false){
  const raw=[],idx=[];
  const vertex=(p,n,u,v,m,tone=1)=>{
   raw.push(...p,...n,u,v,m,tone);return raw.length/10-1
@@ -37,7 +37,7 @@ function herbMesh(species,fine){
  }
  function blade(a,offset,length,reach,w,bend,m=1){
   const curl=.83*sin(a*3.31);
-  patch(fine?7:3,fine?2:1,(t,u)=>{
+  patch(mid?4:fine?7:3,fine?2:1,(t,u)=>{
    const angle=a+curl*t*.45,width=w*(.045+.955*Math.pow(1-t,.59))*(.57+.68*sin(t*PI));
    const lift=length*t*(1+bend*(1-t))+.34*width*abs(u);
    const p=spin(angle,reach*(.09*t+.91*t*t),offset+lift,width*u);
@@ -65,11 +65,11 @@ function herbMesh(species,fine){
     twigLine(p,q,.0032,5);
     const end=add(p,spin(a,.081*(1-t*.68),.078-.04*t));
     if(fine)twigLine(p,end,.0015,5);
-    for(let k=0;k<(fine?3:1);k++){
+    for(let k=0;k<(mid?2:fine?3:1);k++){
      const b=mix3(p,end,fine?.18+.35*k:0);
      patch(3,1,(v,u)=>vertex(add(b,spin(a,.036*v,.054*v-.018*v*v,.010*sin(PI*v)*u)),
          spin(a,-.61,.79),u,v,5,.76+.21*cos(j*5.1)));
-     if(fine)twigLine(add(b,spin(a,.031,.033)),add(b,spin(a,.061,.074)),.0009,5)
+     if(fine&&!mid)twigLine(add(b,spin(a,.031,.033)),add(b,spin(a,.061,.074)),.0009,5)
     }
    }
   }else if(species===4){
@@ -82,7 +82,7 @@ function herbMesh(species,fine){
    // below the cushion of disk florets on white flowers.
    for(let j=0;j<N;j++){
     const a=TAU*j/N+.053*sin(j*33.4),rise=sin(j*9.19+.34);
-    patch(fine?6:3,fine?(red?10:4):2,(t,u)=>{
+    patch(mid?4:fine?6:3,mid?(red?5:2):fine?(red?10:4):2,(t,u)=>{
      const w=red?.077:.0187;
      const s=w*(.13+.87*Math.pow(Math.max(.001,sin(PI*t*(red?.798:.962))),.63));
      const reach=.011+size*t*(.82+.058*rise-(red?.165:.086)*u*u);
@@ -95,7 +95,7 @@ function herbMesh(species,fine){
    }
    const y=red?1.032:1.026;
    oval([0,y,0],red?.029:.032,.023,red?6:4,1,fine?6:3,fine?14:8);
-   if(fine){
+   if(fine&&!mid){
     if(red)oval([0,1.055,0],.014,.011,4,.67);
     for(let j=0;j<(red?23:44);j++){
      const a=j*2.4,r=red?.03+.005*sin(5*j):.03*sqrt(j/44);
@@ -259,10 +259,13 @@ vec3 meadowLight(vec3 p,vec3 n,vec3 al,vec3 rd,float slot,float thin){
  return base*fill+direct/(1.+direct*(leaf?.49:kind==2.?.44:.84))+solar*gloss*wax*occ;
 }`;
 
+function prepareMeadowShadow(){
+ meadow.shadow=createProgram(common+meadowVert,'void main(){}','#define SHADOW')
+}
 function initMeadow(){
  const m=meadow;
  m.shader=createProgram(common+meadowVert,meadowFrag);
- if(!bootProfile.lite)m.shadow=createProgram(common+meadowVert,'void main(){}','#define SHADOW');
+ if(!bootProfile.lite&&!bootProfile.direct)prepareMeadowShadow();
  Object.assign(m,growMeadow(m.roots,bootProfile.lite));m.roots.length=0;
  function upload(slot,a){
   let b=G.createBuffer();G.bindBuffer(slot,b);G.bufferData(slot,a,G.STATIC_DRAW);return b
@@ -271,11 +274,31 @@ function initMeadow(){
  G.bindVertexArray(null);
  for(const g of m.groups){
   const buf=upload(G.ARRAY_BUFFER,g.data);
-  g.levels=[false,true].map(fine=>{
-   const key=g.kind*2+Number(fine);
+  g.n=g.data.length/10;
+  const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v);
+  g.ranks=g.mask===4?new Float32Array(g.n):null;
+  let size=0;
+  const roots=[Infinity,Infinity,Infinity],ends=roots.map(v=>-v);
+  for(let j=0;j<g.n;j++){
+   const i=j*10,a=g.data;
+   if(g.ranks)g.ranks[j]=a[i+9];
+   const h=a[i+3],s=a[i+6];
+   size=Math.max(size,s);
+   for(let axis=0;axis<3;axis++){
+    const root=a[i+axis],tip=root+a[i+[4,3,5][axis]];
+    roots[axis]=Math.min(roots[axis],root,tip);ends[axis]=Math.max(ends[axis],root,tip);
+    const pad=.55*s+(axis===1?.42:.28)*h+.1;
+    lo[axis]=Math.min(lo[axis],root-pad,tip-pad);hi[axis]=Math.max(hi[axis],root+pad,tip+pad)
+   }
+  }
+  g.anchor=mix3(roots,ends,.5);g.span=sub(ends,g.anchor);
+  g.center=mix3(lo,hi,.5);g.half=sub(hi,g.center);g.width=size*.24;
+  delete g.data;
+  g.levels=[0,1,2].map(level=>{
+   const key=g.kind*3+level;
    const vao=G.createVertexArray();G.bindVertexArray(vao);
    if(!models.has(key)){
-    const {data,indices}=herbMesh(g.kind,fine);
+    const {data,indices}=herbMesh(g.kind,level>0,level===1);
     m.stats.bytes+=data.byteLength+indices.byteLength;
     models.set(key,[upload(G.ARRAY_BUFFER,data),upload(G.ELEMENT_ARRAY_BUFFER,indices),indices.length])
    }
@@ -305,11 +328,21 @@ function drawMeadow(c,t,mirror,shadowPass=false){
   }else if(z< -r||abs(dot(d,x))>tx*z+r*(1+tx)||abs(dot(d,y))>ty*z+r*(1+ty)||
        dist>(mirror?29:bootProfile.lite?34:62))continue;
   const fine=main&&dist<(bootProfile.lite?5.6:8.3);
-  let n=g.data.length/10;
-  if(g.mask===4)while(n&&g.data[10*n-1]>opt.bloomFill)n--;
+  let level=fine?2:0;
+  if(!shadowPass){
+   const v=sub(g.center,c.eye);
+   if(!insideCell(g.half,v,c,dot(v,dir)))continue;
+   if(fine&&opt.lod){
+    const d=Math.sqrt(rangeSquared(sub(g.anchor,c.eye),g.span));
+    level=d<1.65?2:screenLevel(g,c,false,d+.6,g.width,17,84)
+   }
+  }
+  let n=g.n;
+  if(g.mask===4)while(n&&g.ranks[n-1]>opt.bloomFill)n--;
   if(!n)continue;
-  const shape=g.levels[+fine];
-  G.bindVertexArray(shape.vao);G.drawElementsInstanced(G.TRIANGLES,shape.count,G.UNSIGNED_SHORT,0,n);
+  if(main)budget.levels[level]+=n;
+  const shape=g.levels[level];
+  G.bindVertexArray(shape.vao);G.drawElementsInstanced(G.TRIANGLES,shape.count,G.UNSIGNED_SHORT,0,n);account(shape.count*n/3);
   if(main){m.visible+=n;m.calls++}
  }
  G.bindVertexArray(null)

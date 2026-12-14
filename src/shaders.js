@@ -17,6 +17,9 @@ layout(location=4) in vec4 pigment;
 layout(location=5) in vec2 reach;
 #define cutoff reach.x
 uniform float detailRange;
+#ifdef WEATHERED
+out vec3 wallPoint;
+#endif
 flat out vec3 N;
 flat out vec4 mat;
 out vec2 sideUV;
@@ -153,6 +156,9 @@ void main(){
  if(mirror>0.)world.y=max(world.y,-.03);
  vec3 v=(world-eye)*cam;
  gl_Position=vec4(v.xy/lens+jit*v.z,v.z-2.*nearP,v.z);
+ #ifdef WEATHERED
+ wallPoint=world;
+ #endif
  N=normalize(C)*s;mat=ink;
  tangentX=normalize(A);tangentY=normalize(B);
  sideUV=st;sideSize=vec2(length(A),length(B));
@@ -171,10 +177,13 @@ flat in vec3 tangentX,tangentY;
 uniform float pbrOn;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
-`+plantFragment+`
+`+plantFragment+masonryGL+`
 void main(){
  #ifdef DECK
  if(heightOverDeck<=0.)discard;
+ #endif
+ #ifdef WEATHERED
+ float px=max(length(dFdx(wallPoint)),length(dFdy(wallPoint)));
  #endif
  if(sideSize.x<0.){plantInk();return;}
  vec2 gap=(.5-abs(sideUV))*sideSize;
@@ -193,7 +202,11 @@ void main(){
  float catchment=m==26?0.:(1.-abs(N.y))*exp2(-1.03*max(0.,dy));
  // Mark narrow steel separately so cables keep their dark protective skin.
  int kind=(m==1&&min(sideSize.x,sideSize.y)<.115)?27:m;
- color=vec4(mat.rgb,(float(kind)+32.*floor(.5+7.*catchment))/255.);
+ vec3 colour=mat.rgb;
+ #ifdef WEATHERED
+ exposureMarks(kind,1.-smoothstep(.0,.104,d),catchment,px,colour,n);
+ #endif
+ color=vec4(colour,(float(kind)+32.*floor(.5+7.*catchment))/255.);
  normedge=vec4(.5+.5*n,1.-smoothstep(0.,.104,d));
 }
 `;
@@ -1022,7 +1035,10 @@ void main(){
  outC=packColor(v,1.);
 }`;
 const postFrag=lightCode+`
-uniform sampler2D inputTex,halo,halo2;
+uniform sampler2D inputTex;
+#ifndef NO_BLOOM
+uniform sampler2D halo,halo2;
+#endif
 uniform float glow,expGain,wipe,inspect;
 uniform sampler2D rawAlbedo,rawNormal;
 uniform vec2 res;
@@ -1035,8 +1051,10 @@ void main(){
  vec2 stepUV=1./res;
  vec3 avg=(unpackColor(texture(inputTex,uv+vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv-vec2(0,stepUV.y)))+unpackColor(texture(inputTex,uv+vec2(stepUV.x,0)))+unpackColor(texture(inputTex,uv-vec2(stepUV.x,0))))*.25;
  col=max(col*.83,col+.24*(col-avg));
+ #ifndef NO_BLOOM
  vec3 bloom=unpackColor(texture(halo,uv))*.19+unpackColor(texture(halo2,uv))*.29;
  col+=glow*bloom;
+ #endif
  vec2 st=uv-.5;
  col*=expGain*(1.045-.62*dot(st,st));
  vec3 f=curve(col);

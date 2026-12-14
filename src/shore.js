@@ -558,15 +558,44 @@ void main(){
  float rim=1.-smoothstep(.0,.039,abs(d-.021));
  outC=vec4(foam*power,lid,rim*min(.99,1.72*power),1.-smoothstep(-.025,.109,d));
 }`;
+// Static banks repeat two complete vertices per quad. Share a vertex only
+// when both the float bits and packed material agree, preserving seams.
+function indexBank(data){
+ const raw=new Uint32Array(data.buffer,data.byteOffset,data.length);
+ const n=raw.length/4,ids=new Uint16Array(n);
+ let length=1,used=0;while(length<2*n)length*=2;
+ const slot=new Uint32Array(length);
+ for(let i=0;i<n;i++){
+  const j=4*i,x=raw[j],y=raw[j+1],z=raw[j+2],w=raw[j+3];
+  let h=Math.imul(x^Math.imul(y^Math.imul(z^w,16777619),16777619),16777619);
+  h=(h^(h>>>16))&(length-1);
+  while(slot[h]){
+   const k=4*(slot[h]-1);
+   if(raw[k]===x&&raw[k+1]===y&&raw[k+2]===z&&raw[k+3]===w)break;
+   h=(h+1)&(length-1)
+  }
+  if(!slot[h]){
+   if(used===65535)throw Error("Bank exceeds index range");
+   raw.copyWithin(used*4,j,j+4);slot[h]=++used
+  }
+  ids[i]=slot[h]-1
+ }
+ return {vertices:data.subarray(0,used*4),ids}
+}
 function strandBuffer(data){
  const vao=G.createVertexArray(),vbo=G.createBuffer();
  G.bindVertexArray(vao);G.bindBuffer(G.ARRAY_BUFFER,vbo);
  G.vertexAttribPointer(0,3,G.FLOAT,false,16,0);
  G.vertexAttribPointer(1,4,G.UNSIGNED_BYTE,true,16,12);
  G.enableVertexAttribArray(0);G.enableVertexAttribArray(1);
- if(data)G.bufferData(G.ARRAY_BUFFER,data,G.STATIC_DRAW);
+ const indexed=data&&data.length/4<65536&&indexBank(data);
+ if(indexed){
+  G.bufferData(G.ARRAY_BUFFER,indexed.vertices,G.STATIC_DRAW);
+  G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());
+  G.bufferData(G.ELEMENT_ARRAY_BUFFER,indexed.ids,G.STATIC_DRAW)
+ }else if(data)G.bufferData(G.ARRAY_BUFFER,data,G.STATIC_DRAW);
  G.bindVertexArray(null);
- return {vao,vbo,count:data?data.length/4:0}
+ return {vao,vbo,indexed:!!indexed,count:data?data.length/4:0}
 }
 function initShore(){
  const b=shoreScene;
@@ -633,13 +662,15 @@ function drawShore(c,mirror){
  if(!(m&1)&&!b.drifts.count)return;
  use(b.shader,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,noiseMap:noiseTex,mirror:+mirror});
  function draw(cell){
-  G.bindVertexArray(cell.vao);G.drawArrays(G.TRIANGLES,0,cell.count);
+  G.bindVertexArray(cell.vao);
+  if(cell.indexed)G.drawElements(G.TRIANGLES,cell.count,G.UNSIGNED_SHORT,0);
+  else G.drawArrays(G.TRIANGLES,0,cell.count);account(cell.count/3);
   if(!mirror)b.visible+=cell.count/3
  }
  if(m&1)for(let cell of b.cells){
   const d=sub(cell.pos,c.eye),r=cell.r,z=dot(d,c.b[2]);
   if(z< -r||dot(d,d)>(r+(opt.quality?64:37))**2)continue;
-  if(abs(dot(d,c.b[0]))>c.tan[0]*z+r*(1+c.tan[0])||abs(dot(d,c.b[1]))>c.tan[1]*z+r*(1+c.tan[1]))continue;
+  if(abs(dot(d,c.b[0]))>c.tan[0]*z+r*Math.hypot(1,c.tan[0])||abs(dot(d,c.b[1]))>c.tan[1]*z+r*Math.hypot(1,c.tan[1]))continue;
   draw(cell)
  }
  if(b.drifts.count)draw(b.drifts);

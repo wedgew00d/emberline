@@ -691,6 +691,7 @@ function initArbor(){
  let bytes=0,triangles=0;
  function upload({v,indices,pos,rad,layer,threshold,bed,ends,near}){
   if(bootProfile.lite&&(near||(!bed&&layer===2&&threshold>.63)))return;
+  if(v.length/7<65536)indices=new Uint16Array(indices);
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,v,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
@@ -700,7 +701,7 @@ function initArbor(){
   G.vertexAttribPointer(2,2,G.FLOAT,false,28,16);
   G.vertexAttribPointer(3,4,G.UNSIGNED_BYTE,true,28,24);
   G.bindVertexArray(null);
-  b.cells.push({vao,pos,rad,layer,threshold,bed,ends,near,count:indices.length});
+  b.cells.push({vao,type:indices.BYTES_PER_ELEMENT===2?G.UNSIGNED_SHORT:G.UNSIGNED_INT,pos,rad,layer,threshold,bed,ends,near,count:indices.length});
   bytes+=v.byteLength+indices.byteLength;triangles+=indices.length/3
  }
  const details=arborChunks(upload);
@@ -730,8 +731,10 @@ function drawArbor(c,shadow,mirror,t){
    if((layer&&bed!==2)||abs(dot(d,x))>tx+r||abs(dot(d,y))>ty+r)continue
   }else{
    const z=dot(d,f);
-   if(z< -r||abs(dot(d,x))>tx*z+r*(1+tx)||abs(dot(d,y))>ty*z+r*(1+ty))continue;
-   if(layer&&z>r+(mirror?22:opt.quality?47:26))continue
+   if(z< -r||abs(dot(d,x))>tx*z+r*Math.hypot(1,tx)||abs(dot(d,y))>ty*z+r*Math.hypot(1,ty))continue;
+   if(layer&&z>r+(mirror?22:opt.quality?47:26))continue;
+   if(opt.lod&&layer&&!bed&&layer!==1&&
+    !screenLevel(cell,c,mirror,Math.hypot(...d)-r,.05,layer===2?.8:1.4,8))continue
   }
   if(bed){
    if(ends){
@@ -742,7 +745,7 @@ function drawArbor(c,shadow,mirror,t){
    if(bed!==2&&(mirror&&!opt.quality||dot(d,f)>r+(opt.quality?24:13)))continue;
    if(main){understory.calls++;understory.visible+=count/3}
   }
-  G.bindVertexArray(cell.vao);G.drawElements(G.TRIANGLES,count,G.UNSIGNED_INT,0);
+  G.bindVertexArray(cell.vao);G.drawElements(G.TRIANGLES,count,cell.type,0);account(count/3);
   if(main&&!bed){b.draws++;b.visible+=count/3}
  }
  G.bindVertexArray(null)

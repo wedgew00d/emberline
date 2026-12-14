@@ -1,9 +1,13 @@
 // v0.19.0. A short, depth-limited scattering pass shares the existing fog
 // and temporal targets. No new render textures or image assets are required.
-const aerial={mode:0,car:-1,motes:0,falls:0,spray:0};
+const aerial={skipVolume:false,skipScatter:false,skipGrains:false,mode:0,car:-1,motes:0,falls:0,spray:0};
 function airMode(){return opt.sky&&opt.volume&&!opt.lightDebug&&!opt.inspect&&!opt.indirect?opt.aerial:0}
 function aerialPlan(c){
- const mode=opt.airGain>0?airMode():0,quality=opt.quality;
+ let mode=opt.airGain>0?airMode():0;
+ if(aerial.skipScatter)mode&=~3;
+ if(aerial.skipVolume)mode&=~2;
+ if(aerial.skipGrains)mode&=~4;
+ const quality=opt.quality;
  let car=-1,inside=false,falls=0;
  if(mode&&opt.dense)for(const [i,deck] of saloons.entries()){
   const d=sub(c.eye,deck.centre),[x,y,z]=deck.axes.map(a=>dot(d,a));
@@ -33,15 +37,10 @@ function drawGrains(dst,args){
  bind(dst);G.disable(G.DEPTH_TEST);G.bindVertexArray(null);
  use(aerial.grains,args);
  G.enable(G.BLEND);G.blendFuncSeparate(G.ONE,G.ONE,G.ZERO,G.ONE);
- G.drawArrays(G.POINTS,0,motes+spray*3);
+ // Expand in clip space. This path needs neither hardware point sprites
+ // nor a driver-generated geometry shader for programmable point sizes.
+ G.drawArrays(G.TRIANGLES,0,3*(motes+spray*3));
  G.disable(G.BLEND)
-}
-function drawAerial(src,args){
- // Shading and the wet floor have consumed the old fog and mirror.
- const f=target.fog;
- quad(f,aerial.ray,args);
- quad(target.light,aerial.compose,{...args,volumeMap:f.t[0],sceneTex:src.t[0]});
- drawGrains(target.light,args)
 }
 const airUniforms=`
 uniform vec4 torrent,aero,airCar;
@@ -158,6 +157,7 @@ void main(){
 
 const scatterPass=lightCode+airUniforms+`
 uniform sampler2D sceneTex,volumeMap,albedo;
+uniform float hasVolume;
 vec3 depthGather(float len){
  vec2 size=vec2(textureSize(volumeMap,0)),at=uv*size-.5;
  vec2 f=fract(at);
@@ -180,7 +180,7 @@ void main(){
  vec3 r=ray(uv),rd=normalize(r);
  float len=min(1240.,length(r)*dist(dep));
  if(rd.y<-.0001)len=min(len,eye.y/-rd.y);
- vec3 field=depthGather(len);
+ vec3 field=hasVolume>.5?depthGather(len):vec3(0.);
  float day=(1.-night)*(1.-rain);
  float facing=sat(dot(rd,sun));
  float horizonMask=dep<1.||rd.y<0.?1.:.48*(1.-smoothstep(.0,.31,rd.y));
@@ -336,8 +336,9 @@ uniform vec3 sun,ambient,solar;
 uniform highp sampler2DArray boltMap;
 uniform mat3 sunCam;
 uniform sampler2DShadow nearSh,farSh;
-out vec3 particleLux;
-out vec2 particleDepth;
+out vec2 sprite;
+flat out vec3 particleLux;
+flat out vec2 particleDepth;
 vec3 hash3(float k){
  vec3 p=fract(vec3(k)*vec3(.1031,.11369,.13787));
  p+=dot(p,p.yzx+19.19);return fract((p.xxy+p.yzz)*p.zyx);
@@ -350,8 +351,8 @@ float litAt(vec3 p){
 }
 `+airWindows+`
 void main(){
- gl_Position=vec4(3.,3.,3.,1.);gl_PointSize=1.;particleLux=vec3(0.);particleDepth=vec2(0.);
- float k=float(gl_VertexID)+1.;
+ gl_Position=vec4(3.,3.,3.,1.);sprite=vec2(0.);particleLux=vec3(0.);particleDepth=vec2(0.);
+ float k=float(gl_VertexID/3)+1.;
  vec3 h=hash3(k),u=hash3(k+5666.2);
  float flicker=.72+.28*sin(tm*(.82+u.x*1.14)+h.y*91.);
  float radius;
@@ -402,19 +403,23 @@ void main(){
  float fade=smoothstep(.21,.53,rel.z)*(1.-smoothstep(spray?32.:7.,spray?68.:15.,rel.z));
  particleLux=rgb*aero.w*fade*min(1.4,(spray?2.5:1.57)*pixel/size);
  particleDepth=vec2(rel.z,clamp(rel.z*.034,.023,.37));
- gl_Position=vec4(ndc,0.,1.);gl_PointSize=size;
+ // One oversized triangle per disk. Each vertex shares its particle ID.
+ int vertex=gl_VertexID%3;
+ sprite=vec2(vertex==1?3.:-1.,vertex==2?3.:-1.);
+ gl_Position=vec4(ndc+sprite*size/res,0.,1.);
 }
 `;
 const motesFragment=common+`
 uniform sampler2D depthTex;
-in vec3 particleLux;
-in vec2 particleDepth;
+in vec2 sprite;
+flat in vec3 particleLux;
+flat in vec2 particleDepth;
 out vec4 outC;
 void main(){
+ float r=dot(sprite,sprite);
+ if(r>=1.)discard;
  float z=dist(texelFetch(depthTex,ivec2(gl_FragCoord.xy),0).r);
  float fade=smoothstep(0.,particleDepth.y,z-particleDepth.x);
- vec2 v=gl_PointCoord*2.-1.;
- float r=dot(v,v);
  vec3 c=particleLux*fade*(.69*exp(-r*4.2)+.31*exp(-r*1.82))*(1.-smoothstep(.68,1.,r));
  #ifndef HDR
  c=sqrt(c*.126)*.59;

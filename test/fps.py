@@ -1,7 +1,7 @@
 """Chromium keyboard, pointer lock, drag look and simultaneous touch input."""
 from chrome import *
 from pathlib import Path
-url=Path("output/Emberline-v0250.html").resolve().as_uri()
+url=Path("output/Emberline-v0265.html").resolve().as_uri()
 def check(b,touch):
     p=b.new_page(viewport=dict(width=800,height=450),has_touch=touch,is_mobile=touch)
     p.set_default_timeout(220000)
@@ -13,7 +13,7 @@ def check(b,touch):
         if(f.name==="loop"&&window.demo?.stats().frameNo>=1){window.stepFrame=f;return 0}
         return raf(f)
       }""")
-    p.goto(url+"?still&q=0"+("&fps=3" if touch else ""))
+    p.goto(url+"?studio&still&q=0"+("&fps=3" if touch else ""))
     p.wait_for_function("!!window.stepFrame || $('status').textContent.includes('ERROR')")
     assert not errors
     p.wait_for_timeout(1100)

@@ -1,15 +1,19 @@
 const $=s=>document.getElementById(s),canvas=$("scene");
 let gl,G,fp,hdr,T,D;
+function requestContext(){
+ // Let the browser keep the same adapter for every interactive profile.
+ return canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,
+  powerPreference:'default',preserveDrawingBuffer:false})
+}
 function openGL(){
- gl=G=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,
-  powerPreference:bootProfile.lite?'default':'high-performance',preserveDrawingBuffer:false});
- if(!G)throw Error('WebGL 2 を開始できません。別のタブを閉じ、ハードウェア アクセラレーションを確認してください。');
- fp=!!G.getExtension("EXT_color_buffer_float");hdr=fp?G.RGBA16F:G.RGBA8;
- T=G.TEXTURE_2D;D=G.DEPTH_COMPONENT24
+ gl=G=G||requestContext();
+ if(!G)throw Error('WebGL 2 を開始できません。');
+ fp=!bootProfile.direct&&!!G.getExtension("EXT_color_buffer_float");hdr=fp?G.RGBA16F:G.RGBA8;
+ T=G.TEXTURE_2D;D=bootProfile.direct?G.DEPTH_COMPONENT16:G.DEPTH_COMPONENT24
 }
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={meadow:params.has("v0240")?0:7,bloomFill:1,litter:params.has('v0230')?0:7,carpet:1,crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={finishDetail:false,lod:params.has('lod')?clamp(+params.get('lod')|0,0,2):1,meadow:params.has("v0240")?0:7,bloomFill:1,litter:params.has('v0230')?0:7,carpet:1,crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -71,10 +75,13 @@ function use(shader,args){
  }
 }
 function quad(r,s,a){bind(r);G.disable(G.DEPTH_TEST);G.bindVertexArray(null);use(s,a);G.drawArrays(G.TRIANGLES,0,3)}
-function createTextureData(near){
+function prepareNoise(){
  // Seamless random field, hardware bilinear interpolation and mip filtering.
  let ar=new Uint8Array(512*512*4);for(let i=0;i<ar.length;i++)ar[i]=rand()*256;
  noiseTex=G.createTexture();G.bindTexture(T,noiseTex);G.texImage2D(T,0,G.RGBA8,512,512,0,G.RGBA,G.UNSIGNED_BYTE,ar);G.generateMipmap(T);G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);G.texParameteri(T,G.TEXTURE_MAG_FILTER,G.LINEAR);
+}
+function createTextureData(near){
+ prepareNoise();
  // Rasterize the oriented scene to a conservative 2 m occupancy field.
  for(let version=1;version<=2;version++){
  let vox=new Uint8Array(256*128*256);
@@ -102,42 +109,19 @@ function vertexLayout(offset,detail=false){
   G.vertexAttribPointer(4,4,G.UNSIGNED_BYTE,true,36,pos+30);
   G.vertexAttribPointer(5,2,G.UNSIGNED_BYTE,false,36,pos+34);return
  }
- for(let j=0;j<5;j++){G.enableVertexAttribArray(j);G.vertexAttribPointer(j,j==4?4:3,j==4?G.UNSIGNED_BYTE:G.FLOAT,j==4,52,offset*52+j*12);G.vertexAttribDivisor(j,1)}
+ for(let j=0;j<5;j++)G.vertexAttribPointer(j,j==4?4:3,j==4?G.UNSIGNED_BYTE:G.FLOAT,j==4,52,offset*52+j*12);
 }
 function vao(){
  let a=G.createVertexArray();G.bindVertexArray(a);let buf=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,buf);
  let eb=G.createBuffer();G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,eb);G.bufferData(G.ELEMENT_ARRAY_BUFFER,new Uint16Array([0,1,2,2,1,3,4,5,6,6,5,7,8,9,10,10,9,11]),G.STATIC_DRAW);
+ for(let j=0;j<5;j++){G.enableVertexAttribArray(j);G.vertexAttribDivisor(j,1)}
  vertexLayout(0);return [a,buf]
 }
 let staticBuf,detailBuf,detailVAO,submitted=0,drawnFine=0,calls=0;
 const detailCells=[];
 function uploadDetail(){
  [detailVAO,detailBuf]=vao();G.enableVertexAttribArray(5);G.vertexAttribDivisor(5,1);
- // Recycle a 1 MiB staging buffer. Pages hold at most 9216 bytes.
- G.bufferData(G.ARRAY_BUFFER,fineCount*36,G.STATIC_DRAW);
- let bytes=new Uint8Array(1<<20),offset=0,base=0;
- function flush(){
-  if(offset)G.bufferSubData(G.ARRAY_BUFFER,base,bytes,0,offset);
-  base+=offset;offset=0
- }
- for(let b of [...craft.values()].sort((a,b)=>a.lod-b.lod||a.edition-b.edition||a.growth-b.growth||a.min[2]-b.min[2]||a.min[0]-b.min[0])){
-  let center=mix3(b.min,b.max,.5),rad=Math.hypot(...sub(b.max,center));
-  detailCells.push({center,rad,n:b.n,start:(base+offset)/36,edition:b.edition,growth:b.growth,lod:b.lod});
-  for(let page of b.parts){
-   if(offset+page.used*4>bytes.length)flush();
-   bytes.set(page.u.subarray(0,page.used*4),offset);
-   // Tag only the GPU copy. Cabin voxels remain intact for GI and the legacy view.
-   if(page.fittings)for(let k=0;k<page.fittings.length;k+=2)
-    bytes[offset+page.fittings[k]]=128+32+page.fittings[k+1];
-   if(page.flora)for(let j=0;j<page.flora.length;j+=2)
-    bytes[offset+page.flora[j]]+=page.flora[j+1];
-   if(page.mesh)for(let k of page.mesh)bytes[offset+k]|=64;
-   offset+=page.used*4
-  }
-  b.parts.length=0;b.tail=null
- }
- flush();G.bindVertexArray(null);craft.clear();
- if(base!==fineCount*36)throw Error('Detail upload size')
+ stageDetail();G.bindVertexArray(null)
 }
 function upload(){
  [staticVAO,staticBuf]=vao();
@@ -145,7 +129,7 @@ function upload(){
  let cells=[...bins.values()].sort((a,b)=>a.lod-b.lod||a.edition-b.edition||a.min[2]-b.min[2]||a.min[0]-b.min[0]);
  for(let b of cells){
  let center=mix3(b.min,b.max,.5),rad=Math.hypot(...sub(b.max,center));
- drawData.push({center,rad,n:b.items.length/14,start:o/13,lod:b.lod,edition:b.edition,proxy:b.proxy});
+ drawData.push({center,half:sub(b.max,center),rad,n:b.items.length/14,start:o/13,lod:b.lod,edition:b.edition,proxy:b.proxy});
  let a=b.items;
  for(let i=0;i<a.length;i+=14){
  for(let j=0;j<12;j++)A[o++]=a[i+j];
@@ -155,19 +139,25 @@ function upload(){
  G.bufferData(G.ARRAY_BUFFER,A,G.STATIC_DRAW);G.bindVertexArray(null);bins.clear();plantOrder.clear();
  [dynVAO,dynBuf]=vao();G.bindVertexArray(null)
 }
+// Hold back distant pages for the first three frames without throwing
+// away any detail generated for standard mode.
+function cityQuality(){
+ return bootProfile.direct&&!manual&&goodFrames<3?0:opt.quality
+}
 function rangeFactor(c){
- return [.68,1,1.36][opt.quality]*clamp(.55/c.tan[1],.83,2.6)
+ return [.68,1,1.36][cityQuality()]*clamp(.55/c.tan[1],.83,2.6)
 }
 function drawCity(c,isShadow=0,reflection=false){
- const gain=rangeFactor(c),v=[0,0,0];
+ const gain=rangeFactor(c),v=[0,0,0],mask=hiddenDetail();
+ let currentPage;
  for(let fine=0;fine<=(opt.dense?1:0);fine++){
  G.bindVertexArray(fine?detailVAO:staticVAO);G.bindBuffer(G.ARRAY_BUFFER,fine?detailBuf:staticBuf);
  let start=-1,n=0;
- const flush=()=>{if(n){vertexLayout(start,fine);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,n);rendered+=n;
+ const flush=()=>{if(n){vertexLayout(start,fine);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,n);account(6*n);rendered+=n;
  if(!reflection&&!isShadow){submitted+=n;calls++;if(fine)drawnFine+=n}
  n=0}};
  let p=c.eye,[r,u,f]=c.b,tx=c.tan[0],ty=c.tan[1],kx=Math.hypot(tx,1),ky=Math.hypot(ty,1);
- let distances=[[1610,264,91,28],[1960,386,145,61],[2140,642,273,116]][opt.quality];
+ let distances=[[1610,264,91,28],[1960,386,145,61],[2140,642,273,116]][cityQuality()];
  for(let a of (fine?detailCells:drawData)){
  if(a.edition&&a.edition!==(opt.dense&&opt.ruins?2:1))continue;
  if(a.growth&&!opt.grove)continue;
@@ -188,7 +178,16 @@ function drawCity(c,isShadow=0,reflection=false){
  if(Z+R<=0||abs(dot(v,r))>tx*Z+kx*R||abs(dot(v,u))>ty*Z+ky*R)continue;
  if(!fine&&Z-R>distances[a.lod]*(reflection&&a.lod?.69:1))continue
  }
- if(a.start!=start+n){flush();start=a.start}
+ if(!isShadow&&!insideCell(a.half,v,c,Z))continue;
+ if(fine){
+  if(!isShadow&&a.lod&&rangeSquared(v,a.half)>(radii[a.lod]*gain+.05)**2)continue;
+  if(currentPage!==a.page){
+   flush();currentPage=a.page;requirePage(currentPage,mask);
+   if(currentPage.buffer)G.bindBuffer(G.ARRAY_BUFFER,currentPage.buffer)
+  }
+  if(!a.n)continue
+ }
+ if(!n||a.start!==start+n){flush();start=a.start}
  n+=a.n
  }
  flush();
@@ -243,6 +242,7 @@ function* bootSteps(){
  yield '都市の骨組み';makeCity();
  yield '緑地と廃墟';plantCity();rebuildCity();
  yield '歩行空間';buildSolids();
+ if(bootProfile.direct){yield* simpleBoot();return}
  yield '光と水のシェーダー';
  geo=createProgram(boxesVert,boxesFrag);
  initMoisture();initAerial();initSpillway();
@@ -255,8 +255,7 @@ function* bootSteps(){
  yield '空気遠近';
  if(!bootProfile.lite)fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
- if(!bootProfile.lite)combine=createProgram(screen,taaFrag);
- cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
+ display=createProgram(screen,postFrag,'#define NO_BLOOM');
  yield '草木と車内';botany=uploadBotany();prepareIvy();prepareInterior();
  yield '構造物と水路';createTextureData(prepareWorks());prepareCanal();
  yield '天候';yield* skySteps();
@@ -274,40 +273,133 @@ function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
  for(let b of allocation)destroy(b);
  allocation=[];history=0;W=w;H=h;canvas.width=w;canvas.height=h;
- const s=[.365,.53,.7][opt.quality],k=[.25,.38,.5][opt.quality];
+ if(bootProfile.direct){
+  target={geom:fbo(w,h,[G.RGBA8,G.RGBA8],true)};return
+ }
+ const k=[.25,.38,.5][opt.quality];
  const rgba=[G.RGBA8,G.RGBA8],main=[hdr];
  target={
- geom:fbo(w,h,rgba,true),mirrorG:fbo(w*s,h*s,rgba,true),
- mirror:fbo(w*s,h*s,main,false,G.LINEAR,false,true),light:fbo(w,h,main),
+ geom:fbo(w,h,rgba,true),light:fbo(w,h,main),
  fog:fbo(w*k,h*k,[hdr],false,G.LINEAR),
  softAir:fbo(w*k,h*k,[hdr],false,G.LINEAR),
- hist:[fbo(w,h,main,false,G.LINEAR),fbo(w,h,main,false,G.LINEAR)],
- halo:[4,4,12,12].map(d=>fbo(w/d,h/d,main,false,G.LINEAR))
+ scratch:fbo(w,h,main,false,G.LINEAR)
+ };fitMirror()
+}
+// No history pair or blur chain exists until that effect is requested.
+// The compositing scratch surface can double as the first history target.
+let glowDisplay;
+function releaseTarget(surface){
+ allocation.splice(allocation.indexOf(surface),1);
+ destroy(surface)
+}
+function postTargets(tar,fast){
+ if(opt.taa){
+  if(fast)cheapTAA??=createProgram(screen,taaFrag,'#define FAST');
+  else combine??=createProgram(screen,taaFrag);
+  if(!tar.hist){
+   tar.hist=[tar.scratch,fbo(W,H,[hdr],false,G.LINEAR)];
+   history=0
+  }
+ }else if(tar.hist){
+  releaseTarget(tar.hist[1]);tar.hist=null
+ }
+ if(opt.bloom){
+  blur??=createProgram(screen,blurFrag);
+  glowDisplay??=createProgram(screen,postFrag);
+  tar.halo??=[4,4,12,12].map(d=>fbo(W/d,H/d,[hdr],false,G.LINEAR))
+ }else if(tar.halo){
+  for(const f of tar.halo)releaseTarget(f);
+  tar.halo=null
  }
 }
-function bake(sunCam){
- let dims=bootProfile.lite?[1024,768]:[[1536,1536],[3072,3072],[4096,4096]][opt.quality];
+// Resize the reflection pair without invalidating history, HDR or the
+// primary depth buffer. No transient FBOs are retained in allocation[].
+function fitMirror(){
+ if(bootProfile.direct)return;
+ const scale=[.365,.53,.7][opt.quality]*(opt.lod===2?.72:opt.lod===1?[1,.86,.76][budget.pressure]:1);
+ const w=Math.max(1,Math.floor(W*scale)),h=Math.max(1,Math.floor(H*scale));
+ if(target.mirror?.w===w&&target.mirror.h===h)return;
+ for(const key of ['mirrorG','mirror']){
+  const old=target[key];if(!old)continue;
+  releaseTarget(old)
+ }
+ target.mirrorG=fbo(w,h,[G.RGBA8,G.RGBA8],true);
+ target.mirror=fbo(w,h,[hdr],false,G.LINEAR,false,true)
+}
+// The same command sequence can run to completion for exports or yield
+// between GPU jobs at startup. Only offscreen surfaces span animation frames.
+function consume(steps){for(const _ of steps){}}
+function bake(sunCam){consume(shadowSteps(sunCam,false))}
+function* shadowSteps(sunCam,split){
+ const dims=bootProfile.lite?[1024,768]:bootProfile.direct?
+  [[1024,768],[1536,1024],[2048,1536]][opt.quality]:
+  [[1536,1536],[3072,3072],[4096,4096]][opt.quality];
  for(let i=0;i<2;i++){
  let size=Math.min(G.getParameter(G.MAX_TEXTURE_SIZE),dims[i]);
  if(cascades[i]?.w!==size){destroy(cascades[i]);cascades[i]=fbo(size,size,[],true,G.LINEAR,true)}
  let lens=i?487:123,c={eye:i?[0,74,-183]:[0,44,-62],tan:[lens,lens],b:sunCam};
  bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newMeadow:meadowMode(),newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
- drawCity(c,i+1);drawWorks(c,i+1);drawInterior(c,true);drawArbor(c,i+1,false,0);if(!i)drawMeadow(c,0,false,true)
+ drawCity(c,i+1);
+ if(split)yield i?'遠景の影・街区':'近景の影・街区';
+ drawWorks(c,i+1);drawInterior(c,true);drawArbor(c,i+1,false,0);
+ if(!i)drawMeadow(c,0,false,true);
+ if(split)yield i?'遠景の影・構造物':'近景の影・構造物'
  }
 }
-function gpass(target,c,mirror,t){
+function gpass(target,c,mirror,t){consume(geometrySteps(target,c,mirror,t,false))}
+function* geometrySteps(target,c,mirror,t,split){
+ recording=c.deck?geometry.coach:mirror?geometry.water:geometry.main;
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(c.deck?wetGlass.clip:geo,{newMeadow:meadowMode(),newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
- if(c.deck){drawInterior(c,false,true);return}
- G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
- drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t);drawShore(c,mirror);drawArbor(c,0,mirror,t);drawFans(c,t,mirror);drawMeadow(c,t,mirror)
+ use(c.deck?wetGlass.clip:hasDistrict()?district.geo:geo,{aggregate:district.rock,weatherMap:noiseTex,wetSeason:surfaceWetness(),newMeadow:meadowMode(),newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ if(c.deck){drawInterior(c,false,true);recording=null;return}
+ if(split)yield mirror?'水面反射・街区':'主画面・街区';
+ G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);account(6*dynamicN);G.bindVertexArray(null);
+ drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t);
+ if(!bootProfile.direct)drawShore(c,mirror);
+ if(split)yield mirror?'水面反射・構造物':'主画面・構造物';
+ drawArbor(c,0,mirror,t);drawFans(c,t,mirror);
+ if(split)yield mirror?'水面反射・樹木':'主画面・樹木';
+ drawMeadow(c,t,mirror);
+ if(split)yield mirror?'水面反射・草花':'主画面・草花';
+ recording=null
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
-function render(p,look,fov,t){
+function render(p,look,fov,t){consume(frameSteps(p,look,fov,t,false))}
+// Optional effects run after opaque lighting. A rejected draw must never
+// feed an unwritten texture into temporal history. Only INVALID_OPERATION
+// on a healthy context in these specific passes can be recovered here.
+const skippedFX=[];
+function* effectResult(name,split){
+ try{
+  if(split)yield name;
+  else checkStartup()
+ }catch(e){
+  if(e.glCode!==G.INVALID_OPERATION||G.isContextLost())throw e;
+  checkStartup(); // A second error (especially OUT_OF_MEMORY) is fatal.
+  skippedFX.push(name);
+  const msg=skippedFX.join('、')+' で WebGL 0x502';
+  console.warn('EMBERLINE',msg);
+  $('fxNote').hidden=false;
+  $('fxNote').textContent=msg+' が発生したため、該当する効果を省いています。再起動時に再試行します。';
+  if(ready)notify(name+' を省いて描画を続けます。',4500);
+  return false
+ }
+ return true
+}
+// Called only after an optional resolve fails. Identical format and size.
+// Reuse the previous image and keep the normal history ping-pong intact.
+function reuseScene(src,dest){
+ G.bindFramebuffer(G.READ_FRAMEBUFFER,src.f);
+ G.bindFramebuffer(G.DRAW_FRAMEBUFFER,dest.f);
+ G.blitFramebuffer(0,0,W,H,0,0,W,H,G.COLOR_BUFFER_BIT,G.NEAREST);
+ bind(dest);checkStartup()
+}
+function* frameSteps(p,look,fov,t,split){
+ if(bootProfile.direct){yield* simpleFrame(p,look,fov,t,split);return}
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
  let key=(meadowMode()&3)+'-'+floorMode()+'-'+(+!!fanMode())+'-'+(!!arborMode())+'-'+flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
- if(key!=shadowKey||meshShadows!==useWorks()){bake(sunCam);meshShadows=useWorks();shadowKey=key;history=0}
  if(opt.gi||opt.indirect)relight(light,sun,opt.dense);
+ if(split)yield "間接光の転送";
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
  const j=pattern[frameNo%pattern.length],jit=opt.taa&&history?[(j[0]-.49)*2/W,(j[1]-.49)*2/H]:[0,0];
  let c={eye:p,tan:lens,b:basis(norm(sub(look,p))),jit};
@@ -315,6 +407,8 @@ function render(p,look,fov,t){
   const tilt=-walker.lean*.014*walkPrefs.motion*.01*(1.-.8*walker.zoom);
   c.b=compose(c.b,roll(tilt));
  }
+ frameBudget(c);
+ if(key!=shadowKey||meshShadows!==useWorks()){yield* shadowSteps(sunCam,split);meshShadows=useWorks();shadowKey=key;history=0}
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
  let tar=target,g=tar.geom,mg=tar.mirrorG,fast=bootProfile.lite||opt.quality===0;
  advanceCanal(t);
@@ -325,35 +419,81 @@ function render(p,look,fov,t){
  lichen:+(opt.grove&&opt.dense&&opt.lichen),bedMap:atlas,stateTex:simulation[waterIndex].t[0],pbrOn:+opt.pbr,ageGain:opt.aging&&opt.pbr?opt.patinaGain:0,inspect:opt.inspect,dampness:opt.dampness+(opt.light===4?.54:0),'contacts[0]':waves,cityFlux:fields[0].tex,railFlux:fields[1].tex,giGain:opt.gi||opt.indirect?opt.gain:0,
  giOnly:+opt.indirect,density:+opt.dense,rain:opt.light===3?1:0,sun,sunCam:sunCam.flat(),eye:p,cam:c.b.flat(),lens,jit,phase:opt.taa?frameNo%64:0,tm:t,
  nearSh:cascades[0].z,farSh:cascades[1].z,shStep:cascades.map(s=>1/s.w),noiseMap:noiseTex,voxel:giTex[opt.ruins&&opt.dense?2:1],
- contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+opt.reflections,mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
- if(opt.reflections){
+ contactOn:+opt.contact,ambientOn:+opt.amb,hasMirror:+(opt.reflections&&waterInView(c)),mirrorTex:tar.mirror.t[0],fogOn:+opt.volume,depthTex:g.z,albedo:g.t[0],normTex:g.t[1],res:[W,H],fogTex:tar.fog.t[0]};
+ if(split)yield "水流と木漏れ日";
+ if(args.hasMirror){
  const flip=([x,y,z])=>[x,-y,z],ref={...c,eye:flip(c.eye),b:c.b.map(flip)};
- gpass(mg,ref,true,t);
+ yield* geometrySteps(mg,ref,true,t,split);
  quad(tar.mirror,mirrorLit,{...args,fitMask:fitMasks(ref),eye:ref.eye,cam:ref.b.flat(),depthTex:mg.z,albedo:mg.t[0],normTex:mg.t[1]})
  if(opt.tide){G.bindTexture(T,tar.mirror.t[0]);G.generateMipmap(T)}
  }
- gpass(g,c,false,t);
+ if(split&&args.hasMirror)yield "水面反射・照明";
+ yield* geometrySteps(g,c,false,t,split);
  quad(tar.fog,fast?fastAir:fullAir,args);
  if(args.airOn&&opt.volume){
   quad(tar.softAir,cleanAir,{sourceAir:tar.fog.t[0]});
   args.fogTex=tar.softAir.t[0]
  }
- const last=previous||c,dst=tar.hist[frameNo%2],old=tar.hist[1-frameNo%2];
+ if(split)yield "空気遠近";
+ postTargets(tar,fast);
+ const last=previous||c,dst=opt.taa?tar.hist[frameNo%2]:tar.scratch;
  // Alternate only between this frame's two full-size targets. TAA owns
  // the other history target until the last read of the previous image.
  const scatter=!!(aerial.mode&3),base=scatter?dst:tar.light;
- quad(layer.resolve?(scatter?tar.light:dst):base,fast?fastLit:lightLit,args);
- if(layer.resolve)resolveMoisture(layer,c,t,args,scatter?tar.light:dst,base);
- if(scatter)drawAerial(base,args);
- else drawGrains(base,args);
- let weight=opt.taa?Math.min(.895,history/(history+1)):0;
- if(walker&&previous)weight*=1.-.88*clamp((1-dot(c.b[2],previous.b[2]))*1120);
- quad(dst,fast?cheapTAA:combine,{...args,inputTex:tar.light.t[0],oldTex:old.t[0],lastEye:last.eye,lastCam:last.b.flat(),lastJit:last.jit,lastLens:last.tan,blend:weight});
+ const litScene=layer.resolve?(scatter?tar.light:dst):base;
+ quad(litScene,fast?fastLit:lightLit,args);
+ const verify=split||(!manual&&goodFrames<3);
+ if(split)yield '主画面・照明';
+ else if(verify)checkStartup();
+ if(layer.resolve){
+  resolveMoisture(layer,c,t,args,litScene,base);
+  if(verify&&!(yield* effectResult('濡れの合成',split))){
+   wetGlass.skipResolve=true;
+   wetGlass.active=wetGlass.mirrored=false;
+   reuseScene(litScene,base)
+  }
+ }
+ if(scatter){
+  // The fog buffer is free after lighting. The depth-aware composite
+  // can still add distance haze if the separate volume pass is rejected.
+  if(!aerial.skipVolume){
+   quad(tar.fog,aerial.ray,args);
+   if(verify&&!(yield* effectResult('光芒と水煙',split)))aerial.skipVolume=true
+  }
+  quad(tar.light,aerial.compose,{...args,hasVolume:+!aerial.skipVolume,
+   volumeMap:tar.fog.t[0],sceneTex:base.t[0]});
+  if(verify&&!(yield* effectResult('大気の合成',split))){
+   aerial.skipScatter=true;
+   reuseScene(base,tar.light)
+  }
+ }
+ if(aerial.motes||aerial.spray){
+  drawGrains(tar.light,args);
+  if(verify&&!(yield* effectResult('浮遊粒子',split))){
+   aerial.skipGrains=true;
+   aerial.motes=aerial.spray=0
+  }
+ }
+ let output=tar.light;
+ // When disabled, go straight from the lit scene to presentation.
+ if(opt.taa){
+  const old=tar.hist[1-frameNo%2];
+  let weight=Math.min(.895,history/(history+1));
+  if(walker&&previous)weight*=1.-.88*clamp((1-dot(c.b[2],previous.b[2]))*1120);
+  quad(dst,fast?cheapTAA:combine,{...args,inputTex:tar.light.t[0],oldTex:old.t[0],lastEye:last.eye,lastCam:last.b.flat(),lastJit:last.jit,lastLens:last.tan,blend:weight});
+  output=dst;
+  if(split)yield '時間合成'
+ }
  if(opt.bloom){
- let tex0=dst.t[0];for(let i=0;i<4;i++){
- let f=tar.halo[i];quad(f,blur,{inputTex:tex0,delta:i%2?[0,1/f.h]:[1/f.w,0],threshold:i?0:.53-light.night*.34});tex0=f.t[0]
+  let tex0=output.t[0];
+  for(let i=0;i<4;i++){
+   let f=tar.halo[i];
+   quad(f,blur,{inputTex:tex0,delta:i%2?[0,1/f.h]:[1/f.w,0],threshold:i?0:.53-light.night*.34});
+   tex0=f.t[0];
+   if(split)yield 'ブルーム '+(i+1)+'/4'
+  }
  }
- }
- quad(null,display,{...args,inspect:opt.lightDebug?1:opt.inspect,wipe:opt.compare?opt.wipe:0,rawAlbedo:g.t[0],rawNormal:g.t[1],inputTex:dst.t[0],halo:tar.halo[1].t[0],halo2:tar.halo[3].t[0],glow:+opt.bloom,expGain:light.expGain*opt.exposure});
- previous=c;history++;frameNo++
+ if(split)yield '最終色調整';
+ quad(null,opt.bloom?glowDisplay:display,{...args,inspect:opt.lightDebug?1:opt.inspect,wipe:opt.compare?opt.wipe:0,rawAlbedo:g.t[0],rawNormal:g.t[1],inputTex:output.t[0],halo:tar.halo?.[1].t[0],halo2:tar.halo?.[3].t[0],glow:+opt.bloom,expGain:light.expGain*opt.exposure});
+ trimPages();previous=c;history++;frameNo++
 }

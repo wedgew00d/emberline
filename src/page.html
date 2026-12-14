@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.25.0</title>
+<title>EMBERLINE　水没線　v0.26.5</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -65,6 +65,7 @@ h2,h3,p{margin:0}h2{font-size:16px;letter-spacing:.16em;font-weight:600}h3{color
 input[type=range]{max-width:138px;accent-color:var(--ember)}
 .desc{font-size:11.5px;color:#b5c6c5;line-height:1.9;letter-spacing:.02em}
 #stats,#msg{position:fixed;pointer-events:none;padding:8px 12px;border-radius:5px;background:#031013be;font:12px/1.6 ui-monospace,monospace;white-space:pre;z-index:3}
+#lodStats{font-variant-numeric:tabular-nums;border-left:2px solid var(--ember);padding-left:10px;color:#e7dfcd;white-space:pre-line}
 #stats{left:var(--pad);top:calc(93px + env(safe-area-inset-top))}
 #msg{width:max-content;left:50%;transform:translateX(-50%);bottom:26%;max-width:95%;font:13px/1.5 sans-serif;white-space:normal}
 #boot{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#1e3439,#091215 80%);z-index:5;transition:opacity .85s;pointer-events:none}
@@ -134,7 +135,7 @@ body.locked .screen *{pointer-events:none!important}
 @media(min-width:720px){#swapFinish{position:static;margin-right:auto}}
 @media(max-width:550px){#swapFinish{bottom:65px;padding:0 9px}}
 #panel #study{grid-template-columns:1.56fr 1fr;margin-top:6px}
-#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots),#panel #edition,#panel #aging,#panel #plantMode,#panel #workMode,#panel #windMode,#panel #crownMode,#panel #closeMode,#panel #localMode,#panel #skyMode{grid-template-columns:1fr 1fr}
+#panel #picks,#panel #finishes,#panel :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots),#panel #studyName,#panel #aging,#panel #plantMode,#panel #workMode,#panel #windMode,#panel #crownMode,#panel #closeMode,#panel #localMode,#panel #skyMode{grid-template-columns:1fr 1fr}
 :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots) button,#picks button{gap:8px;justify-content:flex-start;padding:4px 9px}
 :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots) small,#picks small{font-size:10px;color:#dfb17f}
 :is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots) span{display:block;font-size:10px;font-weight:400;letter-spacing:.08em;color:#b8c3c9;text-align:left}
@@ -147,20 +148,30 @@ body.locked .screen *{pointer-events:none!important}
 #launch{position:fixed;inset:0;isolation:isolate;background:#0c1718;z-index:20;overflow:auto;padding:clamp(30px,8vh,96px) 7vw;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
 #launch:before{content:"";position:fixed;inset:0;background:linear-gradient(0deg,#030f12ee,transparent 45%),linear-gradient(90deg,#031216f7,#031216a8 35%,#03121611 76%);z-index:-1}
 #plate{position:fixed;inset:0;z-index:-2;object-fit:cover;width:100%;height:100%}
-#railmark,#edition{display:flex;align-items:center;gap:15px;letter-spacing:.22em;font-size:11px;font-weight:600}
+#railmark,#studyName{display:flex;align-items:center;gap:15px;letter-spacing:.22em;font-size:11px;font-weight:600}
 #railmark svg{width:32px;height:32px;color:var(--ember)}
 #railmark span{border-left:1px solid #ffffff6b;padding-left:16px;color:#ffede0}
-#edition{color:var(--ember);text-transform:uppercase}
-#edition:before{content:'';width:38px;height:1px;background:currentColor}
+#studyName{color:var(--ember);text-transform:uppercase}
+#studyName:before{content:'';width:38px;height:1px;background:currentColor}
 #launch h1{font:400 clamp(37px,6.9vw,120px)/1.1 Arial,sans-serif;letter-spacing:.095em;margin:.18em 0 .12em}
 #launch p{color:#e0e5db;font-size:clamp(13px,1.2vw,18px);letter-spacing:.17em;margin:0}
 #launch footer{position:static;display:flex;align-items:end;gap:22px;justify-content:space-between;flex-wrap:wrap}
 #launch footer button{letter-spacing:.08em;font-size:14px;font-weight:600}
-#launch #lite,#launch #standard{min-height:52px;width:clamp(154px,17vw,228px);border-radius:3px}
+#choices{display:flex;gap:8px;flex-wrap:wrap}
+#launchActions{max-width:100%}
+#finishStart{display:flex;align-items:center;gap:8px;min-height:32px;width:fit-content;margin:5px 0 -6px;cursor:pointer;font-size:12px;color:#fff3dd;letter-spacing:.04em}
+#finishStart input{width:15px;height:15px;accent-color:#ffc080;margin:0}
+#districtShots button{padding:4px 1px;font-size:12px;min-height:32px}
+#choices button{min-height:52px;width:clamp(135px,14vw,192px);border-radius:3px}
+#launch #diagnosis{font-size:12px;margin-top:9px;color:#ffe4c5;max-width:min(73vw,570px)}
+#diagnosis summary{cursor:pointer}
+#reason{white-space:pre-wrap;overflow-wrap:anywhere;max-height:min(38vh,235px);overflow:auto;user-select:text;line-height:1.6;letter-spacing:0}
+body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),body.loading .screen{display:none!important}
+#panel #compatInfo{padding:.75em 0;border-bottom:1px solid #abc3}
 #lite{background:#ffc080;color:#182324}
 #lite:hover,#lite:focus-visible{background:#ffdaab}
-#standard{background:#0c1a1cb8;border:1px solid #e5dfcd91;margin-left:10px}
-#standard:hover,#standard:focus-visible{background:#304341}
+#standard,#compat{background:#0c1a1cb8;border:1px solid #e5dfcd91}
+#standard:hover,#standard:focus-visible,#compat:hover,#compat:focus-visible{background:#304341}
 #launch small{display:block;color:#d2d8d1;margin-top:12px;letter-spacing:.055em;max-width:36em;line-height:1.7}
 #launch nav{display:flex;gap:12px;align-items:flex-end}
 #launch nav button{width:clamp(88px,9.4vw,175px);padding:0;border-radius:2px;display:grid;gap:7px;justify-content:stretch;color:#d3d6d2;font-size:11px;font-weight:400;text-align:left}
@@ -174,14 +185,15 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:900px){
  #launch footer{flex-direction:column-reverse;align-items:flex-start}
  #launch nav button{width:min(26vw,135px)}
- #launch #standard,#launch #lite{width:min(40vw,200px);font-size:13px}
+ #launch #choices button{width:min(27vw,172px);font-size:clamp(10px,2.7vw,13px);padding:2px;letter-spacing:0}
+ #choices{gap:5px}
  #launch:before{background:linear-gradient(0deg,#041213fa 0%,#041213cc 29%,#04121311 88%),linear-gradient(90deg,#031216a1,transparent)}
 }
 @media(max-height:515px){
  #launch{padding:18px 5vw;gap:18px}
  #launch footer{flex-direction:row;align-items:end;gap:10px}
  #launch nav button{width:10vw;font-size:10px}
- #launch #standard,#launch #lite{min-height:42px;width:21vw}
+ #launch #choices button{min-height:42px;width:16vw;font-size:11px}
  #launch small{max-width:46vw;font-size:10px;margin-top:5px}
  #launch h1{font-size:8vw}
 }
@@ -191,12 +203,15 @@ body.locked .screen *{pointer-events:none!important}
 <canvas id="scene" aria-label="水没した廃墟都市のリアルタイム3Dビュー" tabindex="0"></canvas>
 <section id="launch" aria-label="起動設定">
 <img alt="" id="plate">
-<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.25.0</span></div>
-<div><div id="edition">Field Study &nbsp; / &nbsp; 25</div>
-<h1>EMBERLINE</h1><p>廃線に咲く花</p></div>
+<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.26.5</span></div>
+<div><div id="studyName">Field Study &nbsp; / &nbsp; 26</div>
+<h1>EMBERLINE</h1><p>光の停車場</p></div>
 <footer>
-<div><button id="lite">軽量で始める　→</button><button id="standard">標準で始める</button>
-<small id="notice" role="status">軽量は遠景と影を簡略化します。メモリが気になる場合はこちらを。</small>
+<div id="launchActions">
+<div id="choices"><button id="lite">軽量で始める　→</button><button id="standard">標準で始める</button><button id="compat">互換で始める</button></div>
+<label id="finishStart"><input type="checkbox" id="finishCheck" checked>標準で質感・水面・空を強化</label>
+<small id="notice" role="status">標準は街を表示してから光と質感を加えます。チェックを外すと v0.26.4 相当の標準で起動します。</small>
+<details id="diagnosis" hidden><summary>起動の詳細</summary><pre id="reason"></pre></details>
 <noscript>ブラウザで HTML を開き、JavaScript を有効にしてください。</noscript></div>
 <nav aria-label="開始地点">
 <button data-view="69" aria-pressed="true"><img src="PLATE_1" alt="">光の停車場</button>
@@ -238,6 +253,26 @@ body.locked .screen *{pointer-events:none!important}
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
 <div class="line"><span id="profile"></span><button id="toStart">起動画面へ</button></div>
+<p class="desc" id="fxNote" style="white-space:pre-line;overflow-wrap:anywhere" role="status" hidden></p>
+<p class="desc" id="compatInfo" hidden>互換モードでは間接光・影・反射・大気の処理を簡略化します。巡回カメラ、自由飛行、一人称移動を利用できます。</p>
+<section id="dayControls" hidden>
+<div class="line">日射と影<button class="toggle" id="sunToggle" aria-label="日射と影"></button></div>
+<div class="line" id="bounceRow" hidden>街の間接光　J<button class="toggle" id="bounceToggle" aria-label="街の間接光"></button></div>
+<div id="districtTools" hidden>
+<div class="line">質感・水面・空　B<button id="finishToggle" class="toggle" aria-label="質感・水面・空の強化"></button></div>
+<div class="selects" id="districtShots"></div>
+</div>
+<p class="desc" id="dayNote">軽量では反射と間接光を簡略化します。</p>
+<p class="desc">精細照明は同じ地点と光で、鏡像や大気の粒子も描きます。GPU 負荷が高く、起動できない場合があります。</p>
+<button id="studio">精細照明で開き直す</button>
+</section>
+<p id="postNote" class="desc" hidden>時間方向のアンチエイリアスとブルームは初期設定でオフです。下の「画質」から個別に有効にできます。</p>
+<h3>描画負荷と LOD</h3>
+<div class="selects" id="lodModes"></div>
+<p class="desc" id="lodHint"></p>
+<div class="selects" id="lodShots"></div>
+<p class="desc">F6 で切替　/　I で計測値　/　MiB は都市細部の GPU 使用量。△ は三角形、回は描画回数です。</p>
+<div id="lodStats" class="desc" aria-live="off"></div>
 <h3>草花の花弁・葉身・群生</h3>
 <div class="selects" id="meadowShots"></div>
 <div class="selects" id="meadowMode"></div>
@@ -258,6 +293,7 @@ body.locked .screen *{pointer-events:none!important}
 <div class="selects" id="treeMode"></div>
 <div class="line"><label for="epiphytes">着生植物の量</label><input id="epiphytes" type="range" min="0" max="150" step="5" value="100"><output id="epiphyteLevel">100%</output></div>
 <p class="desc">53 は幹の洞、54 は枝の股、56 は水辺の根。End で v0.21 と比較します。F4 で構図を固定したまま風と水の動きを再生・停止できます。</p>
+<section class="unavailable">
 <h3>水際の侵食・濡れ境界・漂流物</h3>
 <div class="selects" id="shoreShots"></div>
 <div class="selects" id="shoreMode"></div>
@@ -278,10 +314,12 @@ body.locked .screen *{pointer-events:none!important}
 <div class="selects" id="wetMode"></div>
 <div class="line"><label for="wetGain">雨の残り方</label><input id="wetGain" type="range" min="0" max="150" step="5" value="100"><output id="wetLevel">100%</output></div>
 <p class="desc">41 は床の反射、42 は車窓の水滴です。F8 で v0.17 と比較。F4 で視点を保ったまま水の動きを再生・停止します。軽量画質では反射を簡略化します。</p>
+</section>
 <h3>座席・吊り革・内装</h3>
 <div class="selects" id="fitShots"></div>
 <div class="selects" id="fitMode"></div>
 <p class="desc">40 で座面の布と縫い目、39 で手すりの反射を見比べられます。F7 で v0.16 と切替。F4 で視点を固定したまま光と風を再生します。</p>
+<section class="unavailable">
 <h3>車内の光と影</h3>
 <div class="selects" id="cabinShots"></div>
 <div class="selects" id="cabinMode"></div>
@@ -306,6 +344,7 @@ body.locked .screen *{pointer-events:none!important}
 <div class="line"><label for="localPower">強さ</label><input id="localPower" type="range" min="25" max="150" step="5" value="100"><output id="localVal">100%</output></div>
 <div class="selects" id="lightLayers"></div>
 <p class="desc">視点を選ぶと時間が止まります。Enter か画面のボタンで従来の光と比較。接触マスクは黒いほど遮蔽が強く、反射光の表示では近くの面から届く色を強調します。</p>
+</section>
 <h3>構造物のシルエット</h3>
 <div class="selects" id="workMode"></div>
 <div class="selects" id="workShots"></div>
@@ -314,11 +353,13 @@ body.locked .screen *{pointer-events:none!important}
 <div class="selects" id="plantMode"></div>
 <div class="selects" id="plantShots"></div>
 <p class="desc">視点を選ぶと時間が止まります。画面の切替ボタンか [ と ] で植生を比較できます。再生ボタンか T で再開します。</p>
+<section class="unavailable">
 <h3>材質の経年変化</h3>
 <div class="selects" id="aging"></div>
 <div class="line"><label for="ageAmount">劣化の強さ</label><input id="ageAmount" type="range" min="25" max="150" step="5" value="100"><output id="ageVal">100%</output></div>
 <div class="selects" id="samples"></div>
 <p class="desc">視点を選ぶと時間が止まります。画面の切替ボタンか / で材質を比較できます。再生ボタンか T で再開します。</p>
+</section>
 <h3>構造の比較</h3>
 <div class="selects" id="edition"></div>
 <div class="selects" id="study"><button id="frame23">夕景の比較位置で止める</button><button id="holdStudy">時間を止める</button></div>
@@ -336,6 +377,7 @@ body.locked .screen *{pointer-events:none!important}
 <h3>空と街を巡る</h3>
 <div class="selects" id="skyscapes"></div>
 <h3>光と天候</h3><div class="selects" id="lights"></div>
+<section class="unavailable">
 <h3>大気の比較</h3>
 <div class="selects" id="skyMode"></div>
 <details id="airSettings"><summary>雲・霧・遠雷の調整</summary>
@@ -359,6 +401,7 @@ body.locked .screen *{pointer-events:none!important}
 <div class="line"><label for="mask">材質を調べる</label><select id="mask"><option>完成画</option><option>粗さ</option><option>金属度</option><option>濡れ</option><option>錆と剥離</option><option>法線</option><option>欠けと剥離</option><option>雨だれ</option><option>退色と白華</option></select></div>
 <h3>ボクセル間接光</h3><div id="passes" class="selects"></div>
 <div class="line"><label for="gain">反射光の強さ</label><input type="range" id="gain" min="0" max="175" step="5" value="100"><output id="gainVal"></output></div>
+</section>
 <h3>一人称で歩く　FPS</h3><div class="selects" id="spawns"></div>
 <details id="feel"><summary>視点と操作感</summary>
 <div class="line"><label for="sensitivity">視点感度</label><input type="range" id="sensitivity" min="20" max="240" step="5" value="100"><output id="sensitivityVal"></output></div>
@@ -370,10 +413,10 @@ body.locked .screen *{pointer-events:none!important}
 <h3>画質</h3><div class="selects" id="qualities"></div>
 <p class="desc" id="qualityNote" hidden>軽量起動中です。標準・最高画質はパネル上部の「起動画面へ」から標準で起動すると選べます。</p>
 <div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
-<div id="switches"></div>
+<div class="unavailable" id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.25.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.26.5</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 

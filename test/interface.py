@@ -1,6 +1,6 @@
 from chrome import *
 from pathlib import Path
-url=Path('output/Emberline-v0250.html').resolve().as_uri()
+url=Path('output/Emberline-v0265.html').resolve().as_uri()
 def test(w,h,mobile,cut,b):
  p=b.new_page(viewport={'width':w,'height':h},has_touch=mobile,is_mobile=mobile,accept_downloads=True)
  errors=[]
@@ -9,7 +9,7 @@ def test(w,h,mobile,cut,b):
  p.set_default_timeout(240000)
  # Pause the software rendering loop after the first frame, to inspect the interface and advance on demand.
  p.add_init_script("""const nativeRAF=window.requestAnimationFrame.bind(window);window.requestAnimationFrame=function(f){if(f.name==='loop' && window.demo?.stats()?.frameNo>=1){window.nextFrame=f;return 1}return nativeRAF(f)};""")
- p.goto(url+'?q=0&view='+str(cut))
+ p.goto(url+'?studio&q=0&view='+str(cut))
  p.wait_for_function('window.nextFrame!=null')
  p.wait_for_timeout(1300)
  print('boot',w,p.evaluate('demo.stats()'),flush=True)

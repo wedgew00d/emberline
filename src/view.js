@@ -314,11 +314,32 @@ function switchDensity(){
  opt.dense=!opt.dense;history=0;sync();
  notify((opt.dense?'超高密度':'元の密度')+'　'+worldCount().toLocaleString()+' ブロック')
 }
+const lodLabels=['従来の精度','自動 LOD','軽快 LOD'];
+const lodShots=[68,22,57,7,37,70];
+function setLod(i){
+ opt.lod=i;resetBudget();history=0;sync();notify(lodLabels[i],1100)
+}
+function passLabel(pass){
+ return pass.calls?(pass.triangles/10000).toFixed(1)+'万△ / '+pass.calls+'回':'—'
+}
+function refreshBudget(){
+ const a=residency,mib=x=>(x/1048576).toFixed(1);
+ const mode=lodLabels[opt.lod]+(opt.lod===1&&opt.adaptive?'  '+(1+budget.pressure)+'/3':'');
+ $('lodStats').textContent=mode+'　'+mib(a.bytes)+' / '+mib(pageTarget())+' MiB 目安'+
+  '\n常駐 '+a.live.size+' / '+a.pages.length+' 区画　累計転送 '+mib(a.uploaded)+' MiB'+
+  '\n主画面 '+passLabel(geometry.main)+'　水面 '+passLabel(geometry.water)+
+  '\n草花　近 '+budget.levels[2]+'　中 '+budget.levels[1]+'　遠 '+budget.levels[0];
+ return mode+'  ·  '+mib(a.bytes)+' MiB  ·  '+a.live.size+' pages'
+}
 function sync(){
+ $('lodHint').textContent=['従来の距離基準で草花と枝葉を描きます。区画の管理は有効です。',
+  opt.adaptive?(bootProfile.direct?'画面で小さく見える形状から、描画負荷に合わせて簡略化します。':'画面上の大きさで形状を選び、負荷が続くと反射と遠景から軽くします。'):'画面上の大きさで形状を選びます。フレームレートに応じた調整は停止中です。',
+  bootProfile.direct?'近くの花を残して遠景の葉や枝を早めに簡略化します。':'近くの花を残して細部の切替を早め、水面の反射解像度を下げます。'][opt.lod];
+ refreshBudget();
  $('holdStudy').textContent=opt.freeze?'時間を進める':'時間を止める';
  press($('holdStudy'),opt.freeze);
  $('density').textContent=opt.dense?'細密':'標準';press($('density'),opt.dense);
- press($('gi'),opt.gi);press($('walk'),!!walker);body.classList.toggle('walk',!!walker);
+ press($('gi'),opt.gi);press($('bounceToggle'),opt.gi);press($('walk'),!!walker);body.classList.toggle('walk',!!walker);
  $('gi').textContent=opt.indirect?'GIのみ':'GI';
  $('num').textContent=String((walker?walker.id:index)+1).padStart(2,'0');
  $('place').textContent=walker?starts[walker.id][0]:free?'自由飛行':paths[index][0];
@@ -372,7 +393,7 @@ function sync(){
  const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='meadow'&&type!=='floor'&&type!=='fans'&&type!=='tree'&&type!=='shore'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['meadowMode',meadowModes.indexOf(meadowMode())],['meadowShots',viewId('meadow',meadowShots)],['floorMode',floorModes.indexOf(floorMode())],['floorShots',viewId('floor',floorShots)],['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['lodModes',opt.lod],['lodShots',!free&&!walker&&opt.freeze&&progress===.5?lodShots.indexOf(index):-1],['meadowMode',meadowModes.indexOf(meadowMode())],['meadowShots',viewId('meadow',meadowShots)],['floorMode',floorModes.indexOf(floorMode())],['floorShots',viewId('floor',floorShots)],['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -430,8 +451,15 @@ function resetSky(){
  }
  setSky(true)
 }
+// Start with smaller render targets. Do not reallocate a target while
+// a split frame still has work queued against its framebuffer.
+let launchScale=true,resizeQueued=false;
+let launchFrames=0,launchSeconds=0;
 function fit(){
+ if(warming){resizeQueued=true;return}
  let r=Math.min(devicePixelRatio,[1,1.5,2][opt.quality]),cap=bootProfile.lite?480000:[930000,2230000,5250000][opt.quality];
+ if(bootProfile.compat)cap=320000;
+ if(launchScale&&!manual)cap=Math.min(cap,bootProfile.direct?180000:405000);
  let f=Math.min(sqrt(cap/Math.max(1,innerWidth*innerHeight)),r,(bootProfile.lite?960:4096)/Math.max(innerWidth,innerHeight))*scale;
  let w=Math.max(2,Math.floor(innerWidth*f)),h=Math.max(2,Math.floor(innerHeight*f));
  if(w!=W||h!=H||target.level!==opt.quality){resize(w,h);target.level=opt.quality}
@@ -439,21 +467,26 @@ function fit(){
 }
 function quality(i){
  if(bootProfile.lite&&i)return;
- opt.contact=i>0;opt.quality=i;scale=1;opt.adaptive=i!==2;fit();sync()
+ resetBudget();opt.contact=i>0;opt.quality=i;scale=1;opt.adaptive=i!==2;fit();sync()
 }
 function report(dt){
+ if(document.hidden||saving){ms=samples=0;return}
  ms+=dt;samples++;
  if(ms<.8)return;
  fps=samples/ms;ms=0;samples=0;
  $('stats').textContent=fps.toFixed(1)+' fps   '+W+' × '+H+'   '+(fp?'HDR':'RGB8')+'\n'+submitted.toLocaleString()+' / '+worldCount().toLocaleString()+' blocks\n'+calls+' draws · '+works.triangles.toLocaleString()+' tris (mesh) · '+qualityNames[opt.quality]+' '+Math.round(scale*100)+'%\n'+(free?eye:previous.eye).map(x=>x.toFixed(1)).join('   ')+' m'+(walker?'    '+Math.hypot(walker.vx,walker.vz).toFixed(1)+' m/s':'');
+ const detail=refreshBudget();
+ if(opt.stats)$('stats').textContent+='\n'+detail+'\n主画面 '+passLabel(geometry.main)+'\n水面 '+passLabel(geometry.water)+
+  (geometry.coach.calls?'\n車内 '+passLabel(geometry.coach):'');
  if(opt.adaptive&&frameNo>22){
+ if(adjustBudget(fps)){low=high=0;return}
  low=fps<32?low+1:0;high=fps>54?high+1:0;
  if(low>=3&&scale>.61){scale=Math.max(.61,scale-.10);fit()}
  else if(high>=11&&scale<1){scale=Math.min(1,scale+.06);fit()}
  }
 }
 async function photograph(large=false){
- if(saving||!ready)return;saving=true;
+ if(saving||warming||!ready)return;saving=true;
  let prev=[W,H],v=view(),f=Math.min((large&&!mobile?3840:mobile?1700:2304)/Math.max(W,H),sqrt((large&&!mobile?8400000:mobile?2100000:3200000)/(W*H)));
  if(bootProfile.lite)f=1;
  try{
@@ -485,6 +518,16 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ if(bootProfile.direct&&!bootProfile.lite){
+  for(const [label,shotId,pos,light] of [['01　高架',0,.12,4],['33　橋桁',32,.5,1],['FPS　ホーム',-1,0,4]]){
+   button('districtShots',label,()=>{
+    if(warming)return;
+    opt.freeze=true;resumeAfterFreeze=true;setLight(light,true);
+    if(shotId<0)startWalk(0,false,false);else select(shotId,pos,false);
+    panel(false)
+   })
+  }
+ }
  for(let i=16;i<paths.length;i++){
   const light=skies[i-16];
   button(i<22?'skyscapes':i<28?'forest':'breaks','<small>'+(i+1)+'</small><div>'+paths[i][0]+'<span>'+names[light]+'</span></div>',()=>{
@@ -496,6 +539,10 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ lodLabels.forEach((s,i)=>button('lodModes',s,()=>setLod(i)));
+ for(const i of lodShots)button('lodShots','<small>'+(i+1)+'</small>'+paths[i][0],()=>{
+  opt.freeze=true;resumeAfterFreeze=true;setLight(4,true);select(i,.5,false);panel(false)
+ });
  meadowModes.forEach((m,i)=>button('meadowMode',meadowLabels[i],()=>setMeadow(m)));
  button('meadowMode','固定して再生',()=>{study='meadow';cabinTime()}).id='meadowTime';
  $('bloomFill').oninput=e=>{opt.bloomFill=+e.target.value*.01;history=0;sync()};
@@ -651,11 +698,14 @@ function makeControls(){
  control(b,()=>{if(k==='grove'){setGrove(!(opt.dense&&opt.grove));return}if(k in airOptions){
   opt[k]=!opt[k];if(k==='thunder'&&opt.thunder)setLight(3);
   setSky(true);return
- }if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'&&!opt.adaptive){scale=1;fit()}history=0;sync()});
+ }if(k==='tide'){setTide(!opt.tide);return}if(k in waterOptions&&!opt.tide)setTide(true);if(k==='dense'){switchDensity();return}if(k==='freeze'){freeze();return}if(k==='compare'){compare();return}opt[k]=!opt[k];if(k==='adaptive'){resetBudget();if(!opt.adaptive){scale=1;fit()}}history=0;sync()});
  e.append(b);$(k==='grove'?'masterGrowth':k in gardenOptions?'gardenFX':k in airOptions?'airFX':k in waterOptions?'waterFX':'switches').append(e);buttons[k]=b
  }
  $('exposure').oninput=e=>{let v=+e.target.value;opt.exposure=2**v;$('ev').textContent=(v>0?'+':'')+v.toFixed(1)};
  help.innerHTML=mobile?'右側をドラッグで視点、左側で移動。矢印で昇降。カメラで写真を保存。FPS で一人称に切り替え。GI で間接光を比較。':'ドラッグで視点、ホイールで画角を変更。<br>WASD 移動　Q / E 昇降　Shift 加速　Z 微速<br>1–9・0 視点　← / → 前後　Space 巡回<br>Y 大気　N 材質　O 水　U 材質の内訳<br>X 一人称　J 間接光　K 間接光のみ<br>V 密度　, 植生　L 天候　H 表示<br>− 構造物の形状　[ ] 植生の形状<br>T 時間停止<br>/ 経年変化　. 構造<br>B 比較　I 描画情報<br>P 写真　Shift + P 高解像度　F 全画面　G 設定';
+ if(bootProfile.direct)help.innerHTML=mobile?
+  '左側をドラッグして移動、右側で視点を変更。FPS で一人称に切り替え。歯車で描画を調整。':
+  'WASD 移動　Q / E 昇降　Shift 加速<br>X 一人称　← / → 前後の視点　Space 巡回<br>G 設定　T 時間停止　L 天候　H 表示<br>V 密度　F6 描画負荷　I 描画情報<br>P 写真　F 全画面';
  sync()
 }
 function setTide(on){
@@ -682,12 +732,21 @@ function bindInput(){
  wipe.onkeydown=e=>{if(e.key==='Enter'){compare();e.stopPropagation()}};
  const coords=(evt)=>[evt.clientX,evt.clientY];
  addEventListener('keydown',e=>{
- if(saving||e.ctrlKey||e.metaKey||e.altKey)return;
+ if(failed||warming||!ready||saving||e.ctrlKey||e.metaKey||e.altKey)return;
  if(e.code==='Escape'){if(opt.lightDebug&&$('panel').hidden)toggleLocal();unlockView();if($('panel').hidden&&opt.compare)compare();panel(false);body.classList.remove('hidden');return}
  if(!$('panel').hidden&&['INPUT','SELECT'].includes(e.target.tagName)&&e.code!=='KeyG')return;
  if((e.code==='Space'||e.code==='Enter')&&e.target.tagName==='BUTTON')return;
  if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
  if(walker&&walkKey(e))return;
+ if(bootProfile.direct&&e.code==='KeyB'&&district.ready){
+  e.preventDefault();if(!e.repeat)toggleDistrict();return
+ }
+ if(bootProfile.direct&&e.code==='KeyJ'&&directGrid&&opt.directSun&&daylight){
+  if(!e.repeat)toggleGI();e.preventDefault();return
+ }
+ if(bootProfile.direct&&['F10','F9','F8','KeyC','F3','F2','Backspace','Enter','Slash','KeyY','KeyO','KeyN','KeyU','KeyJ','KeyK','KeyB','Home'].includes(e.code)){
+  e.preventDefault();notify('この機能は精細照明で使用できます');return
+ }
  awake();
  if(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyZ','ShiftLeft','ShiftRight'].includes(e.code)){
  if(!e.repeat&&e.code!='ShiftLeft'&&e.code!='ShiftRight'&&e.code!=='KeyZ')enterFree();
@@ -698,13 +757,15 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={Insert:toggleMeadow,PageDown:toggleFloor,PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='meadow'||study==='floor'||study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={F6:()=>setLod((opt.lod+1)%3),Insert:toggleMeadow,PageDown:toggleFloor,PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='meadow'||study==='floor'||study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
  addEventListener('blur',resetKeys);
+ addEventListener('pagehide',()=>{if(ready&&!failed)trimPages(true)});
  document.addEventListener('visibilitychange',()=>{
- lastT=0;resetKeys();
+ lastT=ms=samples=0;resetKeys();
+ if(document.hidden&&ready&&!failed)trimPages(true);
  if(audio&&audible){if(document.hidden)audio.ac.suspend();else audio.ac.resume().catch(()=>{})}
  });
  for(let [id,key] of [['rise','KeyE'],['sink','KeyQ']]){
@@ -744,10 +805,61 @@ function bindInput(){
  canvas.onlostpointercapture=e=>{touches.delete(e.pointerId);if(e.pointerId===joyID){joyID=null;joy=[0,0];stick.hidden=true}awake()};
  canvas.onwheel=e=>{e.preventDefault();if(saving||walker)return;enterFree();fov=clamp(fov+Math.sign(e.deltaY)*3,24,96);history=0;awake()};
  canvas.oncontextmenu=e=>e.preventDefault();
- let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!saving)fit()},120)})
+ let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>{if(!failed&&!saving)fit()},120)})
+}
+// Never build up a queue of full frames if the GPU is still behind.
+// No sync objects in manual capture mode or while waiting for user input.
+const flight=[];
+function gpuSlot(){
+ if(!flight.length)return true;
+ while(flight.length){
+  const fence=flight[0],status=G.clientWaitSync(fence,0,0);
+  if(status===G.TIMEOUT_EXPIRED){
+   if(flight.length<2)return true;
+   requestAnimationFrame(loop);return false
+  }
+  G.deleteSync(flight.shift());
+  if(status===G.WAIT_FAILED){recover('GPU の完了確認に失敗しました。');return false}
+ }
+ return true
+}
+// Do not allocate a larger G-buffer while smaller frames are in flight.
+async function finishLaunch(){
+ stageName='描画サイズの拡大';
+ try{
+  await drainGPU();
+  if(failed)return;
+  launchScale=false;
+  if(opt.adaptive&&launchSeconds>.32)scale=.61;
+  // Do not yield between resizing the canvas and presenting its first
+  // image. The detail pages and lighting are already resident.
+  fit();warming=true;
+  render(...view(),globalTime);
+  await drainGPU()
+ }catch(e){recover(e.message);return}
+ finally{warming=false}
+ if(failed)return;
+ if(resizeQueued){resizeQueued=false;fit()}
+ stageName='描画中';lastT=0;
+ requestAnimationFrame(loop)
 }
 function loop(now){
- if(failed||saving||G.isContextLost())return;
+ if(failed||saving)return;
+ if(G.isContextLost()){recover('GPU との接続が切れました。');return}
+ if(document.hidden){lastT=0;requestAnimationFrame(loop);return}
+ // Keep the first image small while the driver warms up. On a slow
+ // device start the existing resolution controller at its lowest scale.
+ if(!gpuSlot())return;
+ if(goodFrames===3&&opt.directSun&&!sunAttempted){warmSun();return}
+ if(launchScale&&goodFrames>=3&&lastT){
+  launchSeconds+=Math.min(1,(now-lastT)/1000);
+  if(++launchFrames>=10){
+   if(bootProfile.direct&&!bootProfile.lite){finishLaunch();return}
+   launchScale=false;
+   if(opt.adaptive&&launchSeconds>.32)scale=.61;
+   fit()
+  }
+ }
  let real=lastT?(now-lastT)/1000:0,dt=clamp(real,0,.085);lastT=now;
  if(!opt.freeze)globalTime+=dt;
  if(playing){
@@ -757,16 +869,20 @@ function loop(now){
   if(autoLight&&(index>=22||index===0))setLight(index?skies[index-16]:0,true)
  }
  }else if(walker)walkTick(real);else if(free)fly(dt);
- render(...view(),globalTime);
+ if(launchScale){
+  try{render(...view(),globalTime)}catch(e){recover(e.message);return}
+ }else render(...view(),globalTime);
+ const fence=G.fenceSync(G.SYNC_GPU_COMMANDS_COMPLETE,0);
+ if(fence)flight.push(fence);
  if(goodFrames<3){
   try{checkStartup()}catch(e){recover(e.message);return}
   if(failed)return;
-  if(++goodFrames===3)pending(false)
+  if(++goodFrames===3){
+   pending(false);stageName='描画中';
+   try{sessionStorage.removeItem(startupKey+'-last')}catch(_){}
+  }
  }
- if(!ready){
- $('loadbar').firstChild.style.width='100%';$('status').textContent='描画開始';
- ready=true;body.classList.remove('loading');setTimeout(()=>$('boot').hidden=true,1000);awake()
- }
+
  if(!body.classList.contains('sleep'))$('segments').children[index].lastChild.style.transform='scaleX('+progress+')';
  if(audible)audio.refresh(previous.eye,globalTime);
  if(real>0)report(real);
@@ -779,22 +895,80 @@ function show(i=0,t=0,n=1,light=0,u=0){
  return {count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,W,H,err:G.getError()}
 }
 function attachScene(){
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({lite:bootProfile.lite,meadow:{...meadow.stats,mode:meadowMode(),visible:meadow.visible,calls:meadow.calls},floor:{...understory.stats,mode:floorMode(),visible:understory.visible,calls:understory.calls},fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({district:hasDistrict(),skippedFX:skippedFX.slice(),direct:bootProfile.direct,daylight:!!daylight&&opt.directSun,memory:memoryStats(),compat:bootProfile.compat,lite:bootProfile.lite,meadow:{...meadow.stats,mode:meadowMode(),visible:meadow.visible,calls:meadow.calls},floor:{...understory.stats,mode:floorMode(),visible:understory.visible,calls:understory.calls},fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){resize(innerWidth,innerHeight);return}
  index=(clamp(entry|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;
  if(params.has('still'))playing=false;if(params.has('compare'))opt.compare=true;
  if(params.has('clean'))body.classList.add('hidden');
- $('profile').textContent=bootProfile.lite?'軽量起動　省メモリ':'標準起動';
- $('qualityNote').hidden=!bootProfile.lite;
+ body.classList.toggle('compat',bootProfile.direct);
+ $('compatInfo').hidden=!bootProfile.compat;
+ $('dayControls').hidden=!bootProfile.direct||bootProfile.compat;
+ $('postNote').hidden=bootProfile.direct;
+ $('profile').textContent=profileName();
+ if(bootProfile.direct&&!bootProfile.lite){
+  $('dayNote').textContent=$('finishCheck').checked?'日射と影のあとに質感を追加します。':'v0.26.4 相当の標準描画です。'
+ }
+ $('bounceRow').hidden=!directGrid;
+ $('bounceToggle').disabled=!daylight;
+ if(bootProfile.compat&&params.has('recovered')){
+  $('fxNote').hidden=false;
+  $('fxNote').textContent='起動中に GPU 接続が切れたため、互換モードで復帰しました。'+
+   (contextTries>1?'（WebGL 2 の取得 '+contextTries+' 回目）':'')+(firstFailure?'\n'+firstFailure:'')
+ }
+ $('qualityNote').hidden=!bootProfile.lite||bootProfile.compat;
+ press($('sunToggle'),opt.directSun);
  if(index>=38&&index<42)opt.dense=true;
- if(params.has('indirect')){opt.gi=true;opt.indirect=true}
+ if(!bootProfile.direct&&params.has('indirect')){opt.gi=true;opt.indirect=true}
  fit();makeControls();bindInput();
  if(params.has('fps'))startWalk(clamp(Number(params.get('fps'))|0,1,4)-1,false,false);
 }
 // Keep the menu usable even when WebGL or persistent storage is blocked.
 // Never rebuild in a context that has already lost its resources.
-const launch=$('launch'),startupKey='emberline-0250-starting';
+const launch=$('launch'),startupKey='emberline-0265-starting';
+let warming=false,stageName='起動設定',lastError='',contextTries=0,contextStatus='',rescueTimer=0;
+// Read the original failure once, before the new document can overwrite it.
+// The short URL fallback contains only the app's stage and frame counters.
+const firstFailure=(()=>{
+ if(!params.has('recovered'))return '';
+ try{
+  const saved=sessionStorage.getItem(startupKey+'-origin');
+  if(saved&&saved===params.get('from'))return sessionStorage.getItem(startupKey+'-last')||saved
+ }catch(_){}
+ return (params.get('from')||'').slice(0,140)
+})();
+async function acquireDevice(){
+ // A GPU process reset can outlast the navigation. Retry only null
+ // contexts and do not generate any city resources until one succeeds.
+ const waits=params.has('recovered')?[0,600,1400,2600,4000]:[0,500,1300];
+ for(const wait of waits){
+  const label=wait?'GPU の復帰待ち　'+(contextTries+1)+' / '+waits.length:'描画デバイス';
+  markStage(label,1);
+  if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  if(failed)return;
+  contextTries++;
+  G=requestContext();
+  if(G)return
+ }
+ stageName='描画デバイス';
+ throw Error('WebGL 2 を開始できません。'+contextTries+' 回試行しました。')
+}
+function profileName(){
+ return bootProfile.compat?'互換':(bootProfile.lite?'軽量':'標準')+(bootProfile.direct?'':'・精細照明')
+}
+function markStage(label,percent){
+ stageName=label;
+ $('status').textContent=profileName()+'　'+label+'　'+percent+'%';
+ $('loadbar').firstChild.style.width=percent+'%'
+}
+function describeFailure(message){
+ const profile=profileName();
+ return ['EMBERLINE 0.26.5　'+profile+'　'+stageName,
+  '描画 '+W+' × '+H+'　完了 '+goodFrames+' フレーム',message].join('\n')
+}
+function showReason(text){
+ $('diagnosis').hidden=false;$('reason').textContent=text
+}
 let launched=false,failed=false,goodFrames=0,entry=23;
 function pending(value){
  try{
@@ -804,17 +978,41 @@ function pending(value){
 }
 function recover(message){
  if(failed)return;
- failed=true;pending(true);ready=false;playing=false;
+ const rescue=!manual&&!bootProfile.compat&&(launchScale||warming)&&
+  !!G&&(G.isContextLost()||message==='GPU との接続が切れました。');
+ failed=true;pending(true);ready=false;playing=false;warming=false;
+ const diagnostic=describeFailure(message)+(!G&&contextStatus?'\n'+contextStatus:'');
+ lastError=firstFailure?'最初の停止\n'+firstFailure+'\n互換での再試行\n'+diagnostic:diagnostic;
+ showReason(lastError);$('diagnosis').open=true;
+ try{sessionStorage.setItem(startupKey+'-last',lastError)}catch(_){}
+ body.classList.remove('panel','hidden','sleep');
  if(document.pointerLockElement)document.exitPointerLock();
  $('panel').hidden=true;body.classList.add('loading');launch.hidden=false;
- $('notice').textContent=message+'　軽量で再起動できます。';
- $('lite').textContent='軽量で再起動';$('standard').hidden=true
+ const text=message.length>105?'起動中にエラーが発生しました。':message;
+ $('notice').textContent=!G?'WebGL 2 を取得できませんでした。少し待ってから軽量で再起動してください。':
+  text+'　'+stageName+' で停止。'+(bootProfile.compat?'少し待ってから再起動してください。':'互換では影と間接光を省きます。');
+ $('compat').textContent=bootProfile.compat?'起動画面へ':'互換で再起動';
+ $('finishStart').hidden=true;
+ $('lite').hidden=false;$('lite').textContent='軽量で再起動';$('standard').hidden=true;
+ // A lost context invalidates every object. Start a fresh document once,
+ // never loop if compatibility itself fails. Leave the menu usable meanwhile.
+ if(rescue){
+  $('notice').textContent=stageName+' で GPU 接続が切れました。互換で開き直します。';
+  rescueTimer=setTimeout(()=>restart(true,true,true),850)
+ }
 }
-function restart(lite){
+function restart(lite,compat=false,recovered=false){
+ clearTimeout(rescueTimer);
  const url=new URL(location.href);
  url.search='';
  if(lite){
-  url.searchParams.set('safe','1');url.searchParams.set('view',String(entry));
+  if(recovered){
+   const origin=describeFailure('GPU との接続が切れました。').slice(0,140);
+   url.searchParams.set('recovered','1');url.searchParams.set('from',origin);
+   try{sessionStorage.setItem(startupKey+'-origin',origin)}catch(_){}
+  }
+  if(previous||params.has('light'))url.searchParams.set('light',String(opt.light));
+  url.searchParams.set(compat?'compat':'safe','1');url.searchParams.set('view',String(entry));
   // Force a new document even when the failing URL was itself a safe retry.
   url.searchParams.set('retry',String(Date.now()));pending(false)
  }
@@ -824,58 +1022,220 @@ function checkStartup(){
  if(failed)return;
  if(G){
   const err=G.getError();
-  if(err===G.OUT_OF_MEMORY)throw Error('GPU メモリが不足しました。');
-  if(G.isContextLost()||err!==G.NO_ERROR)throw Error('描画デバイスの初期化が中断されました。')
+  if(err===G.OUT_OF_MEMORY)throw Object.assign(Error('GPU メモリが不足しました。'),{glCode:err});
+  if(G.isContextLost()||err===G.CONTEXT_LOST_WEBGL)throw Error('GPU との接続が切れました。');
+  if(err!==G.NO_ERROR)throw Object.assign(Error('描画エラー　WebGL 0x'+err.toString(16)),{glCode:err})
  }
 }
 function choose(node){
  for(const b of launch.querySelectorAll('[data-view]'))press(b,b===node);
  entry=Number(node.dataset.view);$('plate').src=node.querySelector('img').src
 }
-function chooseProfile(lite){
- bootProfile.lite=lite;
+function chooseProfile(lite,compat=params.has('compat')){
+ bootProfile.compat=compat;lite=lite||compat;bootProfile.lite=lite;
+ // Fixed-clock exports keep their historical renderer. Normal launches
+ // share a small render graph; the city's density is independent of it.
+ bootProfile.direct=compat||(!params.has('studio')&&(!manual||lite||params.has('direct')));
+ opt.directSun=bootProfile.direct&&!compat;
+ // Preserve the fixed-clock review interface; interactive modes only opt
+ // into history and bloom through their settings after startup.
+ opt.bloom=opt.taa=manual&&!bootProfile.direct;
+ if(bootProfile.direct)Object.assign(opt,{gi:!lite&&!params.has('nogi'),reflections:false,volume:false,fringe:0});
+ if(compat)opt.lod=2;
  opt.quality=lite?0:params.has('q')?clamp(Number(params.get('q'))|0,0,2):1;
  opt.adaptive=!params.has('q');opt.contact=opt.quality>0
 }
-async function loadCity(lite){
- if(failed){restart(true);return}
+// WebGL commands are asynchronous. Yield to the browser between groups
+// and wait for the previous GPU work without a blocking finish/readback.
+const nextPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+async function drainGPU(){
+ if(failed)return;
+ checkStartup();
+ const fence=G.fenceSync(G.SYNC_GPU_COMMANDS_COMPLETE,0);
+ if(!fence)throw Error('GPU の完了通知を作成できませんでした。');
+ G.flush();
+ try{
+  let waits=0;
+  do{
+   await nextPaint();
+   if(failed)return;
+   const result=G.clientWaitSync(fence,0,0);
+   if(result===G.WAIT_FAILED){checkStartup();throw Error('GPU の完了確認に失敗しました。')}
+   if(result===G.CONDITION_SATISFIED||result===G.ALREADY_SIGNALED)break;
+   if(!document.hidden&&++waits>3600)throw Error('GPU が応答しません。')
+  }while(!failed)
+ }finally{if(!G.isContextLost())G.deleteSync(fence)}
+ checkStartup()
+}
+async function runStages(work,showProgress){
+ let step=0;
+ // Throw the fence's error back into the generating pass. Only
+ // effectResult can recover it. All other passes propagate to loadCity.
+ let job=work.next();
+ while(!job.done){
+  if(showProgress)markStage(job.value,Math.min(98,81+ ++step));
+  else stageName=job.value;
+  try{await drainGPU()}catch(e){job=work.throw(e);continue}
+  if(failed)return;
+  job=work.next()
+ }
+}
+function toggleDistrict(){
+ if(!district.ready||warming)return;
+ if(!opt.directSun){notify('日射と影をオンにしてください');return}
+ opt.finishDetail=!opt.finishDetail;
+ press($('finishToggle'),opt.finishDetail);
+ notify(opt.finishDetail?'v0.26.5　質感・水面・空':'v0.26.4　標準の描画',1200)
+}
+// Complete and display the known-good daylight frame first. This optional
+// step has its own error path, separate from GI / directional shadows.
+async function warmDistrict(){
+ if(!directGrid||!$('finishCheck').checked)return;
+ try{
+  await runStages(prepareDistrict(),false);
+  if(failed)return;
+  await runStages(frameSteps(...view(),globalTime,true),false);
+  if(failed)return;
+  stageName='質感と水面の合成';await drainGPU();
+  if(failed)return;
+  $('districtTools').hidden=false;press($('finishToggle'),true);
+  $('dayNote').textContent='カットを選ぶと時間が止まります。B で v0.26.4 と比較、T で時間を再開します。'
+ }catch(e){
+  if(failed)return;
+  if(G.isContextLost()){recover('GPU との接続が切れました。');return}
+  releaseDistrict();
+  $('dayNote').textContent='v0.26.4 相当の標準描画を続けます。';
+  $('fxNote').hidden=false;
+  $('fxNote').textContent='追加描画を省略しました。'+e.message;
+  notify('質感の追加を省き、標準で続けます。',4200)
+ }
+}
+let sunAttempted=false;
+async function warmSun(){
+ sunAttempted=warming=true;
+ try{
+  await runStages(prepareDaylight(),false);
+  if(failed)return;
+  if(bootProfile.lite){
+   stageName='日射の合成';
+   render(...view(),globalTime);
+   await drainGPU()
+  }else{
+   // The first standard-distance frame streams in more city pages.
+   await runStages(frameSteps(...view(),globalTime,true),false);
+   if(failed)return;
+   await drainGPU()
+  }
+  if(failed)return;
+  $('bounceToggle').disabled=!directGrid;
+  await warmDistrict()
+ }catch(e){
+  if(failed)return;
+  if(G.isContextLost()){recover('GPU との接続が切れました。');return}
+  if(daylight)G.deleteProgram(daylight.p);
+  if(directGrid?.tex)G.deleteTexture(directGrid.tex);
+  directGrid=null;opt.gi=false;$('bounceRow').hidden=true;
+  daylight=null;opt.directSun=false;
+  for(const map of cascades)destroy(map);
+  cascades.length=0;
+  $('sunToggle').disabled=true;press($('sunToggle'),false);
+  $('fxNote').hidden=false;
+  $('fxNote').textContent='日射の追加を停止しました。'+e.message;
+  notify('簡易照明で続けます。設定に詳細を表示しました。',4500)
+ }finally{
+  warming=false;
+  if(!failed){
+   stageName='描画中';lastT=0;
+   if(resizeQueued){resizeQueued=false;fit()}
+   requestAnimationFrame(loop)
+  }
+ }
+}
+async function firstFrame(){
+ warming=true;
+ await runStages(frameSteps(...view(),globalTime,true),true);
+ if(failed)return;
+ markStage('画面出力',99);
+ await drainGPU();if(failed)return;
+ goodFrames=1;warming=false;ready=true;lastT=0;stageName='描画開始';
+ if(resizeQueued){resizeQueued=false;fit()}
+ markStage('描画開始',100);
+ body.classList.remove('loading');awake();
+ if(bootProfile.compat&&params.has('recovered'))notify('GPU 接続が切れたため、同じ地点を互換モードで開きました。',6500);
+ if(skippedFX.length)notify(skippedFX.join('、')+' を省いて起動しました。詳細は設定画面へ。',6000);
+ setTimeout(()=>{$('boot').hidden=true},1000);
+ requestAnimationFrame(loop)
+}
+async function loadCity(lite,compat=false){
+ if(failed){restart(true,compat);return}
  if(launched)return;
- launched=true;pending(true);chooseProfile(lite);launch.hidden=true;
+ launched=true;pending(true);chooseProfile(lite,compat);launch.hidden=true;
  let step=0;
  try{
+  await acquireDevice();
+  if(failed)return;
   for(const name of bootSteps()){
    if(failed)return;
    checkStartup();
-   const percent=Math.min(96,++step*4);
-   $('status').textContent=(lite?'軽量':'標準')+'　'+name+'　'+percent+'%';
-   $('loadbar').firstChild.style.width=percent+'%';
-   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-   if(failed)return
+   markStage(name,Math.min(78,++step*(bootProfile.direct?6:3)));
+   // Drain heavy uploads before the next large allocation.
+   if(G&&['樹冠と光の伝播','樹皮と林床','幹と林床','草花と群生','草花'].includes(name)){
+    await drainGPU();if(failed)return
+   }
+   await nextPaint();if(failed)return
   }
-  attachScene();checkStartup();
-  $('loadbar').firstChild.style.width='98%';
-  $('status').textContent='光と影を計算中　98%';requestAnimationFrame(loop)
- }catch(err){recover(err.message)}
+  checkStartup();markStage('描画サイズ',79);attachScene();
+  await drainGPU();if(failed)return;
+  markStage('最初の光と影',81);
+  await firstFrame()
+ }catch(err){recover(err.message||String(err))}
 }
 function init(){
  if(manual){
   chooseProfile(params.has('safe'));launch.hidden=true;
   for(const stage of bootSteps())checkStartup();
+  if(opt.directSun){
+   opt.light=clamp(+params.get('light')|0,0,4);
+   consume(prepareDaylight());
+   if(directGrid&&!params.has('base264'))consume(prepareDistrict())
+  }
   attachScene();return
  }
  for(const b of launch.querySelectorAll('[data-view]'))b.onclick=()=>choose(b);
  choose(launch.querySelector('[data-view]'));
+ $('finishCheck').checked=!params.has('base264');
+ $('finishStart').hidden=params.has('studio');
+ $('finishToggle').onclick=toggleDistrict;
+ $('compat').onclick=()=>failed&&bootProfile.compat?restart(false):loadCity(true,true);
  $('lite').onclick=()=>loadCity(true);$('standard').onclick=()=>loadCity(false);
  $('toStart').onclick=()=>restart(false);
+ $('sunToggle').onclick=()=>{
+  if(warming)return;
+  opt.directSun=!opt.directSun;history=0;press($('sunToggle'),opt.directSun);
+  $('bounceToggle').disabled=!opt.directSun||!daylight;
+  $('finishToggle').disabled=!opt.directSun
+ };
+ $('bounceToggle').onclick=toggleGI;
+ $('studio').onclick=()=>{
+  const url=new URL(location.href);
+  url.search='?'+(bootProfile.lite?'safe=1':'start=full')+'&studio=1&view='+(index+1)+'&light='+opt.light;
+  pending(false);
+  location.replace(url.href)
+ };
+ canvas.addEventListener('webglcontextcreationerror',e=>{contextStatus=(e.statusMessage||'').slice(0,180)});
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();recover('GPU との接続が切れました。')});
- window.addEventListener('error',e=>{if(launched&&!ready)recover(e.message||'起動が中断されました。')});
+ window.addEventListener('error',e=>{if(launched&&(launchScale||warming))recover(e.message||'起動が中断されました。')});
  if(pending()){
-  $('notice').textContent='前回は起動が完了しませんでした。ほかのタブを閉じて、軽量で始めてください。';
+  // An interrupted full renderer must not be selected by the normal
+  // launch buttons if the failed URL still contains its opt-in flag.
+  params.delete('studio');$('finishCheck').checked=false;$('finishStart').hidden=false;
+  $('notice').textContent='前回は起動が完了しませんでした。「互換で始める」をお試しください。';
+  try{const msg=sessionStorage.getItem(startupKey+'-last');if(msg)showReason(msg)}catch(_){}
   return
  }
- if(['safe','q','view','fps','start'].some(key=>params.has(key))){
+ if(['compat','safe','q','view','fps','start'].some(key=>params.has(key))){
   entry=Number(params.get('view'))||23;
-  loadCity(params.has('safe')||params.get('start')==='light'||(!params.has('q')&&mobile&&params.get('start')!=='full'))
+  loadCity(params.has('safe')||params.get('start')==='light'||(!params.has('q')&&mobile&&params.get('start')!=='full'),params.has('compat'))
  }
 }
 if(manual)init();else requestAnimationFrame(()=>requestAnimationFrame(init));

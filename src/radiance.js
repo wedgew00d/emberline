@@ -2,9 +2,14 @@
 // All CPU data is camera independent. Only a change to the light or geometry rebakes it.
 const fields=[];
 let fluxKey='',fluxStats={};
-function lightGrid(nx,ny,nz,s,origin){
+function lightGrid(nx,ny,nz,s,origin,coarse=null){
  const size=nx*ny*nz,base=new Uint32Array(size),cover=new Uint8Array(size);
- const direction=new Float32Array(size),rgba=new Uint8Array(size*4);
+ // Once the city upload is submitted, its colour bytes can hold the
+ // small grid's solar sweep. The last read of the city visibility array
+ // occurs in solarSweep, before inject clears the small colour output.
+ const direction=coarse?new Float32Array(coarse.rgba.buffer,0,size):new Float32Array(size);
+ const rgba=coarse?new Uint8Array(coarse.direction.buffer,0,size*4):new Uint8Array(size*4);
+ if(size>0x1000000)throw Error('Radiance grid address exceeds 24 bits');
  return {nx,ny,nz,s,origin,base,cover,direction,rgba,edits:Array.from({length:9},()=>[])}
 }
 function stampBlock(grid,a,off,edit){
@@ -31,7 +36,7 @@ function stampBlock(grid,a,off,edit){
    const w=i+.5-x;
    if(!glows&&(abs(w*X+q*Y+p*Z)>bx||abs(w*A+q*B+p*C)>by||abs(w*D+q*E+p*F)>bz))continue;
    const t=line+i;
-   if(edit){edit.push(t,pack,alpha|0);continue}
+   if(edit){edit.push((t|(alpha<<24))>>>0,pack);continue}
    if((glows||alpha>cover[t])&&!(cover[t]===244&&base[t]>>>24===LAMP)){
     cover[t]=alpha;base[t]=pack
    }
@@ -54,6 +59,8 @@ function fillGrids(volumes){
     stampBlock(grid,a,0,grid.edits[cell.edition?cell.edition+(cell.growth?4:6):cell.growth?2:1])
    }
   }
+  // One 24-bit cell address plus opacity, then material plus RGB.
+  for(let i=0;i<grid.edits.length;i++)grid.edits[i]=new Uint32Array(grid.edits[i]);
   if(grid===volumes[0]){
    // Surface cells are the boundary between the air and the canal.
    for(let z=0;z<grid.nz;z++)for(let x=0;x<grid.nx;x++){
@@ -65,8 +72,8 @@ function fillGrids(volumes){
 }
 function prepareLightFields(){
  const step=bootProfile.lite?2:1;
- fields.push(lightGrid(160/step,96/step,160/step,2*step,[-160,-2,-228]),
-             lightGrid(192/step,48/step,112/step,.5*step,[-32,5,-66]));
+ const city=lightGrid(160/step,96/step,160/step,2*step,[-160,-2,-228]);
+ fields.push(city,lightGrid(192/step,48/step,112/step,.5*step,[-32,5,-66],city));
  fillGrids(fields);
  for(let g of fields){
   g.tex=G.createTexture();let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);
@@ -119,10 +126,10 @@ function inject(g,light,sun,dense,coarse,grove=false,ruins=false){
  if(dense&&grove)layers.push(2,alt+2);
  for(let layer of layers){
   const edits=g.edits[layer];
-  for(let k=0;k<edits.length;k+=3){
-  const i=edits[k],color=edits[k+1],m=color>>>24,w=edits[k+2];
+  for(let k=0;k<edits.length;k+=2){
+  const i=edits[k]&0xffffff,color=edits[k+1],m=color>>>24,w=edits[k]>>>24;
   if(cover[i]===244||w<cover[i]&&m!==BULB&&m!==LAMP)continue;
-  save.push(i,base[i],cover[i]);base[i]=color;cover[i]=w
+  save.push(i|(cover[i]<<24),base[i]);base[i]=color;cover[i]=w
   }
  }
  solarSweep(g,sun,coarse);
@@ -163,8 +170,8 @@ function inject(g,light,sun,dense,coarse,grove=false,ruins=false){
    rgba[4*i+2]=Math.min(255,b*f+.5);rgba[4*i+3]=w;energy+=r+a+b
   }
  }
- for(let k=save.length-3;k>=0;k-=3){
-  let i=save[k];base[i]=save[k+1];cover[i]=save[k+2]
+ for(let k=save.length-2;k>=0;k-=2){
+  let i=save[k]&0xffffff;base[i]=save[k+1];cover[i]=save[k]>>>24
  }
  return {occupied,energy,lamps}
 }

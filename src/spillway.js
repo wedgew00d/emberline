@@ -58,12 +58,12 @@ function drawSpillway(c,mirror,t){
    if(part===2&&dot(sub([x,h,z],c.eye),c.b[2])< -1.5*w)continue;
    const grid=part===2?[bore[0],bore[1],1]:part?bore:sheet,[u,v,n]=grid;
    use(spillway.mesh,{...args,grid,part});
-   G.drawArraysInstanced(G.TRIANGLE_STRIP,0,2*(u+1),v*n);
+   G.drawArraysInstanced(G.TRIANGLE_STRIP,0,2*(u+1),v*n);account(2*u*v*n);
    if(!mirror){spillway.draws++;spillway.triangles+=2*u*v*n}
   }
   if(torrent[1]&&spray&&!mirror){
    use(spillway.droplets,{...args,screenHeight:H});
-   G.drawArrays(G.POINTS,0,spray);spillway.draws++;spillway.drops+=spray
+   G.drawArrays(G.POINTS,0,spray);account(0);spillway.draws++;spillway.drops+=spray
   }
  }
 }

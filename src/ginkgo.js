@@ -17,6 +17,7 @@ function makeFans(emit){
  // Build tapered stems through the real nodes that support the petioles.
  function stem(batch,path,width,w0,w1,colour,slim=false){
   const {vertex,quad}=batch,n=slim?3:5;
+  (batch.spans??=[]).push([batch.size,6*n*(path.length-1),slim?2:width<.021?1:0]);
   let right=I[2],last;
   for(let i=0;i<path.length;i++){
    const p=path[i],t=i/(path.length-1);
@@ -159,17 +160,28 @@ function makeFans(emit){
  }
  for(const cell of cells.values()){
   const {v,indices,pos,rad}=cell.wood.flush();
+  // Group the indices by thickness. Each LOD draws one prefix of the
+  // same buffer and keeps all branch centres and leaf anchors unchanged.
+  const order=v.length/7<65536?new Uint16Array(indices.length):new Uint32Array(indices.length);
+  const ends=[];let cursor=0;
+  for(let i=0;i<3;i++){
+   for(const [start,count,k] of cell.wood.spans)if(i===k){
+    order.set(indices.subarray(start,start+count),cursor);cursor+=count
+   }
+   ends.push(cursor)
+  }
+  if(cursor!==indices.length)throw Error('Branch index range');
   const data=new Float32Array(cell.leaves.sort((a,b)=>a[12]-b[12]).flat());
-  stats.bytes+=data.byteLength+v.byteLength+indices.byteLength;
+  stats.bytes+=data.byteLength+v.length/7*20+order.byteLength;
   stats.wood+=indices.length/3;
-  emit({v,indices,pos,rad:rad+1.,data})
+  emit({v,indices:order,ends,pos,rad:rad+1.,data})
  }
  return {...stats,groups:cells.size}
 }
 // The two resolutions share the same pivot, notch, leaf length and folded
 // wings. The short petiole is modelled in the close mesh.
-function fanTemplate(close){
- const v=[],idx=[],segments=close?20:6;
+function fanTemplate(close,small=false){
+ const v=[],idx=[],segments=close?20:small?4:6;
  function vertex(x,y,u,t){v.push(x,y,u,t);return v.length/4-1}
  const centre=vertex(0,close?.224:.0,0,0);
  for(let j=0;j<=segments;j++){
@@ -331,7 +343,7 @@ vec3 amberLight(vec3 p,vec3 n,vec3 al,vec3 rd,float z,float tip,float thin){
 const fanOrigin=[-24,38,-54];
 function initFans(){
  const f=fans;
- f.programs=['','#define WOOD','#define SUN','#define SUN\n#define WOOD'].map((flags,i)=>
+ f.programs=(bootProfile.direct?['','#define WOOD']:['','#define WOOD','#define SUN','#define SUN\n#define WOOD']).map((flags,i)=>
   createProgram(common+fanVert,i<2?fanFrag:fanCast,flags));
  function buffer(data,slot=G.ARRAY_BUFFER){
   const b=G.createBuffer();G.bindBuffer(slot,b);G.bufferData(slot,data,G.STATIC_DRAW);return b
@@ -346,8 +358,8 @@ function initFans(){
  }
  // Reuse a single fan at each resolution. Density only changes the length
  // of a sorted prefix, never a per-frame vertex buffer allocation.
- const shapes=[false,true].map(k=>{
-  const {v,idx}=fanTemplate(k);
+ const shapes=[0,1,2].map(k=>{
+  const {v,idx}=fanTemplate(k===1,k===2);
   const vertices=buffer(v),index=buffer(idx,G.ELEMENT_ARRAY_BUFFER);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,null);
   return {vertices,index,count:idx.length}
@@ -364,12 +376,16 @@ function initFans(){
  f.airBuffer=G.createBuffer();G.bindBuffer(G.ARRAY_BUFFER,f.airBuffer);
  G.bufferData(G.ARRAY_BUFFER,f.air.byteLength,G.DYNAMIC_DRAW);
  f.flight=bladeVAO(f.airBuffer,shapes[1]);
- f.stats=makeFans(({pos,rad,v,indices,data})=>{
-  const wood=vao();buffer(v);buffer(indices,G.ELEMENT_ARRAY_BUFFER);
-  attr(0,3,28,0);attr(1,4,28,12,true);attr(2,4,28,24,true);
+ f.stats=makeFans(({pos,rad,v,indices,ends,data})=>{
+  const words=new Uint32Array(v.buffer);
+  for(let src=0,dst=0;src<words.length;src+=7,dst+=5){
+   words.copyWithin(dst,src,src+4);words[dst+4]=words[src+6]
+  }
+  const wood=vao();buffer(words.subarray(0,v.length/7*5));buffer(indices,G.ELEMENT_ARRAY_BUFFER);
+  attr(0,3,20,0);attr(1,4,20,12,true);attr(2,4,20,16,true);
   const blades=buffer(data),levels=shapes.map(shape=>bladeVAO(blades,shape));
   const ranks=Float32Array.from({length:data.length/13},(_,i)=>data[i*13+12]);
-  f.groups.push({pos,rad,wood,n:indices.length,levels,ranks})
+  f.groups.push({pos,rad,wood,ends,type:indices.BYTES_PER_ELEMENT===2?G.UNSIGNED_SHORT:G.UNSIGNED_INT,levels,ranks})
  });
  G.bindVertexArray(null);G.bindBuffer(G.ARRAY_BUFFER,null)
 }
@@ -402,14 +418,18 @@ function drawFans(c,t,mirror,cast=false){
   use(f.programs[(cast?2:0)+wood],args);
   for(const g of f.groups){
    const d=sub(g.pos,c.eye),r=g.rad,z=dot(d,dir);
-   if(!cast&&(z< -r||abs(dot(d,x))>tx*z+r*(1+tx)||abs(dot(d,y))>ty*z+r*(1+ty)))continue;
+   if(!cast&&(z< -r||abs(dot(d,x))>tx*z+r*Math.hypot(1,tx)||abs(dot(d,y))>ty*z+r*Math.hypot(1,ty)))continue;
    if(wood){
-    G.bindVertexArray(g.wood);G.drawElements(G.TRIANGLES,g.n,G.UNSIGNED_INT,0)
+    g.tier=cast||!opt.lod?2:screenLevel(g,c,mirror,Math.max(Math.hypot(...d)-r,z-r*.55),.16,4.5,15);
+    const count=g.ends[g.tier];if(!count)continue;
+    G.bindVertexArray(g.wood);G.drawElements(G.TRIANGLES,count,g.type,0);account(count/3);
    }else{
     const n=fanCount(g.ranks,level);if(!n)continue;
     const fine=!cast&&!mirror&&z<r+(opt.quality?9:4);
-    const shape=g.levels[+fine];
-    G.bindVertexArray(shape.leaf);G.drawElementsInstanced(G.TRIANGLES,shape.count,G.UNSIGNED_SHORT,0,n);
+    const tier=g.tier===0?0:fine&&g.tier===2?2:1;
+    if(main)budget.trees[tier]+=n;
+    const shape=g.levels[[2,0,1][tier]];
+    G.bindVertexArray(shape.leaf);G.drawElementsInstanced(G.TRIANGLES,shape.count,G.UNSIGNED_SHORT,0,n);account(shape.count*n/3);
     if(main)f.visible+=n
    }
    if(main)f.calls++
@@ -417,7 +437,7 @@ function drawFans(c,t,mirror,cast=false){
  }
  if(!cast&&f.airCount){
   G.bindVertexArray(f.flight.leaf);
-  G.drawElementsInstanced(G.TRIANGLES,f.flight.count,G.UNSIGNED_SHORT,0,f.airCount);
+  G.drawElementsInstanced(G.TRIANGLES,f.flight.count,G.UNSIGNED_SHORT,0,f.airCount);account(f.flight.count*f.airCount/3);
   if(main)f.calls++
  }
  G.bindVertexArray(null)

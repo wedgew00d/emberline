@@ -1,13 +1,13 @@
 // Only the small area around the nearest coach needs a second resolve.
 // Pass flags are independent of the canal and of the user's cloud setting.
-const wetGlass={mirrored:false,active:false,car:-1};
+const wetGlass={skipResolve:false,mirrored:false,active:false,car:-1};
 function wetMode(){return opt.pbr?opt.moisture:0}
 function moistureOptions(c){
  const mode=wetMode();
  const level=clamp(([.24,.09,.55,1,.89][opt.light]+opt.dampness)*opt.wetGain,0,1.25);
  const drench=[mode&1,(mode>>1)&1,(mode>>2)&1,level];
  wetGlass.mirrored=wetGlass.active=false;wetGlass.car=-1;
- if(!(mode&6)||level<=.01||opt.inspect||opt.indirect||opt.lightDebug)return {drench};
+ if(wetGlass.skipResolve||!(mode&6)||level<=.01||opt.inspect||opt.indirect||opt.lightDebug)return {drench};
  if(opt.dense)for(const [index,deck] of saloons.entries()){
   const d=sub(c.eye,deck.centre),[x,y,z]=deck.axes.map(a=>dot(d,a));
   if(abs(x)>9.56||abs(z)>4.5||y<1.22||y>4.12)continue;

@@ -20,6 +20,15 @@ function test(){
   }
   data.push(row)
  }
+ // Test the actual shared storage path against two independent arrays.
+ const city=grids[0],fine=grids[1];
+ const shared=lightGrid(fine.nx,fine.ny,fine.nz,fine.s,fine.origin,city);
+ Object.assign(shared,{base:fine.base,cover:fine.cover,edits:fine.edits});
+ for(let id of [0,4,2,0]){
+  const sun=norm(lights[id].sun),row=data[id===4?6:id];
+  inject(city,lights[id],sun,true);assert.equal(digest(city.rgba),row[0].hash);
+  inject(shared,lights[id],sun,true,city);assert.equal(digest(shared.rgba),row[1].hash)
+ }
  assert.deepEqual(data[0],data[5]);
  assert.deepEqual(data[0],data[8]);
  assert.deepEqual(data[0],data[10]);

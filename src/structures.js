@@ -388,6 +388,8 @@ function visibleRanges(parts,planes){
  return resume?[first,stop,resume,last]:[first,last]
 }
 function meshVAO(data,indices){
+  const small=data.byteLength/28<65536;
+  if(small)indices=new Uint16Array(indices);
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,data,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
@@ -396,19 +398,18 @@ function meshVAO(data,indices){
   G.vertexAttribPointer(1,4,G.BYTE,true,28,12);
   G.vertexAttribPointer(2,4,G.UNSIGNED_BYTE,true,28,16);
   G.vertexAttribPointer(3,2,G.FLOAT,false,28,20);
-  return vao
+  return {vao,type:small?G.UNSIGNED_SHORT:G.UNSIGNED_INT,step:indices.BYTES_PER_ELEMENT}
 }
 function prepareWorks(){
  const {groups,stats}=structuralGeometry(worksPlan);works.stats=stats;
  works.main=createProgram(workVert,workFrag);
  works.shadow=createProgram(workVert,'void main(){}','#define SHADOW');
  for(let {data,indices,center,radius,lod} of groups){
-  const vao=meshVAO(data,indices);
-  works.groups.push({vao,n:indices.length,center,radius,lod,parts:workBounds(data,indices)})
+  works.groups.push({...meshVAO(data,indices),n:indices.length,center,radius,lod,parts:workBounds(data,indices)})
  }
  G.bindVertexArray(null);
  for(let a of Object.values(worksPlan))a.length=0;
- return tracePocket(groups)
+ if(!bootProfile.direct)return tracePocket(groups)
 }
 function drawWorks(c,shadow,reflection=false){
  const screen=!shadow&&!reflection;
@@ -417,7 +418,7 @@ function drawWorks(c,shadow,reflection=false){
  const [x,y,z]=c.b,[tx,ty]=c.tan,range=shadow?1:rangeFactor(c);
  use(shadow?works.shadow:works.main,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,weather:noiseTex});
  const planes=shadow?null:workFrustum(c);
- for(let {vao,n,center,radius,lod,parts} of works.groups){
+ for(let {vao,type,step,n,center,radius,lod,parts} of works.groups){
   const v=sub(center,c.eye),d=dot(v,z);
   if(shadow){
    if(lod>1||shadow>1&&lod||abs(dot(v,x))>tx+radius||abs(dot(v,y))>ty+radius)continue
@@ -430,7 +431,7 @@ function drawWorks(c,shadow,reflection=false){
   G.bindVertexArray(vao);
   for(let j=0;j<ranges.length;j+=2){
    const size=ranges[j+1]-ranges[j];
-   G.drawElements(G.TRIANGLES,size,G.UNSIGNED_INT,ranges[j]*4);
+   G.drawElements(G.TRIANGLES,size,type,ranges[j]*step);account(size/3);
    if(screen){calls++;works.calls++;works.triangles+=size/3}
   }
  }

@@ -1,5 +1,5 @@
 'use strict';
-const bootProfile={lite:false};
+const bootProfile={lite:false,compat:false,direct:false};
 const PI=Math.PI, TAU=PI*2, sin=Math.sin,cos=Math.cos,sqrt=Math.sqrt,abs=Math.abs,floor=Math.floor,
 mix=(x,y,t)=>x+(y-x)*t,clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x)),add=(a,b)=>a.map((x,i)=>x+b[i]),
 sub=(a,b)=>a.map((x,i)=>x-b[i]),mul=(a,k)=>a.map(x=>x*k),mix3=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t)),norm=a=>mul(a,1/(Math.hypot(...a)||1)),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
