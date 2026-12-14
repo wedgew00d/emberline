@@ -25,7 +25,7 @@ function boleBatch(){
   for(let i=0;i<raw.length;i+=7){u[i+3]=raw[i+3];u[i+6]=raw[i+6]}
   return {v,indices:new Uint32Array(elements),pos:mix3(lo,hi,.5),rad:.5*Math.hypot(...sub(hi,lo))+.15}
  }
- return {vertex,tri,quad,flush}
+ return {vertex,tri,quad,flush,get size(){return elements.length}}
 }
 function grainCurve(pts,x){
  const n=pts.length-1,j=Math.min(n-1,floor(clamp(x)*n)),t=x*n-j;
@@ -236,7 +236,7 @@ const treeFrag=`
 in vec3 point,normalV,paint;
 in vec2 barkUV;
 flat in float kind;
-uniform float mirror,grainOn,colony;
+uniform float mirror,grainOn,colony,floorDetail;
 uniform sampler2D cork;
 uniform vec3 eye;
 layout(location=0) out vec4 color;
@@ -277,6 +277,79 @@ void main(){
    pore=mix(pore,.26,moss);
   }
   al*=.81+.19*smoothstep(.03,.72,point.y);
+ }else if(kind==7.){
+  // Signed distance to the rib, either polar or linear.
+  vec2 uv=barkUV;
+  bool fan=uv.x<2.;
+  if(!fan)uv.x-=4.;
+  float u=abs(uv.x),v=uv.y;
+  // Angular ridges converge at the petiole. Taper their contrast with
+  // pixel footprint so tiny fans keep a stable silhouette in motion.
+  float rib=floorDetail>.5?u/max(.14,v):u;
+  float vein=fan?rib*14.+.3*sin(5.*v+rib*2.):(v-.29*u)*8.;
+  float line=1.-smoothstep(.02,.14+fwidth(vein),abs(fract(vein+.5)-.5));
+  vec4 freckles=texture(cork,uv*vec2(.24,.72)+point.xz*.65,-.3);
+  float bruise=smoothstep(.58,.71,freckles.a+.11*freckles.b);
+  al*=mix(vec3(.87,.83,.74),vec3(1.09,1.08,.97),v);
+  al*=mix(vec3(1.),vec3(.52,.29,.18),bruise*.81);
+  al*=.9+.22*freckles.b+.17*line*(1.-smoothstep(.28,1.4,fwidth(vein)));
+  al*=1.+.21*(1.-smoothstep(.01,.078,u));
+  if(floorDetail>.5){
+   vec4 pits=texture(cork,point.xz*5.9+vec2(.17,.94));
+   al*=.96+.51*(pits.a-.41)+.51*(pits.b-.52);
+   al*=mix(vec3(1.),vec3(.63,.38,.19),smoothstep(.64,.79,freckles.a+.37*pits.a));
+   float tip=fan?smoothstep(.78,1.02,v+.12*u):smoothstep(.75,1.,u);
+   al*=1.+.11*tip;
+   n=normalize(n+.24*vec3(pits.r-.5,0.,pits.g-.5));
+  }
+  pore=freckles.b;
+  if(dot(n,eye-point)<0.)n=-n;
+  n=normalize(n+vec3(freckles.r-.5,0.,freckles.g-.5)*.38);
+ }else if(kind==8.){
+  vec4 q=texture(cork,barkUV*.44+point.xz*.18);
+  float r=length(barkUV+vec2(.074,-.045)),a=atan(barkUV.y,barkUV.x+.0001);
+  float ring=(r+.047*(q.a-.4)+.013*sin(5.*a+r*6.))*19.;
+  float crack=abs(fract(a*1.75070437+.023*sin(13.*r)+.09*q.a)-.5);
+  float split=(1.-smoothstep(.004,.033,crack))*smoothstep(.22+.21*sin(9.*a),.6,r);
+  al*=clamp(.94+.9*(q.b-.5)-.34*pow(.5+.5*cos(6.283*ring),5.)*(1.-smoothstep(.28,.7,fwidth(ring)))-split*.79,.11,1.32);
+  n=normalize(n+.38*vec3(q.r-.5,q.g-.5,.0));pore=q.b;
+ }else if(kind==9.||kind==12.){
+  vec2 uv=point.xz+vec2(.28,.34)*point.y;
+  vec4 a=texture(cork,uv*.83),b=texture(cork,uv.yx*4.34);
+  al*=clamp(.88+1.31*(a.b-.5)+1.58*(b.b-.5)+.83*(a.a-.48),.33,1.46);
+  n=normalize(n+vec3(a.r+b.g-1.,.12,a.g+b.r-1.)*.76);
+  if(floorDetail>.5){
+   vec4 grit=texture(cork,uv*2.93+vec2(.57,.13),-.65);
+   float lobe=.41*a.a+.58*b.a+.35*grit.b;
+   al*=clamp(.92+1.84*(grit.b-.49)+.81*(lobe-.55),.42,1.39);
+   if(kind==12.){
+    al*=vec3(.82,.89,.93);
+    al=mix(al,al*vec3(.59,.62,.74),smoothstep(.48,.57,1.-lobe));
+   }
+  }
+ }else if(kind==10.){
+  float gill=pow(.5+.5*cos(barkUV.x*138.23),3.);
+  al*=.93+.15*gill+.19*smoothstep(.62,.8,barkUV.y);
+  if(floorDetail>.5){
+   vec4 stain=texture(cork,barkUV*vec2(.8,.45));
+   float brim=1.-smoothstep(.001,.069,abs(barkUV.y-.5));
+   al*=.88+.36*stain.a;
+   al+=vec3(.17,.13,.06)*brim;
+   al+=vec3(.245,.22,.17)*pow(max(0.,dot(n,normalize(normalize(eye-point)+vec3(-.65,.88,-.35)))),38.);
+  }
+  if(dot(n,eye-point)<0.)n=-n;
+ }else if(kind==11.&&floorDetail>.5){
+  // Waxy clover with a pale chevron, side veins and dew along its crease.
+  vec2 uv=barkUV;
+  float x=abs(uv.x),t=uv.y;
+  float band=abs(t-.53-.35*x);
+  vec4 cells=texture(cork,uv*.13+point.xz*.72,-.32);
+  float rib=pow(max(0.,cos((t-x*.56)*48.)),6.);
+  al*=.58+.34*t+.28*cells.a+.066*rib;
+  al+=vec3(.104,.12,.046)*(1.-smoothstep(.015,.11,band));
+  al+=vec3(.11,.142,.03)*(1.-smoothstep(.006,.038,x));
+  n=normalize(n+.36*vec3(cells.r-.5,0.,cells.g-.5));
+  if(dot(n,eye-point)<0.)n=-n;
  }else if(kind==6.){
   vec4 fleck=texture(cork,barkUV);
   al*=clamp(.67+1.57*(fleck.b-.46),.3,1.33);
@@ -288,13 +361,14 @@ void main(){
   n=normalize(n+vec3(q.r-.5,.14,q.g-.5));
  }else if(kind>=4.){
   if(dot(n,eye-point)<0.)n=-n;
-  if(kind==4.){
+  if(kind==4.||kind==11.){
    float mid=abs(barkUV.x);
    al*=.73+.33*barkUV.y+.26*(1.-smoothstep(.02,.095,mid));
    al+=vec3(.047,.062,.016)*pow(max(0.,cos(41.*barkUV.y-6.*mid)),12.);
   }
  }
- color=vec4(al,(21.+kind*32.)/255.);
+ float tag=kind==8.?1.:(kind==9.||kind==12.)?3.:kind==10.?5.:kind==11.?4.:kind;
+ color=vec4(al,(21.+tag*32.)/255.);
  normedge=vec4(n*.5+.5,pore);
 }`;
 // Code 21 with zero high bits still belongs to the shoreline pass.
@@ -326,6 +400,12 @@ vec3 treeLight(vec3 p,vec3 n,vec3 al,vec3 rd,float z,float tag,float pore){
   light+=(.013+.066*wet)*edge*vis*spec*solar;
   light+=ambient*(.012+.097*wet)*rim*edge*ao;
   light+=vec3(.185,.114,.057)*rim*edge*warm*sat(dot(rd,sun)+.34);
+ }else if(species==7.){
+  float gloss=pow(sat(dot(n,normalize(sun-rd))),mix(24.,84.,wet));
+  float transmit=pow(sat(dot(rd,sun)),3.)*sat(.32-dot(n,sun));
+  light*=(.78-.16*wet)*(.58+.42*ao);
+  light+=al*al*(ambient*.34*ao+vec3(.16,.088,.023)*warm*ao+solar*vis*transmit*.49);
+  light+=solar*vis*gloss*(.019+.095*wet)*pore+ambient*rim*ao*(.062+.15*wet);
  }else if(species==4.){
   float back=pow(sat(dot(sun,rd)),3.);
   light+=al*al*(ambient*.38+solar*vec3(.96,.88,.34)*(.16+.34*vis)*back+.032);
@@ -609,7 +689,7 @@ function initArbor(){
  G.generateMipmap(T);
  G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  let bytes=0,triangles=0;
- const details=arborChunks(({v,indices,pos,rad,layer,threshold})=>{
+ function upload({v,indices,pos,rad,layer,threshold,bed,ends,near}){
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,v,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
@@ -619,33 +699,50 @@ function initArbor(){
   G.vertexAttribPointer(2,2,G.FLOAT,false,28,16);
   G.vertexAttribPointer(3,4,G.UNSIGNED_BYTE,true,28,24);
   G.bindVertexArray(null);
-  b.cells.push({vao,pos,rad,layer,threshold,count:indices.length});
+  b.cells.push({vao,pos,rad,layer,threshold,bed,ends,near,count:indices.length});
   bytes+=v.byteLength+indices.byteLength;triangles+=indices.length/3
- });
- b.contacts=details.contacts;b.stats={...details,contacts:b.contacts.length,bytes,triangles}
+ }
+ const details=arborChunks(upload);
+ b.contacts=details.contacts;b.stats={...details,contacts:b.contacts.length,bytes,triangles};
+ const {contacts,...stats}=makeUnderstory(upload);
+ understory.contacts=contacts;understory.stats={...stats,contacts:contacts.length}
 }
 function drawArbor(c,shadow,mirror,t){
  const b=timber,m=arborMode(),main=!mirror&&!shadow;
- if(main)b.draws=b.visible=0;
+ const floorMask=floorMode();
+ if(main)b.draws=b.visible=understory.visible=understory.calls=0;
  if(!m)return;
  let colony=(m&4)&&opt.lichen?opt.epiphytes:0;
  use(shadow?b.shadow:b.shader,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
-   breeze:opt.wind?opt.breeze*(opt.light===3?1.48:1):0,clock:t,cork:b.tile,grainOn:+!!(m&2),colony});
+   breeze:opt.wind?opt.breeze*(opt.light===3?1.48:1):0,clock:t,cork:b.tile,floorDetail:+!!opt.quality,grainOn:+!!(m&2),colony});
  const [x,y,f]=c.b,[tx,ty]=c.tan;
  for(const cell of b.cells){
-  const {pos,rad:r,layer,threshold,count}=cell;
+  const {pos,rad:r,layer,threshold,bed,ends,near}=cell;
+  if(bed===3?(floorMask&3)!==3:bed&&!(floorMask&bed))continue;
+  if(near&&(!opt.quality||shadow||mirror))continue;
+  let count=cell.count;
   if(layer===3&&(!(m&2)||!opt.quality&&mirror))continue;
   if(layer===2&&(colony<threshold||(!opt.quality&&threshold>1)))continue;
   const d=sub(pos,c.eye);
+  if(near&&dot(d,d)>(8+r)*(8+r))continue;
   if(shadow){
-   if(layer||abs(dot(d,x))>tx+r||abs(dot(d,y))>ty+r)continue
+   if((layer&&bed!==2)||abs(dot(d,x))>tx+r||abs(dot(d,y))>ty+r)continue
   }else{
    const z=dot(d,f);
    if(z< -r||abs(dot(d,x))>tx*z+r*(1+tx)||abs(dot(d,y))>ty*z+r*(1+ty))continue;
    if(layer&&z>r+(mirror?22:opt.quality?47:26))continue
   }
+  if(bed){
+   if(ends){
+    const fill=clamp(opt.carpet/1.5)*(opt.quality?1:.76);
+    count=ends[Math.round((ends.length-1)*fill)];
+    if(!count)continue
+   }
+   if(bed!==2&&(mirror&&!opt.quality||dot(d,f)>r+(opt.quality?24:13)))continue;
+   if(main){understory.calls++;understory.visible+=count/3}
+  }
   G.bindVertexArray(cell.vao);G.drawElements(G.TRIANGLES,count,G.UNSIGNED_INT,0);
-  if(main){b.draws++;b.visible+=count/3}
+  if(main&&!bed){b.draws++;b.visible+=count/3}
  }
  G.bindVertexArray(null)
 }

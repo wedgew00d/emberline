@@ -22,7 +22,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newFloor,newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -65,6 +65,10 @@ void main(){
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
  // Leave small player-generated splashes intact.
  if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
+ if(fine&&((newFloor>1.5&&reach.y==252.&&(ink.w<.001||abs(ink.w*255.-19.)<.1))||
+           (newFloor>.5&&reach.y==251.&&abs(ink.w*255.-1.)<.1))){
   gl_Position=vec4(2.,2.,2.,1.);return;
  }
  // 46 marks a city-tree beam, 254 is a path retained from wood().

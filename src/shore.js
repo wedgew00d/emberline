@@ -599,6 +599,7 @@ function planShore(c,t){
  }
  if(mask[1]){
   if(mask[0])for(const cell of b.cells)for(const pt of cell.points)stamp(...pt);
+  if(floorMode()&2)for(const pt of understory.contacts)stamp(...pt);
   if(arborMode()){for(const pt of timber.contacts)stamp(...pt)}
   else if(opt.grove)for(const i of [-22,19])for(const d of [-1,1])for(let j=0;j<(i<0?5:3);j++){
    const x=i+d*(3.73+.335*j),z=6.89;
@@ -607,6 +608,7 @@ function planShore(c,t){
  }
  if(mask[2]&&c.eye[1]<31){
   b.floats=flotsam(t,c,b.mesh,stamp);
+  if((floorMode()&3)===3&&opt.wrack>0)b.floats+=caughtLeaves(t,c,b.mesh,stamp);
   const data=b.mesh.flush();
   b.drifts.count=data.length/4;
   G.bindBuffer(G.ARRAY_BUFFER,b.drifts.vbo);

@@ -52,6 +52,11 @@ function buildSolids(){
    addCollider(page.f[i],page.f[i+1],page.f[i+2],axes.map(norm),size,25,cell.edition)
   }
  }
+ // Solid inner cores follow the two logs. No hitbox for their foliage.
+ if(typeof snags!=='undefined')for(const [id,pts] of snags.entries())for(let j=1;j<pts.length;j++){
+  const p=pts[j-1],q=pts[j],d=sub(q,p),w=mix(id?.48:.724,.32,(j-.5)/(pts.length-1));
+  addCollider(...mix3(p,q,.5),basis(norm(d)),[w,w,Math.hypot(...d)+.06],TRUNK,3)
+ }
  // Sealed hulls and roof vents are shared by both display densities.
  for(let [x,y,a] of [[12.9,16.26,.102],[32.66,17.19,0],[52.5,17.19,0]]){
   let m=compose(yaw(.39),roll(a)),base=railPoint(x,y,.55);
@@ -63,7 +68,7 @@ function buildSolids(){
 // Project a vertical cylinder onto each oriented slab. Solve the vertical
 // interval and the shallowest lateral exit. Decorative leaves are not solid.
 function span(o,x,z,r){
- if(o.version&&o.version!==(opt.dense&&opt.ruins?2:1))return false;
+ if(o.version===3?!(floorMode()&2):o.version&&o.version!==(opt.dense&&opt.ruins?2:1))return false;
  if(o.mat===25&&(!opt.dense||!opt.grove))return false;
  let lo=-1e7,hi=1e7,dx=x-o.x,dz=z-o.z;
  for(let j=0;j<3;j++){

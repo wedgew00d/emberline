@@ -1,4 +1,4 @@
-"""Record three two-second WebGL takes and the demo's procedural environmental audio."""
+"""Record three forest floor WebGL takes and the demo's procedural environmental audio."""
 import argparse
 import base64
 from pathlib import Path
@@ -10,35 +10,36 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'test'))
 from chrome import launch, sync_playwright
 
-RATE = 12
-COUNT = RATE * 6
+RATE = 10
+TAKE = 12
+COUNT = TAKE * 3
 
 
 def capture(page, dest):
-    page.goto((ROOT / 'index.html').as_uri() + '?test&q=1')
-    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,crown:7,arbor:7,fringe:7,falls:7,aerial:7})")
+    page.goto((ROOT / 'index.html').as_uri() + '?test&q=0')
+    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,litter:7,crown:7,arbor:7,fringe:7,falls:7,aerial:7})")
     for i in range(COUNT):
-        shot, j = divmod(i, RATE * 2)
-        png = page.evaluate("""([id,j,fps])=>{
+        shot, j = divmod(i, TAKE)
+        png = page.evaluate("""([id,j,fps,n])=>{
           if(j===0){history=0;resetCanal();frameNo=0}
-          const progress=.22+.56*j/(2*fps-1);
+          const progress=.22+.56*j/(n-1);
           shot(id,progress,1.27+j/fps);
           if(G.getError()!==G.NO_ERROR)throw Error('WebGL capture');
           return canvas.toDataURL().split(',')[1]
-        }""", [[57,58,59][shot],j,RATE])
+        }""", [[62,63,65][shot],j,RATE,TAKE])
         (dest / f'flow-{i:03d}.png').write_bytes(base64.b64decode(png))
         print(f'Frame {i + 1}/{COUNT}', flush=True)
 
 
 def soundtrack(page):
     # Use the demo's own spatial audio graph, with the clock advanced offline.
-    pcm = page.evaluate("""async()=>{
-      const ac=new OfflineAudioContext(2,44100*6,44100);
+    pcm = page.evaluate("""async([rate,take,count])=>{
+      const ac=new OfflineAudioContext(2,Math.round(44100*count/rate),44100);
       const sound=soundSystem(ac);
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<144;i++)sound.refresh(pose([57,58,59][Math.floor(i/48)],.22+.56*(i%48)/47,16/9)[0],1.27+(i%48)/24,i/24);
+      for(let i=0;i<count;i++)sound.refresh(pose([62,63,65][Math.floor(i/take)],.22+.56*(i%take)/(take-1),16/9)[0],1.27+(i%take)/rate,i/rate);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -47,14 +48,14 @@ def soundtrack(page):
       let bytes=new Uint8Array(raw.buffer),str='';
       for(let j=0;j<bytes.length;j+=16384)str+=String.fromCharCode(...bytes.subarray(j,j+16384));
       return btoa(str)
-    }""")
+    }""", [RATE, TAKE, COUNT])
     return base64.b64decode(pcm)
 
 
 def make_clip(folder, reuse, out):
     with sync_playwright() as pw:
         browser = launch(pw)
-        page = browser.new_page(viewport={'width': 768, 'height': 432})
+        page = browser.new_page(viewport={'width': 576, 'height': 324})
         page.set_default_timeout(1600000)
         if not reuse:
             capture(page, folder)
@@ -69,22 +70,22 @@ def make_clip(folder, reuse, out):
             page.set_content(data)
         samples = soundtrack(page)
         browser.close()
-    if len(samples) != 44100 * 4 * 6:
+    if len(samples) != round(44100 * COUNT / RATE) * 4:
         raise RuntimeError('Unexpected audio duration')
     out.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run([
         'ffmpeg', '-y', '-loglevel', 'error', '-framerate', str(RATE), '-i', str(folder/'flow-%03d.png'),
-        '-f', 's16le', '-ar', '44100', '-ac', '2', '-i', 'pipe:0', '-t', '6',
+        '-f', 's16le', '-ar', '44100', '-ac', '2', '-i', 'pipe:0', '-t', str(COUNT / RATE),
         '-c:v', 'libx264', '-threads', '3', '-crf', '14', '-preset', 'slow', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '160k', '-af', 'volume=10dB,afade=t=out:st=5.64:d=0.36',
+        '-c:a', 'aac', '-b:a', '160k', '-af', f'volume=10dB,afade=t=out:st={COUNT / RATE - .36}:d=0.36',
         '-movflags', '+faststart', str(out)
     ], check=True, input=samples)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--reuse', type=Path, help='Directory with all 72 captured flow-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Crown-v0230.mp4')
+    parser.add_argument('--reuse', type=Path, help='Directory with all 36 captured flow-NNN.png files')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Floor-v0240.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

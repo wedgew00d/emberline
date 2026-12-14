@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.23.0</title>
+<title>EMBERLINE　水没線　v0.24.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -180,6 +180,11 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<h3>落葉の堆積・倒木・林床</h3>
+<div class="selects" id="floorShots"></div>
+<div class="selects" id="floorMode"></div>
+<div class="line"><label for="carpet">落葉の量</label><input id="carpet" type="range" min="0" max="150" step="5" value="100"><output id="carpetVal">100%</output></div>
+<p class="desc">63 で流木の断面、64 で落葉、66 で苔とキノコに寄ります。PageDown で v0.23 と比較。F4 でカメラを固定したまま風と水を再生・停止できます。</p>
 <h3>黄金の樹冠・枝先・透過光</h3>
 <div class="selects" id="fanShots"></div>
 <div class="selects" id="fanMode"></div>
@@ -304,7 +309,7 @@ body.locked .screen *{pointer-events:none!important}
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.23.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.24.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
@@ -1459,6 +1464,7 @@ function tuft(x,y,z,size,kind=0){
   }
  })
 }
+const platformTiles=new Set();
 function platform(){
  const top=11.208;
  // Broken joints, yellow tactile paving, inset brass studs and the original safety kerb.
@@ -1466,6 +1472,7 @@ function platform(){
   let x=i*.72,z=60.637+j*.72,b=j===2;
   let c=b?pick([0xdb9020,0xc98925,0xe4ae39]):tint(pick([0x847761,0x928776,0x776f5f]),range(.93,1.06));
   if(!b&&chance(.038))continue;
+  platformTiles.add(i*32+j);
   layer(2,()=>box(x,top-.034,z,.703,.074,.701,c,b?PAINT:CON));
   if(b)layer(3,()=>{
    for(let l=0;l<6;l++)for(let m=0;m<6;m++)if(chance(.98))box(x+(l-2.5)*.112,top+.022,z+(m-2.5)*.112,.059,.035,.058,0xffbe35,PAINT)
@@ -1485,12 +1492,20 @@ function platform(){
  for(let i=0;i<5200;i++){
   let x=range(-19,21),z=range(60.48,70.78),s=range(.018,.092);
   let c=chance(.33)?pick(autumn):pick([0xcda445,0x614f29,0x86702c,0x9a8145,0xbb844c]);
+  const saved=flex;
+  if(x>4.5&&x<11.7&&z<68)flex=252;
   if(i<2800)box(x,top+.014,z,s,.021,s*range(.57,1.54),c,REED);
-  else box(x,top+.014,z,s,s*.82,s*.89,tint(pick(stone),range(.37,.88)))
+  else box(x,top+.014,z,s,s*.82,s*.89,tint(pick(stone),range(.37,.88)));
+  flex=saved
  }
  for(let x=-21;x<22;x+=1.4)if(x<4||x>11){
   box(x-.892,11.57,60,.28,.19,.29,iron,STEEL);
-  for(let h of [12.03,12.53])box(x-.892,h,60,.16,.118,.119,alum,STEEL)
+  // The base rail starts at -22, its fittings use a different origin.
+  // Keep the two unsupported clips in the platform gap for old views.
+  const saved=flex;
+  if(x-.892>5.98&&x-.892<11.6)flex=251;
+  for(let h of [12.03,12.53])box(x-.892,h,60,.16,.118,.119,alum,STEEL);
+  flex=saved
  }
  // Golden seed heads framing the view. No billboard transparency.
  for(let i=0;i<850;i++){
@@ -3964,6 +3979,7 @@ function planShore(c,t){
  }
  if(mask[1]){
   if(mask[0])for(const cell of b.cells)for(const pt of cell.points)stamp(...pt);
+  if(floorMode()&2)for(const pt of understory.contacts)stamp(...pt);
   if(arborMode()){for(const pt of timber.contacts)stamp(...pt)}
   else if(opt.grove)for(const i of [-22,19])for(const d of [-1,1])for(let j=0;j<(i<0?5:3);j++){
    const x=i+d*(3.73+.335*j),z=6.89;
@@ -3972,6 +3988,7 @@ function planShore(c,t){
  }
  if(mask[2]&&c.eye[1]<31){
   b.floats=flotsam(t,c,b.mesh,stamp);
+  if((floorMode()&3)===3&&opt.wrack>0)b.floats+=caughtLeaves(t,c,b.mesh,stamp);
   const data=b.mesh.flush();
   b.drifts.count=data.length/4;
   G.bindBuffer(G.ARRAY_BUFFER,b.drifts.vbo);
@@ -4036,7 +4053,7 @@ function boleBatch(){
   for(let i=0;i<raw.length;i+=7){u[i+3]=raw[i+3];u[i+6]=raw[i+6]}
   return {v,indices:new Uint32Array(elements),pos:mix3(lo,hi,.5),rad:.5*Math.hypot(...sub(hi,lo))+.15}
  }
- return {vertex,tri,quad,flush}
+ return {vertex,tri,quad,flush,get size(){return elements.length}}
 }
 function grainCurve(pts,x){
  const n=pts.length-1,j=Math.min(n-1,floor(clamp(x)*n)),t=x*n-j;
@@ -4247,7 +4264,7 @@ const treeFrag=`
 in vec3 point,normalV,paint;
 in vec2 barkUV;
 flat in float kind;
-uniform float mirror,grainOn,colony;
+uniform float mirror,grainOn,colony,floorDetail;
 uniform sampler2D cork;
 uniform vec3 eye;
 layout(location=0) out vec4 color;
@@ -4288,6 +4305,79 @@ void main(){
    pore=mix(pore,.26,moss);
   }
   al*=.81+.19*smoothstep(.03,.72,point.y);
+ }else if(kind==7.){
+  // Signed distance to the rib, either polar or linear.
+  vec2 uv=barkUV;
+  bool fan=uv.x<2.;
+  if(!fan)uv.x-=4.;
+  float u=abs(uv.x),v=uv.y;
+  // Angular ridges converge at the petiole. Taper their contrast with
+  // pixel footprint so tiny fans keep a stable silhouette in motion.
+  float rib=floorDetail>.5?u/max(.14,v):u;
+  float vein=fan?rib*14.+.3*sin(5.*v+rib*2.):(v-.29*u)*8.;
+  float line=1.-smoothstep(.02,.14+fwidth(vein),abs(fract(vein+.5)-.5));
+  vec4 freckles=texture(cork,uv*vec2(.24,.72)+point.xz*.65,-.3);
+  float bruise=smoothstep(.58,.71,freckles.a+.11*freckles.b);
+  al*=mix(vec3(.87,.83,.74),vec3(1.09,1.08,.97),v);
+  al*=mix(vec3(1.),vec3(.52,.29,.18),bruise*.81);
+  al*=.9+.22*freckles.b+.17*line*(1.-smoothstep(.28,1.4,fwidth(vein)));
+  al*=1.+.21*(1.-smoothstep(.01,.078,u));
+  if(floorDetail>.5){
+   vec4 pits=texture(cork,point.xz*5.9+vec2(.17,.94));
+   al*=.96+.51*(pits.a-.41)+.51*(pits.b-.52);
+   al*=mix(vec3(1.),vec3(.63,.38,.19),smoothstep(.64,.79,freckles.a+.37*pits.a));
+   float tip=fan?smoothstep(.78,1.02,v+.12*u):smoothstep(.75,1.,u);
+   al*=1.+.11*tip;
+   n=normalize(n+.24*vec3(pits.r-.5,0.,pits.g-.5));
+  }
+  pore=freckles.b;
+  if(dot(n,eye-point)<0.)n=-n;
+  n=normalize(n+vec3(freckles.r-.5,0.,freckles.g-.5)*.38);
+ }else if(kind==8.){
+  vec4 q=texture(cork,barkUV*.44+point.xz*.18);
+  float r=length(barkUV+vec2(.074,-.045)),a=atan(barkUV.y,barkUV.x+.0001);
+  float ring=(r+.047*(q.a-.4)+.013*sin(5.*a+r*6.))*19.;
+  float crack=abs(fract(a*1.75070437+.023*sin(13.*r)+.09*q.a)-.5);
+  float split=(1.-smoothstep(.004,.033,crack))*smoothstep(.22+.21*sin(9.*a),.6,r);
+  al*=clamp(.94+.9*(q.b-.5)-.34*pow(.5+.5*cos(6.283*ring),5.)*(1.-smoothstep(.28,.7,fwidth(ring)))-split*.79,.11,1.32);
+  n=normalize(n+.38*vec3(q.r-.5,q.g-.5,.0));pore=q.b;
+ }else if(kind==9.||kind==12.){
+  vec2 uv=point.xz+vec2(.28,.34)*point.y;
+  vec4 a=texture(cork,uv*.83),b=texture(cork,uv.yx*4.34);
+  al*=clamp(.88+1.31*(a.b-.5)+1.58*(b.b-.5)+.83*(a.a-.48),.33,1.46);
+  n=normalize(n+vec3(a.r+b.g-1.,.12,a.g+b.r-1.)*.76);
+  if(floorDetail>.5){
+   vec4 grit=texture(cork,uv*2.93+vec2(.57,.13),-.65);
+   float lobe=.41*a.a+.58*b.a+.35*grit.b;
+   al*=clamp(.92+1.84*(grit.b-.49)+.81*(lobe-.55),.42,1.39);
+   if(kind==12.){
+    al*=vec3(.82,.89,.93);
+    al=mix(al,al*vec3(.59,.62,.74),smoothstep(.48,.57,1.-lobe));
+   }
+  }
+ }else if(kind==10.){
+  float gill=pow(.5+.5*cos(barkUV.x*138.23),3.);
+  al*=.93+.15*gill+.19*smoothstep(.62,.8,barkUV.y);
+  if(floorDetail>.5){
+   vec4 stain=texture(cork,barkUV*vec2(.8,.45));
+   float brim=1.-smoothstep(.001,.069,abs(barkUV.y-.5));
+   al*=.88+.36*stain.a;
+   al+=vec3(.17,.13,.06)*brim;
+   al+=vec3(.245,.22,.17)*pow(max(0.,dot(n,normalize(normalize(eye-point)+vec3(-.65,.88,-.35)))),38.);
+  }
+  if(dot(n,eye-point)<0.)n=-n;
+ }else if(kind==11.&&floorDetail>.5){
+  // Waxy clover with a pale chevron, side veins and dew along its crease.
+  vec2 uv=barkUV;
+  float x=abs(uv.x),t=uv.y;
+  float band=abs(t-.53-.35*x);
+  vec4 cells=texture(cork,uv*.13+point.xz*.72,-.32);
+  float rib=pow(max(0.,cos((t-x*.56)*48.)),6.);
+  al*=.58+.34*t+.28*cells.a+.066*rib;
+  al+=vec3(.104,.12,.046)*(1.-smoothstep(.015,.11,band));
+  al+=vec3(.11,.142,.03)*(1.-smoothstep(.006,.038,x));
+  n=normalize(n+.36*vec3(cells.r-.5,0.,cells.g-.5));
+  if(dot(n,eye-point)<0.)n=-n;
  }else if(kind==6.){
   vec4 fleck=texture(cork,barkUV);
   al*=clamp(.67+1.57*(fleck.b-.46),.3,1.33);
@@ -4299,13 +4389,14 @@ void main(){
   n=normalize(n+vec3(q.r-.5,.14,q.g-.5));
  }else if(kind>=4.){
   if(dot(n,eye-point)<0.)n=-n;
-  if(kind==4.){
+  if(kind==4.||kind==11.){
    float mid=abs(barkUV.x);
    al*=.73+.33*barkUV.y+.26*(1.-smoothstep(.02,.095,mid));
    al+=vec3(.047,.062,.016)*pow(max(0.,cos(41.*barkUV.y-6.*mid)),12.);
   }
  }
- color=vec4(al,(21.+kind*32.)/255.);
+ float tag=kind==8.?1.:(kind==9.||kind==12.)?3.:kind==10.?5.:kind==11.?4.:kind;
+ color=vec4(al,(21.+tag*32.)/255.);
  normedge=vec4(n*.5+.5,pore);
 }`;
 // Code 21 with zero high bits still belongs to the shoreline pass.
@@ -4337,6 +4428,12 @@ vec3 treeLight(vec3 p,vec3 n,vec3 al,vec3 rd,float z,float tag,float pore){
   light+=(.013+.066*wet)*edge*vis*spec*solar;
   light+=ambient*(.012+.097*wet)*rim*edge*ao;
   light+=vec3(.185,.114,.057)*rim*edge*warm*sat(dot(rd,sun)+.34);
+ }else if(species==7.){
+  float gloss=pow(sat(dot(n,normalize(sun-rd))),mix(24.,84.,wet));
+  float transmit=pow(sat(dot(rd,sun)),3.)*sat(.32-dot(n,sun));
+  light*=(.78-.16*wet)*(.58+.42*ao);
+  light+=al*al*(ambient*.34*ao+vec3(.16,.088,.023)*warm*ao+solar*vis*transmit*.49);
+  light+=solar*vis*gloss*(.019+.095*wet)*pore+ambient*rim*ao*(.062+.15*wet);
  }else if(species==4.){
   float back=pow(sat(dot(sun,rd)),3.);
   light+=al*al*(ambient*.38+solar*vec3(.96,.88,.34)*(.16+.34*vis)*back+.032);
@@ -4620,7 +4717,7 @@ function initArbor(){
  G.generateMipmap(T);
  G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  let bytes=0,triangles=0;
- const details=arborChunks(({v,indices,pos,rad,layer,threshold})=>{
+ function upload({v,indices,pos,rad,layer,threshold,bed,ends,near}){
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,v,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
@@ -4630,35 +4727,407 @@ function initArbor(){
   G.vertexAttribPointer(2,2,G.FLOAT,false,28,16);
   G.vertexAttribPointer(3,4,G.UNSIGNED_BYTE,true,28,24);
   G.bindVertexArray(null);
-  b.cells.push({vao,pos,rad,layer,threshold,count:indices.length});
+  b.cells.push({vao,pos,rad,layer,threshold,bed,ends,near,count:indices.length});
   bytes+=v.byteLength+indices.byteLength;triangles+=indices.length/3
- });
- b.contacts=details.contacts;b.stats={...details,contacts:b.contacts.length,bytes,triangles}
+ }
+ const details=arborChunks(upload);
+ b.contacts=details.contacts;b.stats={...details,contacts:b.contacts.length,bytes,triangles};
+ const {contacts,...stats}=makeUnderstory(upload);
+ understory.contacts=contacts;understory.stats={...stats,contacts:contacts.length}
 }
 function drawArbor(c,shadow,mirror,t){
  const b=timber,m=arborMode(),main=!mirror&&!shadow;
- if(main)b.draws=b.visible=0;
+ const floorMask=floorMode();
+ if(main)b.draws=b.visible=understory.visible=understory.calls=0;
  if(!m)return;
  let colony=(m&4)&&opt.lichen?opt.epiphytes:0;
  use(shadow?b.shadow:b.shader,{eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,
-   breeze:opt.wind?opt.breeze*(opt.light===3?1.48:1):0,clock:t,cork:b.tile,grainOn:+!!(m&2),colony});
+   breeze:opt.wind?opt.breeze*(opt.light===3?1.48:1):0,clock:t,cork:b.tile,floorDetail:+!!opt.quality,grainOn:+!!(m&2),colony});
  const [x,y,f]=c.b,[tx,ty]=c.tan;
  for(const cell of b.cells){
-  const {pos,rad:r,layer,threshold,count}=cell;
+  const {pos,rad:r,layer,threshold,bed,ends,near}=cell;
+  if(bed===3?(floorMask&3)!==3:bed&&!(floorMask&bed))continue;
+  if(near&&(!opt.quality||shadow||mirror))continue;
+  let count=cell.count;
   if(layer===3&&(!(m&2)||!opt.quality&&mirror))continue;
   if(layer===2&&(colony<threshold||(!opt.quality&&threshold>1)))continue;
   const d=sub(pos,c.eye);
+  if(near&&dot(d,d)>(8+r)*(8+r))continue;
   if(shadow){
-   if(layer||abs(dot(d,x))>tx+r||abs(dot(d,y))>ty+r)continue
+   if((layer&&bed!==2)||abs(dot(d,x))>tx+r||abs(dot(d,y))>ty+r)continue
   }else{
    const z=dot(d,f);
    if(z< -r||abs(dot(d,x))>tx*z+r*(1+tx)||abs(dot(d,y))>ty*z+r*(1+ty))continue;
    if(layer&&z>r+(mirror?22:opt.quality?47:26))continue
   }
+  if(bed){
+   if(ends){
+    const fill=clamp(opt.carpet/1.5)*(opt.quality?1:.76);
+    count=ends[Math.round((ends.length-1)*fill)];
+    if(!count)continue
+   }
+   if(bed!==2&&(mirror&&!opt.quality||dot(d,f)>r+(opt.quality?24:13)))continue;
+   if(main){understory.calls++;understory.visible+=count/3}
+  }
   G.bindVertexArray(cell.vao);G.drawElements(G.TRIANGLES,count,G.UNSIGNED_INT,0);
-  if(main){b.draws++;b.visible+=count/3}
+  if(main&&!bed){b.draws++;b.visible+=count/3}
  }
  G.bindVertexArray(null)
+}
+
+// Separate seeds, bounds and draw ranges for litter (1), deadwood (2) and
+// the small plants around them (4). None of these change the city RNG.
+const understory={stats:{},contacts:[],visible:0,calls:0};
+function floorMode(){return fanMode()?opt.litter:0}
+// 1 hides the orphaned railing clips, 2 also hides the old litter blocks.
+function floorRetirement(){const m=floorMode();return m&1?2:m?1:0}
+const snags=[
+ [[-18.26,.133,-42.64],[-18.61,.15,-44.12],[-18.83,.085,-45.16],[-19.31,.05,-46.81],[-19.84,-.2,-48.33]],
+ [[12.02,.13,-32.43],[12.14,.1,-33.18],[11.95,.16,-33.97],[11.65,.015,-34.93],[11.39,-.18,-35.89]]
+];
+// In the first ring the grain runs out into irregular shards. Keep the
+// polar coordinates continuous across the seam for the heartwood shader.
+function brokenWood(mesh,at,n,r){
+ const {tri,quad,vertex}=mesh,base=at(0,0),R=base.radius;
+ const normal=mul(base.axis,-1);
+ const ring=Array.from({length:n},(_,i)=>at(0,i*TAU/n).point);
+ // Recover the real axis, independent of the two fluted radii.
+ const mid=ring.reduce((p,q)=>add(p,mul(q,1/n)),[0,0,0]);
+ const root=vertex(add(mid,mul(normal,R*.052)),normal,0x724224,8,0,0);
+ let prev;
+ for(let i=0;i<=n;i++){
+  const a=TAU*i/n,d=sub(ring[i%n],mid),dir=norm(d),split=.52+.37*sin(a*5)+.2*sin(a*13);
+  const h=R*(.081+r(.06,.36)*split),row=[];
+  for(const [u,k,c] of [[.38,.036,0xb47639],[.69,.069,0xd47f39],[.89,h/R,0xde9853],[.98,h/R*.88,0x674324],[1,0,0x423225]]){
+   let p=add(add(mid,mul(d,u)),mul(normal,k*R));
+   row.push(vertex(p,norm(add(normal,mul(dir,u>.95?1.2:-.2))),tint(c,r(.81,1.06)),8,u*cos(a),u*sin(a)))
+  }
+  if(prev){
+   tri(root,prev[0],row[0]);
+   for(let j=1;j<row.length;j++)quad(prev[j-1],prev[j],row[j],row[j-1])
+  }
+  prev=row
+ }
+ for(let i=0;i<n*1.5;i++){
+  const k=floor(r(0,n)),d=sub(ring[k],mid),side=norm(cross(normal,d)),u=r(.48,1);
+  const foot=add(mid,mul(d,u)),tip=add(add(foot,mul(normal,r(.17,1.34)*R*(.66+.46*sin(k*5*TAU/n)))),mul(d,r(-.05,.31)));
+  const w=R*r(.025,.137),c=tint(u>.86?0x79522f:0xc87c37,r(.6,1.16));
+  const p=vertex(tip,normal,tint(c,1.24),8,.45,.54);
+  let prev;
+  for(let j=0;j<=4;j++){
+   const dir=add(mul(side,cos(j*PI/2)),mul(norm(d),sin(j*PI/2)*.48));
+   let v=vertex(add(foot,mul(dir,w)),norm(dir),tint(c,j===1?.52:.79),8,.14*j,.61);
+   if(j)tri(prev,v,p);prev=v
+  }
+ }
+}
+// A folded fan has two lobes, a slit and a narrow stem. The curled
+// elliptical alternative shares the packed UVs (offset by four).
+function litterBlade(mesh,r,p,a,L,c,fan,fold,flex){
+ const {vertex,tri,quad}=mesh,D=[cos(a),0,sin(a)],S=[-sin(a),0,cos(a)];
+ const roll=r(-.6,.6)*fold,width=fan?r(.58,.89):r(.22,.36);
+ function v(x,z,y,u,t,w,col=c){
+  const n=norm(add(add(I[1],mul(S,-roll-x*fold*1.7)),mul(D,(.57-t)*fold)));
+  const q=add(p,add(mul(D,L*z),mul(S,L*x)));
+  q[1]+=L*(y+roll*x);
+  return vertex(q,n,col,7,u+(fan?0:4),t,w*flex)
+ }
+ const b=v(0,0,.019,0,0,0,tint(c,.72));
+ tri(b,v(-.023,.103,.019,-.03,.1,0),v(0,-.44,.014,0,-.4,0,tint(c,.57)));
+ if(fan){
+  let prev;
+  for(let j=-5;j<=5;j++){
+   const u=j/5,h=abs(u),a=u*1.04,t=(j===0?r(.62,.78):r(.91,1.04))*(1-.2*h*h);
+   const x=width*sin(a)*t,z=cos(a)*t,y=.023+fold*(.63*x*x+.19*z+(j%2?.078:0));
+   const tip=v(x,z,y,u,t,1,tint(c,r(.93,1.14)));
+   if(j>-5)tri(b,prev,tip);
+   prev=tip
+  }
+ }else{
+  let row=[b,b,b];
+  for(let j=1;j<=4;j++){
+   const t=j*.2,x=width*sin(t*PI)**.7,y=fold*t*t*.41+.022;
+   const next=[-1,0,1].map(s=>v(x*s,t,y+abs(s)*fold*r(.046,.18),s,t,t,tint(c,s?.93:1.07)));
+   for(let k=0;k<2;k++)if(j===1)tri(b,next[k],next[k+1]);else quad(row[k],next[k],next[k+1],row[k+1]);
+   row=next
+  }
+  let end=v(0,1,.022+fold*.57,0,1,1);
+  tri(row[0],end,row[1]);tri(row[1],end,row[2])
+ }
+}
+// Contact-sized moss cushions, sporophytes, trefoils, and gilled caps.
+// All dimensions supplied in metres, including on the submerged trunks.
+function smallGarden(mesh,r,stats,tufts){
+ const {vertex,tri,quad}=mesh,up=I[1];
+ function stalk(a,b,w,col){
+  const [u,v]=basis(norm(sub(b,a)));
+  for(const d of [u,v]){
+   const side=mul(d,w),n=norm(cross(sub(b,a),d));
+   quad(vertex(sub(a,side),n,tint(col,.48),5),vertex(add(a,side),n,tint(col,.62),5),
+        vertex(add(b,side),n,col,5),vertex(sub(b,side),n,col,5))
+  }
+ }
+ function mushroom(p,H){
+  stats.caps++;
+  const w=H*r(.22,.43),h=add(p,[r(-.2,.2)*H,H,r(-.18,.18)*H]),mid=add(mix3(p,h,.52),[.04*H,0,-.08*H]);
+  stalk(p,mid,H*.06,0xd8ab73);stalk(mid,h,H*.049,0xffdc93);
+  const tinting=r(.68,1.09),curve=r(.58,1.13),phase=r(0,TAU);
+  let prev;
+  for(let j=0;j<=12;j++){
+   const a=j*TAU/12,d=[cos(a),0,sin(a)],dy=.08*sin(3*a+phase)+.11*cos(a);
+   const row=[[0,.81,0xde9644],[.63,.62,0xc46824],[1,.001,0xb96018],[.97,-.096,0xffcd68],[.07,.044,0xe3ac5e]].map(([k,y,c],i)=>
+    vertex(add(h,add(mul(d,w*k),mul(up,w*(curve*y+k*dy)))),norm(add(mul(d,k),mul(up,[1,.73,.34,-1,-1][i]))),tint(c,tinting),10,j/12,i*.25));
+   if(j)for(let k=1;k<5;k++)quad(prev[k-1],row[k-1],row[k],prev[k]);
+   prev=row
+  }
+ }
+ function colony(p,H,n){
+  for(let i=0;i<n;i++){
+   const a=r(0,TAU),s=i?H*r(.43,1.29):0;
+   mushroom(add(p,[cos(a)*s,-.013,sin(a)*s]),i?H*r(.42,.81):H)
+  }
+ }
+ function trefoil(p,H){
+  const h=add(p,[r(-.4,.4)*H,H,r(-.3,.3)*H]),angle=r(0,TAU);
+  stalk(p,h,H*.019,0x98a941);
+  for(let j=0;j<3;j++){
+   const a=angle+j*TAU/3,L=H*r(.39,.63),d=[cos(a),r(-.23,.53),sin(a)],s=cross(up,d);
+   const c=tint(0x91ac37,r(.63,1.08));
+   const at=(x,t)=>vertex(add(h,mul(add(add(mul(d,t),mul(s,x)),mul(up,abs(x)*.35+.27*t*(1-t))),L)),
+    norm(add(up,mul(s,-x))),c,11,x,t);
+   let root=at(0,0),last;
+   for(let [x,t] of [[-.52,.59],[-.36,.96],[-.16,1],[0,.89],[.16,1],[.36,.96],[.52,.59]]){
+    let v=at(x,t);if(last)tri(root,last,v);last=v
+   }
+  }
+  stats.trefoils++
+ }
+ function moss(p,L,dense){
+  stats.moss++;
+  const h=L*r(.31,.61),col=tint(0x7d9227,r(.48,1.13));
+  const site=(a,t)=>add(p,[cos(a)*L*t,h*(1-t*t),sin(a)*L*t*.74]);
+  const top=vertex(site(0,0),up,col,12);
+  let prev;
+  for(let j=0;j<=9;j++){
+   const a=TAU*j/9,n=norm([cos(a),.73,sin(a)]);
+   const row=[.69,1.13].map((t,k)=>vertex(site(a,t),n,tint(col,k?.23:r(.66,1.03)),12));
+   if(j){tri(top,prev[0],row[0]);quad(prev[0],prev[1],row[1],row[0])}
+   prev=row
+  }
+  // Thin irregular fans break the rim of a cushion at grazing angles.
+  // Own random stream and near-only batch for standard and high quality.
+  if(tufts){
+   const rnd=bankRng(52591+stats.moss),N=dense?22:5;
+   for(let j=0;j<N;j++){
+    const a=rnd(0,TAU),t=rnd(.38,.96),start=site(a,t);
+    const d=[cos(a),0,sin(a)],s=cross(up,d),size=L*rnd(.11,.39);
+    const b=add(start,[0,-.096*L,0]),side=mul(s,L*.062);
+    const tip=add(start,add(mul(up,size),mul(d,t*size)));
+    const normal=norm(add(up,mul(d,rnd(.21,1.17))));
+    const base=tint(col,rnd(.34,.83));
+    tufts.tri(tufts.vertex(sub(b,side),normal,base,9),tufts.vertex(add(b,side),normal,base,9),
+     tufts.vertex(tip,normal,tint(col,rnd(.85,1.56)),9));
+    stats.filaments++
+   }
+  }
+  if(!dense)return;
+  for(let j=0;j<31;j++){
+   const a=r(0,TAU),t=sqrt(r())*.97,b=site(a,t),h=L*r(.12,.35);
+   const d=[cos(a),0,sin(a)],s=mul(cross(d,up),L*.046),n=norm(add(up,d));
+   const tip=add(b,add(mul(up,h),mul(d,t*h)));
+   tri(vertex(sub(b,s),n,tint(col,.57),9),vertex(add(b,s),n,col,9),vertex(tip,n,tint(col,r(1,1.76)),9));
+   if(j%11===0)stalk(b,add(tip,[.002,h,.002]),.0012,0xd3a334)
+  }
+ }
+ return {colony,moss,trefoil}
+}
+function makeUnderstory(emit){
+ const contacts=[],stats={trunks:0,leaves:0,caps:0,trefoils:0,moss:0,filaments:0,bytes:0,triangles:0,cells:0};
+ function send(mesh,bed,ends,near=false){
+  const batch=mesh.flush();if(!batch)return;
+  stats.cells++;stats.bytes+=batch.v.byteLength+batch.indices.byteLength;
+  stats.triangles+=batch.indices.length/3;
+  emit({...batch,layer:4,bed,ends,near})
+ }
+ for(const [id,pts] of snags.entries()){
+  const wood=boleBatch(),tufts=boleBatch(),r=bankRng(3190+id),garden=smallGarden(wood,r,stats,tufts),plants=colonize(wood,605+id);
+  const R=id?.261:.382;
+  const at=growAxis(wood,pts,R,.19,68,44,381+id);
+  brokenWood(wood,at,44,r);barkPlates(wood,at,571+id,96,false);stats.trunks++;
+  for(let j=0;j<31;j++){
+   const f=j/30,q=grainCurve(pts,f),T=at(f,0).axis,w=at(f,0).radius;
+   if(j>0&&abs(q[1])<w)contacts.push([q[0],q[2],Math.atan2(T[2],T[0]),.146,sqrt(w*w-q[1]*q[1])*.94,.69])
+  }
+  // Follow the transported frame around bends rather than assuming the
+  // original horizontal basis still points up.
+  function crest(f,offset){
+   const angle=Math.atan2(at(f,PI/2).radial[1],at(f,0).radial[1])+offset;
+   const s=at(f,angle);s.point=at.surface(f,angle)[0];return s
+  }
+  for(let k=0;k<4;k++){
+   const s=crest([.14,.329,.432,.72][k],[1.37,-1.23,.43,-.89][k]),d=s.radial;
+   const p=sub(s.point,mul(d,.067)),q=add(s.point,add(mul(d,[.125,.241,.384,.121][k]),mul(s.axis,[-.24,.12,-.21,-.087][k])));
+   const end=add(q,add(mul(d,.084),mul(s.axis,-.09)));
+   const fork=growAxis(wood,[end,q,p],k===2?.048:.026,.11,9,10,43+k);
+   if(k===2)brokenWood(wood,fork,10,r);
+   if(k===2)growAxis(wood,[q,add(end,[.104,.156,-.07])],.04,.011,5,6,619);
+   if(k===1||k===3)plants.brackets(crest(.12+.087*k,1.19),.082)
+  }
+  for(let j=0;j<165;j++){
+   const f=r(.014,.81),s=crest(f,.43*sin(19*f)+r(-.79,.76));
+   if(s.point[1]<.058)continue;
+   garden.moss(sub(s.point,[0,.012,0]),r(.043,.137),j%3===0);
+   if(j%10===0)garden.trefoil(s.point,r(.064,.146))
+  }
+  for(const f of [.105,.46,.59])garden.colony(crest(f,-.31).point,r(.073,.137),5);
+  for(const f of [.182,.348,.62,.7])plants.fern(crest(f,.52),r(.24,.48),4);
+  // Dry pockets gather leaves right at the crown of each log.
+  const trapped=boleBatch(),ends=[0];
+  for(let j=0;j<51;j++){
+   let s=crest(r(.046,.66),r(-.65,.65));
+   let p=add(s.point,mul(s.radial,.012));
+   litterBlade(trapped,r,p,r(0,TAU),r(.061,.132),tint(0xef9916,r(.51,1.2)),true,r(.16,.62),0);
+   ends.push(trapped.size)
+  }
+  stats.leaves+=ends.length-1;send(trapped,3,new Uint32Array(ends));
+  send(wood,2);send(tufts,2,null,true)
+ }
+ // Concrete breakage on the railway varies in height. Read the surviving
+ // oriented slabs, not the megatree's collision proxy or retired debris.
+ const ledges=[];
+ for(const b of bins.values()){
+  if(b.edition===1||b.min[1]>17||b.max[1]<17||b.min[0]>-11||b.max[0]<-35)continue;
+  const a=b.items;
+  for(let i=0;i<a.length;i+=14){
+   if(a[i+13]!==CON||a[i+1]!==17||abs(a[i+7])<.2)continue;
+   const [x,y,z]=apply(yaw(-.39),[a[i],a[i+1],a[i+2]+48]);
+   if(x>=-34&&x<=-16&&abs(z)<5)ledges.push([x,z,abs(a[i+7])*.5+17,Math.hypot(a[i+3],a[i+5])*.5,Math.hypot(a[i+9],a[i+11])*.5])
+  }
+ }
+ function support(x,z,rail){
+  if(!rail){
+   const i=Math.round(x/.72),j=Math.round((z-60.637)/.72);
+   if(!platformTiles.has(i*32+j))return 11.155;
+   return j===2?11.2475:11.212
+  }
+  let h=16.685;
+  if(abs(x-Math.round(x))<.175&&(abs(z+1.5)<1.39||abs(z-1.83)<1.39))h=16.93;
+  if([-2.21,-.82,1.1,2.56].some(k=>abs(k-z)<.12))h=17.137;
+  for(const [u,v,y,w,d] of ledges)if(abs(x-u)<w&&abs(z-v)<d)h=Math.max(y,h);
+  return h
+ }
+ // Local humus lenses. The ridge comes from the same function that
+ // seats the leaves. The low skirts intersect the deck on broken tiles.
+ function bed(id,x,z,w,d,h,rail=false){
+  const r=bankRng(393814+id),soil=boleBatch(),flora=boleBatch(),leaves=boleBatch(),tufts=boleBatch(),garden=smallGarden(flora,r,stats,tufts);
+  const base=rail?16.685:11.212,phase=r(0,TAU),ends=[0];
+  const pos=(x,y,z)=>rail?railPoint(x,y,z):[x,y,z];
+  function rise(u,v){
+   const edge=1-u*u-v*v+.14*sin(11*u+phase)*cos(8*v+phase)+.08*sin(17*v-u*13);
+   return Math.max(0,edge)*h*(.88+.15*sin(6*u+phase)*sin(7*v)+.09*cos(16*v+u*10))
+  }
+  function seat(u,v){
+   const X=x+w*u,Z=z+d*v,y=support(X,Z,rail);
+   return pos(X,Math.max(y,rise(u,v)>0?base+rise(u,v):y),Z)
+  }
+  let prev;
+  for(let j=0;j<=22;j++){
+   const row=[];
+   for(let i=0;i<=14;i++){
+    const u=i/7-1,v=j/11-1,a=rise(u,v);
+    const p=pos(x+w*u,base+(a?a:rail?-.02:-.067),z+d*v);
+    const col=tint(rail?0x4d361c:0x56341c,r(.48,1.11));
+    row.push(soil.vertex(p,norm([u*.24,1,v*.21]),col,9));
+    if(i&&j&&(a||rise(u-.14,v-.09)||rise(u-.14,v)||rise(u,v-.09)))soil.quad(prev[i-1],prev[i],row[i],row[i-1])
+   }
+   prev=row
+  }
+  send(soil,5);
+  const N=Math.ceil(w*d*(rail?243:460));
+  for(let i=0;i<N;i++){
+   const a=r(0,TAU),rad=sqrt(r())*(r()<.23?1.29:1.02),u=cos(a)*rad,v=sin(a)*rad;
+   const p=seat(u,v),old=r()<.57,loose=!old&&rad<.94,fan=r()<.63;
+   const L=r(.071,.169)*(fan?.87:1.26),color=old?[0x79441c,0x9e5221,0xb75419,0x884221]:[0xd56b15,0xe99814,0xffbd19,0xffce30,0xf7971c];
+   p[1]+=old?.002:r(.003,.016);
+   litterBlade(leaves,r,p,a+r(-2.3,2.3),L,tint(color[floor(r(0,color.length))],r(.65,1.01)),fan,
+    r(.08,loose?.94:.42),loose&&r()<.22?r(.12,.47):0);
+   ends.push(leaves.size)
+  }
+  stats.leaves+=N;send(leaves,1,new Uint32Array(ends));
+  function patch(u,v,L,fruit){
+   const p=seat(u,v);
+   for(let j=0;j<20;j++){
+    const a=r(0,TAU),t=sqrt(r())*L;
+    let q=seat(u+cos(a)*t/w,v+sin(a)*t/d);
+    garden.moss(q,r(.037,.096),j<6);
+    if(j%4===0)garden.trefoil(q,r(.066,.178))
+   }
+   if(fruit)garden.colony(p,L*.7,6)
+  }
+  for(let j=0;j<(rail?7:4);j++)patch(r(-.73,.73),r(-.75,.75),r(.13,.255),j%3===0);
+  if(id===2){patch(.03,.08,.285,true);patch(-.41,-.09,.181,false);patch(-.47,.46,.295,true);patch(-.67,.34,.149,true)}
+  if(id===80){patch(.36,-.54,.185,true);patch(-.18,-.07,.169,true)}
+  for(let j=0;j<56;j++){
+   const a=r(0,TAU),t=r(.87,1.14);
+   garden.moss(seat(t*cos(a),t*sin(a)),r(.018,.065),j%7===0)
+  }
+  for(let j=0;j<7;j++){
+   let u=r(-.86,.86),v=r(-.83,.83),q=seat(u,v),len=r(.3,.71),a=r(0,TAU),dir=[cos(a),0,sin(a)];
+   q[1]+=.011;
+   const over=t=>seat(u+dir[0]*len*t/w,v+dir[2]*len*t/d);
+   const mid=over(.44),end=over(1);
+   mid[1]+=.035;end[1]+=.003;
+   growAxis(flora,[q,mid,end],.015,.005,5,5,id+j,'strand');
+   growAxis(flora,[mid,add(mid,mul(yaw(a+.64)[0],len*.36))],.008,.002,2,4,j,'strand')
+  }
+  send(flora,4);send(tufts,4,null,true)
+ }
+ for(const [i,p] of [
+  [6.33,64.34,.85,1.68,.131],[6.11,62.42,1.15,1.49,.164],[9.88,63.71,1.03,1.56,.128],
+  [9.22,61.39,1.32,.88,.112],[6.71,66.63,.72,1.06,.078],[10.34,66.59,.81,1.63,.114],
+  [4.08,64.39,1.38,.84,.105],[2.02,62.18,.83,1.59,.146],[12.24,62.96,.96,1.07,.098],
+  [7.46,61.12,.81,.55,.059],[8.98,64.96,.37,.61,.067],[7.12,63.25,.46,.68,.072]
+ ].entries())bed(i,...p);
+ for(const [i,p] of [
+  [-19.56,1.65,2.72,1.45,.54],[-21.27,-.93,2.88,1.48,.5],[-18.73,-1.1,2.02,1.36,.372],
+  [-23.6,3.29,2.9,1.35,.53],[-24.92,-2.26,2.51,1.58,.46],[-27.4,1.17,2.46,1.65,.383],
+  [-21.34,3.85,1.87,.83,.494],[-28.7,-2.15,2.16,1.57,.434],[-25.82,3.86,1.74,.91,.37]
+ ].entries())bed(i+80,...p,true);
+ const r=bankRng(792),sprinkle=boleBatch(),ends=[0];
+ for(let i=0;i<245;i++){
+  let x=r(5.1,11.2),z=r(60.79,67.91);
+  if(i%3===0)x=(Math.round(x/.72)-.5)*.72+r(-.064,.064);
+  const p=[x,support(x,z,false)+.002,z];
+  litterBlade(sprinkle,r,p,r(0,TAU),r(.067,.152),tint(i%3?0xffb21e:0xbb5e1b,r(.63,1.08)),true,r(.12,.43),0);
+  ends.push(sprinkle.size)
+ }
+ stats.leaves+=ends.length-1;send(sprinkle,1,new Uint32Array(ends));
+ return {...stats,contacts}
+}
+// Short eddies along each side of the trunk. Analytic phase lets the
+// water pass, reflected view and paused comparison share one position.
+function caughtLeaves(t,c,mesh,stamp){
+ let count=0;
+ for(const [id,path] of snags.entries()){
+  if(Math.hypot(...sub(c.eye,path[1]))>19)continue;
+  const r=bankRng(90012+id);
+  for(let i=0;i<104;i++){
+   let phase=r(0,TAU),f=clamp([.025,.203,.268,.586,.63][i%5]+r(-.076,.061)+sin(t*.79+phase)*.024);
+   const p=grainCurve(path,f),v=norm(sub(grainCurve(path,f+.005),p));
+   const w=(i%3?-1:1)*(mix(id?.3:.425,.22,f)+r(-.074,.28)+.064*cos(phase+t*1.22));
+   const x=p[0]-w*v[2],z=p[2]+w*v[0],a=phase+.35*sin(t+phase),L=r(.047,.109);
+   const y=.008+.006*sin(2.1*t-x*.76-z*1.4),col=tint(i%3?0xf8b524:0xcc5c15,r(.64,1.15));
+   if(i>=opt.carpet*46||i>=opt.wrack*70)continue;
+   const foot=[x,y,z];let last;
+   for(let j=-4;j<=4;j++){
+    const u=j*.26,k=L*(j?1:.69),tip=[x+k*cos(a+u),y+L*(.07+.044*cos(11*u+t*2)),z+k*sin(a+u)];
+    if(last)mesh.tri(foot,last,tip,tint(col,1+.12*sin(j*7.8)),165);
+    last=tip
+   }
+   stamp(x,z,a,L*.52,L*.44,.23);count++
+  }
+ }
+ return count
 }
 
 // Surface response is evaluated in linear space. Material IDs are shared
@@ -7292,7 +7761,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newFloor,newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -7335,6 +7804,10 @@ void main(){
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
  // Leave small player-generated splashes intact.
  if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
+ if(fine&&((newFloor>1.5&&reach.y==252.&&(ink.w<.001||abs(ink.w*255.-19.)<.1))||
+           (newFloor>.5&&reach.y==251.&&abs(ink.w*255.-1.)<.1))){
   gl_Position=vec4(2.,2.,2.,1.);return;
  }
  // 46 marks a city-tree beam, 254 is a path retained from wood().
@@ -10598,7 +11071,7 @@ const params=new URLSearchParams(location.search),manual=params.has('test'),mobi
 if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
 const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={litter:params.has('v0230')?0:7,carpet:1,crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
@@ -10850,13 +11323,13 @@ function bake(sunCam){
  let size=Math.min(G.getParameter(G.MAX_TEXTURE_SIZE),dims[i]);
  if(cascades[i]?.w!==size){destroy(cascades[i]);cascades[i]=fbo(size,size,[],true,G.LINEAR,true)}
  let lens=i?487:123,c={eye:i?[0,74,-183]:[0,44,-62],tan:[lens,lens],b:sunCam};
- bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
+ bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
  drawCity(c,i+1);drawWorks(c,i+1);drawInterior(c,true);drawArbor(c,i+1,false,0)
  }
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(c.deck?wetGlass.clip:geo,{newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(c.deck?wetGlass.clip:geo,{newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  if(c.deck){drawInterior(c,false,true);return}
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
  drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t);drawShore(c,mirror);drawArbor(c,0,mirror,t);drawFans(c,t,mirror)
@@ -10864,7 +11337,7 @@ function gpass(target,c,mirror,t){
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
 function render(p,look,fov,t){
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
- let key=+!!fanMode()+'-'+(!!arborMode())+'-'+flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
+ let key=floorMode()+'-'+(+!!fanMode())+'-'+(!!arborMode())+'-'+flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
  if(key!=shadowKey||meshShadows!==useWorks()){bake(sunCam);meshShadows=useWorks();shadowKey=key;history=0}
  if(opt.gi||opt.indirect)relight(light,sun,opt.dense);
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
@@ -10974,6 +11447,8 @@ const treeViews=[["大樹の洞",[-22.97181,19.86309,-46.95753],[-24.10039,23.37
 paths.push(...treeViews);
 const fanViews=[["光をすくう枝",[-19.012731,22.896,-40.464143],[-20.32309,32.4,-51.1642],70,[-19.151709,23.904,-41.598997],[-20.32309,32.4,-51.1642],68],["滝辺の扇葉",[-39.575153,27.8563,-54.413622],[-35.17722,30.2,-59.21621],59,[-39.411147,27.9437,-54.592718],[-35.17722,30.2,-59.21621],57],["空にほどける梢",[-24.000967,34.192,-37.919966],[-21.37516,40,-45.97449],63,[-23.722473,34.808,-38.774234],[-21.37516,40,-45.97449],61],["黄金の天蓋",[-29.089669,25.552,-37.875285],[-21.48856,34,-53.58942],61,[-28.283491,26.448,-39.541935],[-21.48856,34,-53.58942],59],["夕映えの樹冠",[-26.173596,27.7504,-44.674808],[-23.3764,40,-54.2573],73,[-25.876924,29.0496,-45.691132],[-23.3764,40,-54.2573],71]];
 paths.push(...fanViews);
+const floorViews=[["流れに残る幹",[-15.13,1.44,-41.74],[-20.13,0.26,-47.31],59,[-14.87,1.4,-41.94],[-20.13,0.26,-47.31],57],["黄金の吹きだまり",[8.17,11.91,66.5],[7.6,11.58,62.25],62,[8.43,11.87,66.3],[7.6,11.58,62.25],60],["根を縫う軌道",[-15.506811,18.1325,-54.201161],[-22.60724,17.05,-55.076383],66,[-15.90719,18.0675,-54.279244],[-22.60724,17.05,-55.076383],64],["苔の小径",[8.07,11.74,65.0],[10.75,11.36,62.82],49,[8.33,11.7,64.8],[10.75,11.36,62.82],47],["水際の朽木",[8.9,1.45,-31.67],[13.27,0.39,-35.37],56,[9.16,1.41,-31.87],[13.27,0.39,-35.37],54]];
+paths.push(...floorViews);
 const shots=paths.map(s=>s.slice(1,4));
 function pose(i,u,ratio=W/H){
  const [,a,b,c,x,y,z]=paths[i],p=mix3(a,x,u),q=mix3(b,y,u);
@@ -11139,6 +11614,11 @@ function buildSolids(){
    addCollider(page.f[i],page.f[i+1],page.f[i+2],axes.map(norm),size,25,cell.edition)
   }
  }
+ // Solid inner cores follow the two logs. No hitbox for their foliage.
+ if(typeof snags!=='undefined')for(const [id,pts] of snags.entries())for(let j=1;j<pts.length;j++){
+  const p=pts[j-1],q=pts[j],d=sub(q,p),w=mix(id?.48:.724,.32,(j-.5)/(pts.length-1));
+  addCollider(...mix3(p,q,.5),basis(norm(d)),[w,w,Math.hypot(...d)+.06],TRUNK,3)
+ }
  // Sealed hulls and roof vents are shared by both display densities.
  for(let [x,y,a] of [[12.9,16.26,.102],[32.66,17.19,0],[52.5,17.19,0]]){
   let m=compose(yaw(.39),roll(a)),base=railPoint(x,y,.55);
@@ -11150,7 +11630,7 @@ function buildSolids(){
 // Project a vertical cylinder onto each oriented slab. Solve the vertical
 // interval and the shallowest lateral exit. Decorative leaves are not solid.
 function span(o,x,z,r){
- if(o.version&&o.version!==(opt.dense&&opt.ruins?2:1))return false;
+ if(o.version===3?!(floorMode()&2):o.version&&o.version!==(opt.dense&&opt.ruins?2:1))return false;
  if(o.mat===25&&(!opt.dense||!opt.grove))return false;
  let lo=-1e7,hi=1e7,dx=x-o.x,dz=z-o.z;
  for(let j=0;j<3;j++){
@@ -11453,7 +11933,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,4,4,4,4,4];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -11491,7 +11971,7 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study=params.has('v0190')?'falls':params.has('v0200')?'shore':params.has('v0210')?'tree':'fans',lastFan=7,lastTree=7,lastShore=7,lastFlow=7,lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
+let study=params.has('v0190')?'falls':params.has('v0200')?'shore':params.has('v0210')?'tree':params.has('v0220')?'fans':'floor',lastFloor=7,lastFan=7,lastTree=7,lastShore=7,lastFlow=7,lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
 const cabinPresets=[0,1,2,4,7];
 const cabinLabels=['v0.15 の描画','室内の陰影のみ','窓の透過光のみ','局所照明のみ','すべて'];
 const cabinShots=[
@@ -11499,6 +11979,20 @@ const cabinShots=[
  [36,.55,4,'蔦越しの車内'],[38,.78,2,'月夜の車内'],
  [12,.82,1,'午後の車窓'],[38,.3,3,'雨音と灯り']
 ];
+const floorModes=[0,1,2,4,7];
+const floorLabels=['v0.23 の描画','落葉のみ','倒木のみ','林床のみ','すべて'];
+const floorShots=[
+ [62,.5,4,'流れに残る幹'],[63,.5,4,'黄金の吹きだまり'],[64,.5,4,'根を縫う軌道'],[65,.5,4,'苔の小径'],
+ [66,.5,4,'水際の朽木'],[63,.5,3,'雨に濡れた葉'],[51,.5,4,'朽木の裏側'],[64,.5,0,'夕暮れの根元']
+];
+function setFloor(mode,flash=false){
+ if(study!=='floor')Object.assign(opt,{fringe:7,falls:7,moisture:7,aerial:7,interior:7,cabin:7});
+ study='floor';if(mode)lastFloor=mode;
+ Object.assign(opt,{litter:mode,crown:7,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(floorLabels[floorModes.indexOf(mode)],1000)
+}
+function toggleFloor(){setFloor(floorMode()?0:lastFloor,true)}
 const fanModes=[0,1,3,5,7];
 const fanLabels=['v0.22 の描画','枝先と扇葉','扇葉＋密度','扇葉＋透過光','すべて'];
 const fanShots=[
@@ -11508,7 +12002,7 @@ const fanShots=[
 function setFans(mode,flash=false){
  if(study!=='fans')Object.assign(opt,{fringe:7,falls:7,moisture:7,aerial:7,interior:7,cabin:7});
  study='fans';if(mode)lastFan=mode;
- Object.assign(opt,{crown:mode,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{litter:0,crown:mode,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(fanLabels[fanModes.indexOf(mode)],1000)
 }
@@ -11597,7 +12091,7 @@ function setCabin(mode,flash=false){
 }
 function toggleCabin(){setCabin(cabinMode()?0:lastCabin,true)}
 function cabinTime(){
- if(study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')study='cabin';
+ if(study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='floor'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')study='cabin';
  playing=false;opt.freeze=!opt.freeze;
  resumeAfterFreeze=false;history=0;sync();panel(false);
  notify(opt.freeze?'時間停止　F4':study==='shore'?'カメラ固定　水際を再生中':study==='falls'?'カメラ固定　水流を再生中':'カメラ固定　光と風を再生中',1000)
@@ -11747,6 +12241,9 @@ function sync(){
  for(let [slider,label] of [['gustLevel','gustVal'],['breeze','breezeVal']]){
   $(slider).value=Math.round(opt.breeze*100);$(label).textContent=$(slider).value+'%';
  }
+ $('carpet').value=Math.round(opt.carpet*100);
+ $('carpet').disabled=!(floorMode()&1);
+ $('carpetVal').textContent=(floorMode()&1)?Math.round(opt.carpet*100)+'%':'—';
  $('leafFill').value=Math.round((fanMode()?fanLevel():opt.leafFill)*100);
  $('leafFill').disabled=!(fanMode()&2);
  $('fanLevel').textContent=fanMode()?Math.round(fanLevel()*100)+'%':'—';
@@ -11760,7 +12257,7 @@ function sync(){
  $('airGain').disabled=!airMode();$('airLevel').textContent=$('airGain').value+'%';
  $('wetGain').value=Math.round(opt.wetGain*100);
  $('wetGain').disabled=!wetMode();$('wetLevel').textContent=$('wetGain').value+'%';
- $('fanTime').textContent=$('treeTime').textContent=$('shoreTime').textContent=$('flowTime').textContent=$('airTime').textContent=$('wetTime').textContent=$('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
+ $('floorTime').textContent=$('fanTime').textContent=$('treeTime').textContent=$('shoreTime').textContent=$('flowTime').textContent=$('airTime').textContent=$('wetTime').textContent=$('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
  $('windowGain').disabled=!(cabinMode()&2);
  $('windowGain').value=Math.round(opt.windowGain*100);
  $('windowVal').textContent=$('windowGain').value+'%';
@@ -11768,17 +12265,17 @@ function sync(){
  $('ageAmount').disabled=!opt.aging||!opt.pbr;
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
- $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const golden=study==='fans',woody=study==='tree',littoral=study==='shore',rivers=study==='falls',skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='floor'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ const floorStudy=study==='floor',golden=study==='fans',woody=study==='tree',littoral=study==='shore',rivers=study==='falls',skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',golden?'樹冠を比較':woody?'幹と根を比較':littoral?'水際を比較':rivers?'滝と水面を比較':skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=golden?'樹冠　PageUp':woody?'幹と根　End':littoral?'水際　Home':rivers?'滝と水面　F10':skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=golden?fanLabels[fanModes.indexOf(fanMode())]:woody?treeLabels[treeModes.indexOf(arborMode())]:littoral?shoreLabels[cabinPresets.indexOf(fringeMode())]:rivers?fallLabels[fallModes.indexOf(fallsMode())]:skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),golden?!!fanMode():woody?!!arborMode():littoral?!!fringeMode():rivers?!!fallsMode():skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
- const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='fans'&&type!=='tree'&&type!=='shore'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
+ $('swapFinish').setAttribute('aria-label',floorStudy?'落葉・倒木・林床を比較':golden?'樹冠を比較':woody?'幹と根を比較':littoral?'水際を比較':rivers?'滝と水面を比較':skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=floorStudy?'林床　PageDown':golden?'樹冠　PageUp':woody?'幹と根　End':littoral?'水際　Home':rivers?'滝と水面　F10':skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=floorStudy?floorLabels[floorModes.indexOf(floorMode())]:golden?fanLabels[fanModes.indexOf(fanMode())]:woody?treeLabels[treeModes.indexOf(arborMode())]:littoral?shoreLabels[cabinPresets.indexOf(fringeMode())]:rivers?fallLabels[fallModes.indexOf(fallsMode())]:skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),floorStudy?!!floorMode():golden?!!fanMode():woody?!!arborMode():littoral?!!fringeMode():rivers?!!fallsMode():skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='floor'&&type!=='fans'&&type!=='tree'&&type!=='shore'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['floorMode',floorModes.indexOf(floorMode())],['floorShots',viewId('floor',floorShots)],['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -11898,6 +12395,16 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ floorModes.forEach((m,i)=>button('floorMode',floorLabels[i],()=>setFloor(m)));
+ button('floorMode','固定して再生',()=>{study='floor';cabinTime()}).id='floorTime';
+ $('carpet').oninput=e=>{opt.carpet=+e.target.value*.01;history=0;sync()};
+ for(const [i,u,l,name] of floorShots)button('floorShots','<small>'+(i+1)+'</small>'+name,()=>{
+  const mode=study==='floor'&&arborMode()?opt.litter:lastFloor;
+  Object.assign(opt,{fringe:7,falls:7,aerial:7,moisture:7,interior:7,cabin:7,volume:true,foam:true,refraction:true,
+   foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true,pbr:true});
+  setFloor(mode);setSky(true);setLight(l,true);opt.freeze=true;resumeAfterFreeze=true;
+  select(i,u,false);panel(false)
+ });
  fanModes.forEach((m,i)=>button('fanMode',fanLabels[i],()=>setFans(m)));
  button('fanMode','固定して再生',()=>{study='fans';cabinTime()}).id='fanTime';
  $('leafFill').oninput=e=>{opt.leafFill=+e.target.value*.01;history=0;sync()};
@@ -11992,7 +12499,7 @@ function makeControls(){
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='fans'?toggleFans():study==='tree'?toggleTree():study==='shore'?toggleShore():study==='falls'?toggleFalls():study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='floor'?toggleFloor():study==='fans'?toggleFans():study==='tree'?toggleTree():study==='shore'?toggleShore():study==='falls'?toggleFalls():study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -12077,7 +12584,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={PageDown:toggleFloor,PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='floor'||study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -12153,7 +12660,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({floor:{...understory.stats,mode:floorMode(),visible:understory.visible,calls:understory.calls},fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;

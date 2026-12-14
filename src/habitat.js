@@ -69,6 +69,7 @@ function tuft(x,y,z,size,kind=0){
   }
  })
 }
+const platformTiles=new Set();
 function platform(){
  const top=11.208;
  // Broken joints, yellow tactile paving, inset brass studs and the original safety kerb.
@@ -76,6 +77,7 @@ function platform(){
   let x=i*.72,z=60.637+j*.72,b=j===2;
   let c=b?pick([0xdb9020,0xc98925,0xe4ae39]):tint(pick([0x847761,0x928776,0x776f5f]),range(.93,1.06));
   if(!b&&chance(.038))continue;
+  platformTiles.add(i*32+j);
   layer(2,()=>box(x,top-.034,z,.703,.074,.701,c,b?PAINT:CON));
   if(b)layer(3,()=>{
    for(let l=0;l<6;l++)for(let m=0;m<6;m++)if(chance(.98))box(x+(l-2.5)*.112,top+.022,z+(m-2.5)*.112,.059,.035,.058,0xffbe35,PAINT)
@@ -95,12 +97,20 @@ function platform(){
  for(let i=0;i<5200;i++){
   let x=range(-19,21),z=range(60.48,70.78),s=range(.018,.092);
   let c=chance(.33)?pick(autumn):pick([0xcda445,0x614f29,0x86702c,0x9a8145,0xbb844c]);
+  const saved=flex;
+  if(x>4.5&&x<11.7&&z<68)flex=252;
   if(i<2800)box(x,top+.014,z,s,.021,s*range(.57,1.54),c,REED);
-  else box(x,top+.014,z,s,s*.82,s*.89,tint(pick(stone),range(.37,.88)))
+  else box(x,top+.014,z,s,s*.82,s*.89,tint(pick(stone),range(.37,.88)));
+  flex=saved
  }
  for(let x=-21;x<22;x+=1.4)if(x<4||x>11){
   box(x-.892,11.57,60,.28,.19,.29,iron,STEEL);
-  for(let h of [12.03,12.53])box(x-.892,h,60,.16,.118,.119,alum,STEEL)
+  // The base rail starts at -22, its fittings use a different origin.
+  // Keep the two unsupported clips in the platform gap for old views.
+  const saved=flex;
+  if(x-.892>5.98&&x-.892<11.6)flex=251;
+  for(let h of [12.03,12.53])box(x-.892,h,60,.16,.118,.119,alum,STEEL);
+  flex=saved
  }
  // Golden seed heads framing the view. No billboard transparency.
  for(let i=0;i<850;i++){

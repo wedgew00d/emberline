@@ -16,7 +16,7 @@ const icons={
  rise:'<path d="m5 15 7-7 7 7"/>',sink:'<path d="m5 9 7 7 7-7"/>'
 };
 const svg=id=>'<svg viewBox="0 0 24 24" aria-hidden="true">'+icons[id]+'</svg>';
-const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0];
+const skies=[0,1,3,2,4,4,0,1,1,0,0,2,1,1,4,0,1,0,1,0,1,1,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,0,4,4,4,4,4];
 let autoLight=!params.has('light');
 const names=['夕照','晴天','月夜','雨天','雨上がり'],qualityNames=['軽量','標準','最高'];
 const keys=new Set(),touches=new Map(),body=document.body,help=$('help');
@@ -54,7 +54,7 @@ function setGrove(on,feedback=false){
  opt.grove=on;history=0;sync();
  if(feedback)notify(on?'追加の植生　ON':'追加の植生　OFF',1050)
 }
-let study=params.has('v0190')?'falls':params.has('v0200')?'shore':params.has('v0210')?'tree':'fans',lastFan=7,lastTree=7,lastShore=7,lastFlow=7,lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
+let study=params.has('v0190')?'falls':params.has('v0200')?'shore':params.has('v0210')?'tree':params.has('v0220')?'fans':'floor',lastFloor=7,lastFan=7,lastTree=7,lastShore=7,lastFlow=7,lastAir=7,lastWet=7,lastFit=7,lastClose=3,lastCanopy=3,lastWind=7,lastCabin=7;
 const cabinPresets=[0,1,2,4,7];
 const cabinLabels=['v0.15 の描画','室内の陰影のみ','窓の透過光のみ','局所照明のみ','すべて'];
 const cabinShots=[
@@ -62,6 +62,20 @@ const cabinShots=[
  [36,.55,4,'蔦越しの車内'],[38,.78,2,'月夜の車内'],
  [12,.82,1,'午後の車窓'],[38,.3,3,'雨音と灯り']
 ];
+const floorModes=[0,1,2,4,7];
+const floorLabels=['v0.23 の描画','落葉のみ','倒木のみ','林床のみ','すべて'];
+const floorShots=[
+ [62,.5,4,'流れに残る幹'],[63,.5,4,'黄金の吹きだまり'],[64,.5,4,'根を縫う軌道'],[65,.5,4,'苔の小径'],
+ [66,.5,4,'水際の朽木'],[63,.5,3,'雨に濡れた葉'],[51,.5,4,'朽木の裏側'],[64,.5,0,'夕暮れの根元']
+];
+function setFloor(mode,flash=false){
+ if(study!=='floor')Object.assign(opt,{fringe:7,falls:7,moisture:7,aerial:7,interior:7,cabin:7});
+ study='floor';if(mode)lastFloor=mode;
+ Object.assign(opt,{litter:mode,crown:7,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ $('mask').selectedIndex=0;history=0;sync();
+ if(flash)notify(floorLabels[floorModes.indexOf(mode)],1000)
+}
+function toggleFloor(){setFloor(floorMode()?0:lastFloor,true)}
 const fanModes=[0,1,3,5,7];
 const fanLabels=['v0.22 の描画','枝先と扇葉','扇葉＋密度','扇葉＋透過光','すべて'];
 const fanShots=[
@@ -71,7 +85,7 @@ const fanShots=[
 function setFans(mode,flash=false){
  if(study!=='fans')Object.assign(opt,{fringe:7,falls:7,moisture:7,aerial:7,interior:7,cabin:7});
  study='fans';if(mode)lastFan=mode;
- Object.assign(opt,{crown:mode,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
+ Object.assign(opt,{litter:0,crown:mode,arbor:7,organic:true,grove:true,ruins:true,tide:true,dense:true,pbr:true,lightDebug:0,indirect:false,compare:false,inspect:0});
  $('mask').selectedIndex=0;history=0;sync();
  if(flash)notify(fanLabels[fanModes.indexOf(mode)],1000)
 }
@@ -160,7 +174,7 @@ function setCabin(mode,flash=false){
 }
 function toggleCabin(){setCabin(cabinMode()?0:lastCabin,true)}
 function cabinTime(){
- if(study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')study='cabin';
+ if(study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='floor'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')study='cabin';
  playing=false;opt.freeze=!opt.freeze;
  resumeAfterFreeze=false;history=0;sync();panel(false);
  notify(opt.freeze?'時間停止　F4':study==='shore'?'カメラ固定　水際を再生中':study==='falls'?'カメラ固定　水流を再生中':'カメラ固定　光と風を再生中',1000)
@@ -310,6 +324,9 @@ function sync(){
  for(let [slider,label] of [['gustLevel','gustVal'],['breeze','breezeVal']]){
   $(slider).value=Math.round(opt.breeze*100);$(label).textContent=$(slider).value+'%';
  }
+ $('carpet').value=Math.round(opt.carpet*100);
+ $('carpet').disabled=!(floorMode()&1);
+ $('carpetVal').textContent=(floorMode()&1)?Math.round(opt.carpet*100)+'%':'—';
  $('leafFill').value=Math.round((fanMode()?fanLevel():opt.leafFill)*100);
  $('leafFill').disabled=!(fanMode()&2);
  $('fanLevel').textContent=fanMode()?Math.round(fanLevel()*100)+'%':'—';
@@ -323,7 +340,7 @@ function sync(){
  $('airGain').disabled=!airMode();$('airLevel').textContent=$('airGain').value+'%';
  $('wetGain').value=Math.round(opt.wetGain*100);
  $('wetGain').disabled=!wetMode();$('wetLevel').textContent=$('wetGain').value+'%';
- $('fanTime').textContent=$('treeTime').textContent=$('shoreTime').textContent=$('flowTime').textContent=$('airTime').textContent=$('wetTime').textContent=$('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
+ $('floorTime').textContent=$('fanTime').textContent=$('treeTime').textContent=$('shoreTime').textContent=$('flowTime').textContent=$('airTime').textContent=$('wetTime').textContent=$('fitTime').textContent=$('cabinTime').textContent=opt.freeze?'固定して再生':'固定して停止';
  $('windowGain').disabled=!(cabinMode()&2);
  $('windowGain').value=Math.round(opt.windowGain*100);
  $('windowVal').textContent=$('windowGain').value+'%';
@@ -331,17 +348,17 @@ function sync(){
  $('ageAmount').disabled=!opt.aging||!opt.pbr;
  $('ageAmount').value=Math.round(opt.patinaGain*100);
  $('ageVal').textContent=$('ageAmount').value+'%';
- $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
- const golden=study==='fans',woody=study==='tree',littoral=study==='shore',rivers=study==='falls',skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
+ $('swapFinish').hidden=(!opt.freeze&&(playing||(study!=='wind'&&study!=='cabin'&&study!=='fit'&&study!=='wet'&&study!=='falls'&&study!=='floor'&&study!=='fans'&&study!=='tree'&&study!=='shore'&&study!=='aerial')))||opt.compare||opt.indirect||!!walker||free||!!opt.inspect;
+ const floorStudy=study==='floor',golden=study==='fans',woody=study==='tree',littoral=study==='shore',rivers=study==='falls',skyStudy=study==='aerial',damp=study==='wet',fits=study==='fit',interior=study==='cabin',wind=study==='wind',canopy=study==='canopy',closeup=study==='close',lighting=study==='local',structures=study==='works',plants=study==='plants';
  $('localPower').value=Math.round(opt.power*100);$('localVal').textContent=$('localPower').value+'%';
- $('swapFinish').setAttribute('aria-label',golden?'樹冠を比較':woody?'幹と根を比較':littoral?'水際を比較':rivers?'滝と水面を比較':skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
- $('swapFinish').title=golden?'樹冠　PageUp':woody?'幹と根　End':littoral?'水際　Home':rivers?'滝と水面　F10':skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
- $('materialName').textContent=golden?fanLabels[fanModes.indexOf(fanMode())]:woody?treeLabels[treeModes.indexOf(arborMode())]:littoral?shoreLabels[cabinPresets.indexOf(fringeMode())]:rivers?fallLabels[fallModes.indexOf(fallsMode())]:skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
- press($('swapFinish'),golden?!!fanMode():woody?!!arborMode():littoral?!!fringeMode():rivers?!!fallsMode():skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
- const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='fans'&&type!=='tree'&&type!=='shore'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
+ $('swapFinish').setAttribute('aria-label',floorStudy?'落葉・倒木・林床を比較':golden?'樹冠を比較':woody?'幹と根を比較':littoral?'水際を比較':rivers?'滝と水面を比較':skyStudy?'空気遠近と光芒を比較':damp?'濡れ・反射・水滴を比較':fits?'座席と内装を比較':interior?'車内の光と影を比較':wind?'葉の細部・木漏れ日・風を比較':canopy?'葉の光と群生を比較':closeup?'表面と枝葉を比較':lighting?(opt.lightDebug?'完成画に戻る':'局所照明を切り替える'):structures?'構造物の形状を切り替える':plants?'植生の形状を切り替える':'経年変化を切り替える');
+ $('swapFinish').title=floorStudy?'林床　PageDown':golden?'樹冠　PageUp':woody?'幹と根　End':littoral?'水際　Home':rivers?'滝と水面　F10':skyStudy?'空気遠近と光芒　F9':damp?'濡れと反射　F8':fits?'内装　F7':interior?'車内の光と影　C':wind?'植生　F3':canopy?'葉の光と群生　F2':closeup?'表面と枝葉　Backspace':lighting?'局所照明　Enter':structures?'構造物　−':plants?'植生　[ / ]':'経年変化　/';
+ $('materialName').textContent=floorStudy?floorLabels[floorModes.indexOf(floorMode())]:golden?fanLabels[fanModes.indexOf(fanMode())]:woody?treeLabels[treeModes.indexOf(arborMode())]:littoral?shoreLabels[cabinPresets.indexOf(fringeMode())]:rivers?fallLabels[fallModes.indexOf(fallsMode())]:skyStudy?airLabels[cabinPresets.indexOf(airMode())]:damp?wetLabels[cabinPresets.indexOf(wetMode())]:fits?fitLabels[cabinPresets.indexOf(interiorMode())]:interior?cabinLabels[cabinPresets.indexOf(cabinMode())]:wind?windLabels[windPresets.indexOf(windMode())]:canopy?crownLabels[canopyMode()]:closeup?closeLabels[closeMode()]:lighting?(opt.lightDebug?'完成画に戻る':['従来の光','接触陰影','局所間接光','陰影＋間接光'][localMode()]):structures?(useWorks()?'メッシュ併用':'ボクセル'):plants?(opt.organic?'ハイブリッド':'ボクセル'):opt.pbr?(opt.aging?'経年変化':'元の材質'):'簡易材質';
+ press($('swapFinish'),floorStudy?!!floorMode():golden?!!fanMode():woody?!!arborMode():littoral?!!fringeMode():rivers?!!fallsMode():skyStudy?!!airMode():damp?!!wetMode():fits?!!interiorMode():interior?!!cabinMode():wind?!!windMode():canopy?!!canopyMode():closeup?!!closeMode():lighting?!!localMode():structures?useWorks():plants?opt.organic:opt.aging&&opt.pbr);
+ const viewId=(type,views)=>study!==type||free||walker||(!opt.freeze&&(playing||(type!=='wind'&&type!=='cabin'&&type!=='fit'&&type!=='wet'&&type!=='falls'&&type!=='floor'&&type!=='fans'&&type!=='tree'&&type!=='shore'&&type!=='aerial')))?-1:views.findIndex(([i,u,l])=>index===i&&progress===u&&opt.light===l);
  const plantId=viewId('plants',botanicViews),sampleId=viewId('materials',finishViews),workId=viewId('works',workViews);
  const stage=opt.tide?(opt.pbr?2:-1):+opt.pbr;
- for(let [id,n] of [['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
+ for(let [id,n] of [['floorMode',floorModes.indexOf(floorMode())],['floorShots',viewId('floor',floorShots)],['fanMode',fanModes.indexOf(fanMode())],['fanShots',viewId('fans',fanShots)],['treeMode',treeModes.indexOf(arborMode())],['treeShots',viewId('tree',treeShots)],['shoreMode',cabinPresets.indexOf(fringeMode())],['shoreShots',viewId('shore',shoreShots)],['fallMode',fallModes.indexOf(fallsMode())],['fallShots',viewId('falls',fallShots)],['airMode',cabinPresets.indexOf(airMode())],['airShots',viewId('aerial',airShots)],['wetMode',cabinPresets.indexOf(wetMode())],['wetShots',viewId('wet',wetShots)],['fitMode',cabinPresets.indexOf(interiorMode())],['fitShots',viewId('fit',fitShots)],['cabinMode',cabinPresets.indexOf(cabinMode())],['cabinShots',viewId('cabin',cabinShots)],['windMode',windPresets.indexOf(windMode())],['windShots',viewId('wind',windViews)],['crownMode',canopyMode()],['crownShots',viewId('canopy',crownViews)],['closeMode',closeMode()],['closeShots',viewId('close',closeViews)],['localMode',localMode()],['localShots',viewId('local',workViews)],['lightLayers',opt.lightDebug],['workMode',+useWorks()],['workShots',workId],['plantMode',+opt.organic],['plantShots',plantId],['aging',opt.pbr?+opt.aging:-1],['samples',sampleId],['edition',opt.dense?+opt.ruins:-1],['breaks',free||walker||!opt.ruins||!opt.dense||skies[index-16]!==opt.light?-1:index-28],['forest',free||walker||!opt.grove||!opt.dense||skies[index-16]!==opt.light?-1:index-22],['skyMode',+opt.sky],['skyscapes',free||walker||skies[index-16]!==opt.light?-1:index-16],['picks',free||walker?-1:index-12],['stages',opt.inspect?-1:stage],['finishes',+opt.pbr],['lights',opt.light],['qualities',opt.quality],['jump',free||walker?-1:index],['passes',opt.indirect?2:+opt.gi],['spawns',walker?walker.id:-1]]){
  Array.from($(id).children).forEach((e,i)=>press(e,i==n))
  }
  Array.from($('segments').children).forEach((e,i)=>{e.classList.toggle('chosen',i===index);e.lastChild.style.transform='scaleX(0)'})
@@ -461,6 +478,16 @@ function makeControls(){
  $('ageAmount').oninput=e=>{opt.patinaGain=+e.target.value*.01;history=0;$('ageVal').textContent=e.target.value+'%'};
  ['ボクセル','ハイブリッド'].forEach((label,i)=>button('plantMode',label,()=>setOrganic(i)));
  ['ボクセル','メッシュ併用'].forEach((label,i)=>button('workMode',label,()=>setWorks(i)));
+ floorModes.forEach((m,i)=>button('floorMode',floorLabels[i],()=>setFloor(m)));
+ button('floorMode','固定して再生',()=>{study='floor';cabinTime()}).id='floorTime';
+ $('carpet').oninput=e=>{opt.carpet=+e.target.value*.01;history=0;sync()};
+ for(const [i,u,l,name] of floorShots)button('floorShots','<small>'+(i+1)+'</small>'+name,()=>{
+  const mode=study==='floor'&&arborMode()?opt.litter:lastFloor;
+  Object.assign(opt,{fringe:7,falls:7,aerial:7,moisture:7,interior:7,cabin:7,volume:true,foam:true,refraction:true,
+   foliage:7,colonies:true,leafLight:true,trained:true,organic:true,grove:true,ruins:true,wind:true,pbr:true});
+  setFloor(mode);setSky(true);setLight(l,true);opt.freeze=true;resumeAfterFreeze=true;
+  select(i,u,false);panel(false)
+ });
  fanModes.forEach((m,i)=>button('fanMode',fanLabels[i],()=>setFans(m)));
  button('fanMode','固定して再生',()=>{study='fans';cabinTime()}).id='fanTime';
  $('leafFill').oninput=e=>{opt.leafFill=+e.target.value*.01;history=0;sync()};
@@ -555,7 +582,7 @@ function makeControls(){
    select(i,u,false);resumeAfterFreeze=true;panel(false)
   })
  }
- control($('swapFinish'),()=>study==='fans'?toggleFans():study==='tree'?toggleTree():study==='shore'?toggleShore():study==='falls'?toggleFalls():study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
+ control($('swapFinish'),()=>study==='floor'?toggleFloor():study==='fans'?toggleFans():study==='tree'?toggleTree():study==='shore'?toggleShore():study==='falls'?toggleFalls():study==='aerial'?toggleAerial():study==='wet'?toggleWet():study==='fit'?toggleFit():study==='cabin'?toggleCabin():study==='wind'?toggleWind():study==='canopy'?toggleCanopy():study==='close'?toggleClose():study==='local'?toggleLocal():study==='works'?setWorks(!useWorks()):study==='plants'?setOrganic(!opt.organic):setAging(!(opt.aging&&opt.pbr)));
  control($('holdStudy'),freeze);
  control($('frame23'),()=>{
   setGrove(true);setSky(true);setLight(0,true);
@@ -640,7 +667,7 @@ function bindInput(){
  if(e.key==='['||e.key===']'||e.code==='BracketLeft'||e.code==='BracketRight'){
   setOrganic(e.key==='['||e.key===']'?e.key===']':e.code==='BracketRight',true);e.preventDefault();return
  }
- const fn={PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
+ const fn={PageDown:toggleFloor,PageUp:toggleFans,End:toggleTree,Home:toggleShore,F10:toggleFalls,F9:toggleAerial,F8:toggleWet,F7:toggleFit,KeyC:toggleCabin,F3:toggleWind,F4:(study==='floor'||study==='fans'||study==='tree'||study==='shore'||study==='falls'||study==='aerial'||study==='wet'||study==='fit'||study==='cabin')&&!walker&&!free?cabinTime:holdWind,F2:toggleCanopy,Backspace:toggleClose,Enter:toggleLocal,Minus:()=>setWorks(!useWorks(),true),Slash:()=>setAging(!(opt.aging&&opt.pbr),true),Period:()=>setRuins(!(opt.ruins&&opt.dense),true),Comma:()=>setGrove(!(opt.dense&&opt.grove),true),KeyY:()=>{setSky(!opt.sky);notify(opt.sky?'立体雲と霧':'従来の空',1100)},KeyO:()=>{setTide(!opt.tide);notify(opt.tide?'水路　ON':'水路　OFF',1000)},KeyN:()=>{setSurface(!opt.pbr);notify(opt.pbr?'PBR　ON':'PBR　OFF',1000)},KeyU:()=>{debugSurface((opt.inspect+1)%$('mask').options.length);notify($('mask').selectedOptions[0].textContent,1100)},KeyX:toggleWalk,KeyJ:toggleGI,KeyK:()=>choosePass(opt.indirect?1:2,true),KeyV:switchDensity,KeyB:compare,KeyT:freeze,KeyH:toggleHidden,KeyG:()=>panel($('panel').hidden),KeyL:()=>setLight(opt.light+1),KeyF:fullscreen,KeyM:pressSound,Space:toggleRun,KeyP:()=>photograph(e.shiftKey),ArrowLeft:()=>select(index-1),ArrowRight:()=>select(index+1),KeyR:()=>select(index,0),KeyI:()=>{opt.stats=!opt.stats;sync()}}[e.code];
  if(fn){e.preventDefault();fn()}
  });
  addEventListener('keyup',e=>keys.delete(e.code));
@@ -716,7 +743,7 @@ function show(i=0,t=0,n=1,light=0,u=0){
 }
 function init(){
  makeCity();plantCity();rebuildCity();buildSolids();initGPU();
- window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
+ window.demo={show,render,resize,opt,shots,pose,shot,stats:()=>({floor:{...understory.stats,mode:floorMode(),visible:understory.visible,calls:understory.calls},fans:{...fans.stats,mode:fanMode(),visible:fans.visible,calls:fans.calls,projections:fans.projections},tree:{...timber.stats,mode:arborMode(),draws:timber.draws,visible:timber.visible},shore:{mode:fringeMode(),triangles:shoreScene.visible,objects:shoreScene.floats,stamps:shoreScene.stamps},falls:{mode:fallsMode(),draws:spillway.draws,triangles:spillway.triangles,drops:spillway.drops},aerial:{mode:aerial.mode,car:aerial.car,motes:aerial.motes,falls:aerial.falls,spray:aerial.spray},moisture:{mode:wetMode(),resolve:wetGlass.active,reflection:wetGlass.mirrored,car:wetGlass.car},interior:{...interiorMesh.stats,mode:interiorMode(),draws:interiorMesh.calls,visible:interiorMesh.triangles},cabin:cabinMode(),canopy:{...canopyStats,mode:canopyMode(),features:windMode()},pocket:{...pocketStats,mode:localMode(),debug:opt.lightDebug},works:{...works.stats,active:useWorks(),draws:works.calls,drawn:works.triangles},ivyVisible,ivyPasses,closeMode:closeMode(),organic:opt.organic,aging:opt.pbr&&opt.aging,patinaGain:opt.patinaGain,ruins:opt.dense&&opt.ruins,structure:{...stats80},grove:opt.dense&&opt.grove,growthCount,count:worldCount(),submitted,drawnFine,calls,towers,trees,rendered,ready,index,frameNo,playing,free,progress,W,H,fp,gi:opt.gi,indirect:opt.indirect,tide:opt.tide,pbr:opt.pbr,waterClock,openPixels,sky:opt.sky,cast:opt.cast,veil:opt.veil,thunder:opt.thunder,cloudKey,runner:walker&&{id:walker.id,pos:[walker.x,walker.y,walker.z],grounded:walker.grounded,speed:Math.hypot(walker.vx,walker.vz)},eye:previous?.eye,glError:G.getError()})};
  if(manual){opt.quality=+(params.get('q')||1);opt.contact=opt.quality>0;resize(innerWidth,innerHeight);return}
  index=(clamp((Number(params.get('view'))||23)|0,1,paths.length)-1);
  opt.light=params.has('light')?clamp(Number(params.get('light'))|0,0,4):skies[index-16]||0;
