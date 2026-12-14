@@ -220,7 +220,10 @@ function marshStem(x,y,z,h,kind){
   flex=clamp(Math.round(((p[1]+q[1])*.5-y)*80),0,255);
   twig(p,q,w,c,GRASS,k)
  }
+ if(typeof registerPlant==='function')registerPlant(base,tip,kind,false);
+ meadowMark=kind>=2?32:64;
  stalk(base,tip,th,stem,2);
+ meadowMark=64;
  for(let j=0;j<4;j++){
   let k=j*2.39+rot,f=range(.11,.46),p=mix3(base,tip,f),e=range(.099,.24)*h;
   let u=add(p,[cos(k)*e,range(.19,.44)*h,sin(k)*e]);
@@ -237,6 +240,7 @@ function marshStem(x,y,z,h,kind){
    p=q
   }
  }else if(kind===2||kind===3){
+  meadowMark=32;
   let c=kind===2?pick([0xff6918,0xff5117,0xffb821]):pick([0xfff7df,0xfff9d9,0xffd1ba]);
   let r=range(.054,.084);
   for(let j=0;j<7;j++){
@@ -245,7 +249,7 @@ function marshStem(x,y,z,h,kind){
   }
   stalk(tip,add(tip,[0,.046,0]),.073,0xffad27,2)
  }
- flex=0
+ flex=0;meadowMark=0
 }
 function meadows(){
  for(let i=0;i<1650;i++){

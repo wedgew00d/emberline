@@ -1,5 +1,5 @@
 // Detail layers have their own random stream. Changing a prop must never move an old tree.
-let furnishing=-1;
+let furnishing=-1,meadowMark=0;
 let flex=0,growing=false,growthCount=0,adding=false,carProxy=false,proxyCount=0,fineSeed=299713,fineCount=0,grade=-1;
 const radii=[570,139,65,30,14];
 const craft=new Map(),detailHistogram=[0,0,0,0,0],measure={cells:0,runs:0};
@@ -14,6 +14,11 @@ function layer(g,fn){let old=grade;grade=g;fn();grade=old}
 // Keep short pages in sparse cells and concatenate by layer only at GPU upload.
 function packDetail(x,y,z,w,h,d,c,m,axes){
  const scale=Math.max(w,h,d),g=grade<0?(scale>=2.1?1:scale>=.46?2:scale>=.125?3:4):grade;
+ // Only omit fine urban decoration after all procedural decisions. Keep the
+ // coach, the occupied platform, structure, collision and plant anchors intact.
+ if(bootProfile.lite && g>=2 && !growing && !meshProxy && !carProxy && furnishing<0 &&
+    !(abs(x)<23 && z>58 && z<74) && m!==REED && m!==24 &&
+    (g>=3 || y>24 || abs(x)>32 || z< -85 || z>81))return;
  const l=[48,32,20,12,8][g],key=((floor(x/l)+1024)*2048+floor(z/l)+1024)*2048+floor(y/l)+g*1e10+(growing?1e11:0)+edition*3e11;
  let cell=craft.get(key);
  if(!cell){
@@ -37,6 +42,7 @@ function packDetail(x,y,z,w,h,d,c,m,axes){
  }
  let t=i*4+30;page.u[t]=c>>16;page.u[t+1]=c>>8;page.u[t+2]=c;page.u[t+3]=m+128;page.u[t+4]=g?radii[g]:0;page.u[t+5]=flex;
  if(furnishing>=0)(page.fittings??=[]).push(t+3,furnishing);
+ if(meadowMark)(page.flora??=[]).push(t+3,meadowMark);
  if(meshProxy)(page.mesh??=[]).push(t+3);
  page.used+=9;cell.n++;fineCount++;detailHistogram[g]++
 }

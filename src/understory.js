@@ -139,7 +139,7 @@ function smallGarden(mesh,r,stats,tufts){
   }
   // Thin irregular fans break the rim of a cushion at grazing angles.
   // Own random stream and near-only batch for standard and high quality.
-  if(tufts){
+  if(tufts&&!bootProfile.lite){
    const rnd=bankRng(52591+stats.moss),N=dense?22:5;
    for(let j=0;j<N;j++){
     const a=rnd(0,TAU),t=rnd(.38,.96),start=site(a,t);

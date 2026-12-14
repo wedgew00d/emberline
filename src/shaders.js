@@ -22,7 +22,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float newFloor,newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newMeadow,newFloor,newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -63,6 +63,14 @@ void main(){
  #endif
  vec3 a=ax*scale,b=bx*scale,c=cx*scale;
  vec4 ink=vec4(pigment.rgb,pigment.w-(fine?128./255.:0.));
+ // Grass (19/24) has no work-mesh proxies. The offsets label a whole
+ // inflorescence or its surrounding leaves, including inside the depth pass.
+ int plant=int(ink.w*255.+.5);
+ if(fine&&(plant==51||plant==56||plant==83||plant==88)){
+  bool blossom=plant<64;
+  if((int(newMeadow)&(blossom?1:2))!=0){gl_Position=vec4(2.,2.,2.,1.);return;}
+  ink.w=float(plant-(blossom?32:64))/255.;
+ }
  // Leave small player-generated splashes intact.
  if(newFalls>.5&&(abs(ink.w*255.-7.)<.1||(abs(ink.w*255.-8.)<.1&&length(a)>.19))){
   gl_Position=vec4(2.,2.,2.,1.);return;
@@ -182,7 +190,7 @@ void main(){
  // three bits of the ID lane. Tangent signs also handle reversed instances.
  float dy=abs(tangentX.y)>abs(tangentY.y)?
   (.5-sign(tangentX.y)*sideUV.x)*sideSize.x:(.5-sign(tangentY.y)*sideUV.y)*sideSize.y;
- float catchment=(1.-abs(N.y))*exp2(-1.03*max(0.,dy));
+ float catchment=m==26?0.:(1.-abs(N.y))*exp2(-1.03*max(0.,dy));
  // Mark narrow steel separately so cables keep their dark protective skin.
  int kind=(m==1&&min(sideSize.x,sideSize.y)<.115)?27:m;
  color=vec4(mat.rgb,(float(kind)+32.*floor(.5+7.*catchment))/255.);
@@ -406,12 +414,12 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  vec3 g=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
  float w=gridEdge(vec3(g.x,max(g.y,.12),g.z));
  if(w<=0.)return vec3(0.);
- vec3 city=gather(cityFlux,g,1./vec3(160.,96.,160.),n);
+ vec3 city=gather(cityFlux,g,1./vec3(textureSize(cityFlux,0)),n);
  vec3 closeUv=(p-vec3(-32.,5.,-66.))/vec3(96.,24.,56.);
  float local=gridEdge(closeUv);
  #ifndef MIRROR
  if(local>0.){
-  vec3 tight=gather(railFlux,closeUv,1./vec3(192.,48.,112.),n);
+  vec3 tight=gather(railFlux,closeUv,1./vec3(textureSize(railFlux,0)),n);
   city=city*(1.-local*.4)+tight*local*.82;
  }
  #endif
@@ -419,7 +427,7 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  float side=.25+.75*sat(.71-n.y);
  if(p.y<21.&&side>.28){
   vec2 q=p.xz+n.xz*(1.9+.32*p.y);
-  vec3 bank=textureLod(cityFlux,vec3((q.x+160.)/320.,.5/96.,(q.y+228.)/320.),.45).rgb*4.;
+  vec3 bank=textureLod(cityFlux,vec3((q.x+160.)/320.,.5/float(textureSize(cityFlux,0).y),(q.y+228.)/320.),.45).rgb*4.;
   float canal=smoothstep(.028,.145,bank.g)*smoothstep(-.035,.019,bank.b-bank.r*.37);
   vec2 st=vec2(p.x*.39+p.z*.34,p.y*.59-p.z*.11+p.x*.12);
   vec2 ripple=texture(noiseMap,(st*1.73+tm*vec2(.38,-.24))/512.).rg;
@@ -434,11 +442,12 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+localCode+canopyCode+cabinCode+surfaceCode+fanLighting+treeLighting+`
+`+localCode+canopyCode+cabinCode+surfaceCode+fanLighting+meadowLighting+treeLighting+`
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
+ if(mat==26&&sill>.06)return meadowLight(p,n,al,rd,sill,edge);
  if(mat==22&&fanState.x>.5)return amberLight(p,n,al,rd,z,sill,edge);
  if(mat==21&&sill>.06)return treeLight(p,n,al,rd,z,sill,edge);
  if(mat==21)return wrackLight(p,n,al,rd,edge);
@@ -619,7 +628,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
    low+=ambient*vec3(.72,.55,.38)*(.33+.56*sat(n.y+.24));
    if(p.y<5.&&p.y>0.&&tideOn>.5){
     vec2 bank=p.xz+n.xz*(1.34+p.y*.33);
-    vec3 st=vec3((bank.x+160.)/320.,.5/96.,(bank.y+228.)/320.);
+    vec3 st=vec3((bank.x+160.)/320.,.5/float(textureSize(cityFlux,0).y),(bank.y+228.)/320.);
     vec3 pool=textureLod(cityFlux,st,.33).rgb*4.;
     float wet=smoothstep(.058,.169,pool.g)*smoothstep(.018,.083,pool.b-pool.r*.55);
     float caust=caustic(bank+p.y*.74,tm,p.y*.51)*causticOn;
@@ -811,7 +820,7 @@ vec3 water(vec3 p,vec3 rd,float t,float depth){
  vec3 col=deep*(ambient*.83+solar*(.043+sh*nl*.38));
  if(giGain>0.){
   vec3 loc=(p+vec3(160.,2.,228.))/vec3(320.,192.,320.);
-  vec3 reflected=cone(cityFlux,loc,normalize(r+vec3(0.,.35,0.)),1./vec3(160.,96.,160.));
+  vec3 reflected=cone(cityFlux,loc,normalize(r+vec3(0.,.35,0.)),1./vec3(textureSize(cityFlux,0)));
   vec3 added=deep*reflected*giGain*gridEdge(vec3(loc.x,.42,loc.z));
   if(giOnly>.5)return added*2.6;
   col+=added;

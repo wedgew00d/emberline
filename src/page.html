@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.24.0</title>
+<title>EMBERLINE　水没線　v0.25.0</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -144,11 +144,68 @@ body.locked .screen *{pointer-events:none!important}
 @media(max-width:360px){:is(#skyscapes,#forest,#breaks,#samples,#plantShots,#workShots,#localShots,#windShots,#crownShots,#closeShots) button,#picks button{gap:3px;padding:4px;font-size:11px}}
 @media(max-width:680px){#segments{gap:4px}}
 #mask{color:var(--ember);border:1px solid #dee5ed33;background:#101e22;padding:5px 8px;border-radius:6px;font:12px system-ui}
+#launch{position:fixed;inset:0;isolation:isolate;background:#0c1718;z-index:20;overflow:auto;padding:clamp(30px,8vh,96px) 7vw;display:flex;flex-direction:column;justify-content:space-between;gap:32px}
+#launch:before{content:"";position:fixed;inset:0;background:linear-gradient(0deg,#030f12ee,transparent 45%),linear-gradient(90deg,#031216f7,#031216a8 35%,#03121611 76%);z-index:-1}
+#plate{position:fixed;inset:0;z-index:-2;object-fit:cover;width:100%;height:100%}
+#railmark,#edition{display:flex;align-items:center;gap:15px;letter-spacing:.22em;font-size:11px;font-weight:600}
+#railmark svg{width:32px;height:32px;color:var(--ember)}
+#railmark span{border-left:1px solid #ffffff6b;padding-left:16px;color:#ffede0}
+#edition{color:var(--ember);text-transform:uppercase}
+#edition:before{content:'';width:38px;height:1px;background:currentColor}
+#launch h1{font:400 clamp(37px,6.9vw,120px)/1.1 Arial,sans-serif;letter-spacing:.095em;margin:.18em 0 .12em}
+#launch p{color:#e0e5db;font-size:clamp(13px,1.2vw,18px);letter-spacing:.17em;margin:0}
+#launch footer{position:static;display:flex;align-items:end;gap:22px;justify-content:space-between;flex-wrap:wrap}
+#launch footer button{letter-spacing:.08em;font-size:14px;font-weight:600}
+#launch #lite,#launch #standard{min-height:52px;width:clamp(154px,17vw,228px);border-radius:3px}
+#lite{background:#ffc080;color:#182324}
+#lite:hover,#lite:focus-visible{background:#ffdaab}
+#standard{background:#0c1a1cb8;border:1px solid #e5dfcd91;margin-left:10px}
+#standard:hover,#standard:focus-visible{background:#304341}
+#launch small{display:block;color:#d2d8d1;margin-top:12px;letter-spacing:.055em;max-width:36em;line-height:1.7}
+#launch nav{display:flex;gap:12px;align-items:flex-end}
+#launch nav button{width:clamp(88px,9.4vw,175px);padding:0;border-radius:2px;display:grid;gap:7px;justify-content:stretch;color:#d3d6d2;font-size:11px;font-weight:400;text-align:left}
+#launch nav img{width:100%;aspect-ratio:1.9;object-fit:cover;opacity:.68;border:1px solid #ffffff55}
+#launch nav button:is([aria-pressed=true],:hover) img{opacity:1;border-color:var(--ember)}
+#launch nav button[aria-pressed=true]{color:var(--ember)}
+#qualities button:disabled{opacity:.4;cursor:default}
+#loadbar{display:block;height:3px;background:#354b4e;width:min(340px,75vw);margin:24px auto}
+#loadbar i{display:block;background:var(--ember);height:100%;transition:width .25s}
+#boot div:after{display:none}
+@media(max-width:900px){
+ #launch footer{flex-direction:column-reverse;align-items:flex-start}
+ #launch nav button{width:min(26vw,135px)}
+ #launch #standard,#launch #lite{width:min(40vw,200px);font-size:13px}
+ #launch:before{background:linear-gradient(0deg,#041213fa 0%,#041213cc 29%,#04121311 88%),linear-gradient(90deg,#031216a1,transparent)}
+}
+@media(max-height:515px){
+ #launch{padding:18px 5vw;gap:18px}
+ #launch footer{flex-direction:row;align-items:end;gap:10px}
+ #launch nav button{width:10vw;font-size:10px}
+ #launch #standard,#launch #lite{min-height:42px;width:21vw}
+ #launch small{max-width:46vw;font-size:10px;margin-top:5px}
+ #launch h1{font-size:8vw}
+}
 </style>
 </head>
 <body class="loading">
 <canvas id="scene" aria-label="水没した廃墟都市のリアルタイム3Dビュー" tabindex="0"></canvas>
-<div id="boot"><div><b>EMBERLINE</b><em id="status">水没線　都市を生成中</em></div></div>
+<section id="launch" aria-label="起動設定">
+<img alt="" id="plate">
+<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.25.0</span></div>
+<div><div id="edition">Field Study &nbsp; / &nbsp; 25</div>
+<h1>EMBERLINE</h1><p>廃線に咲く花</p></div>
+<footer>
+<div><button id="lite">軽量で始める　→</button><button id="standard">標準で始める</button>
+<small id="notice" role="status">軽量は遠景と影を簡略化します。メモリが気になる場合はこちらを。</small>
+<noscript>ブラウザで HTML を開き、JavaScript を有効にしてください。</noscript></div>
+<nav aria-label="開始地点">
+<button data-view="69" aria-pressed="true"><img src="PLATE_1" alt="">光の停車場</button>
+<button data-view="68"><img src="PLATE_0" alt="">朱の花冠</button>
+<button data-view="71"><img src="PLATE_3" alt="">浅瀬の花島</button>
+</nav>
+</footer>
+</section>
+<div id="boot"><div><b>EMBERLINE</b><em id="status" role="status">水没線　都市を生成中</em><span id="loadbar"><i style="width:0%"></i></span></div></div>
 <div class="screen"><div class="overlay">
 <header>
 <div class="brand"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>
@@ -180,6 +237,12 @@ body.locked .screen *{pointer-events:none!important}
 <div id="stats" hidden></div><div id="msg" role="status" hidden></div>
 <aside id="panel" hidden aria-label="ビューと描画設定">
 <div class="line"><h2>ビューと描画設定</h2><button id="close" aria-label="閉じる"></button></div>
+<div class="line"><span id="profile"></span><button id="toStart">起動画面へ</button></div>
+<h3>草花の花弁・葉身・群生</h3>
+<div class="selects" id="meadowShots"></div>
+<div class="selects" id="meadowMode"></div>
+<div class="line"><label for="bloomFill">群生の密度</label><input id="bloomFill" type="range" min="0" max="150" step="5" value="100"><output id="bloomVal">100%</output></div>
+<p class="desc">Insert で v0.24 の草花と比較。F4 で視点を固定して風を再生・停止します。</p>
 <h3>落葉の堆積・倒木・林床</h3>
 <div class="selects" id="floorShots"></div>
 <div class="selects" id="floorMode"></div>
@@ -305,14 +368,15 @@ body.locked .screen *{pointer-events:none!important}
 <h3>巡回カメラ</h3><div class="selects" id="jump"></div>
 
 <h3>画質</h3><div class="selects" id="qualities"></div>
+<p class="desc" id="qualityNote" hidden>軽量起動中です。標準・最高画質はパネル上部の「起動画面へ」から標準で起動すると選べます。</p>
 <div class="line"><label for="exposure">露出補正</label><input type="range" id="exposure" min="-1.5" max="1.5" step=".1" value="0"><span id="ev">0.0</span></div>
 <div id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.24.0</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.25.0</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
-window.addEventListener("error",function(e){document.body.classList.add('loading');document.getElementById("status").textContent=e.message||"再読み込みしてください";});
+
 /*MAIN*/
 </script>
 </body></html>

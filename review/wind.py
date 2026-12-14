@@ -1,4 +1,4 @@
-"""Record three forest floor WebGL takes and the demo's procedural environmental audio."""
+"""Record three meadow WebGL takes and the demo's procedural environmental audio."""
 import argparse
 import base64
 from pathlib import Path
@@ -17,7 +17,7 @@ COUNT = TAKE * 3
 
 def capture(page, dest):
     page.goto((ROOT / 'index.html').as_uri() + '?test&q=0')
-    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,litter:7,crown:7,arbor:7,fringe:7,falls:7,aerial:7})")
+    page.evaluate("Object.assign(opt,{light:4,taa:true,reflections:true,meadow:7,litter:7,crown:7,arbor:7,fringe:7,falls:7,aerial:7})")
     for i in range(COUNT):
         shot, j = divmod(i, TAKE)
         png = page.evaluate("""([id,j,fps,n])=>{
@@ -26,7 +26,7 @@ def capture(page, dest):
           shot(id,progress,1.27+j/fps);
           if(G.getError()!==G.NO_ERROR)throw Error('WebGL capture');
           return canvas.toDataURL().split(',')[1]
-        }""", [[62,63,65][shot],j,RATE,TAKE])
+        }""", [[67,69,70][shot],j,RATE,TAKE])
         (dest / f'flow-{i:03d}.png').write_bytes(base64.b64decode(png))
         print(f'Frame {i + 1}/{COUNT}', flush=True)
 
@@ -39,7 +39,7 @@ def soundtrack(page):
       Object.assign(opt,{breeze:1.1,light:4,wind:true,freeze:false});
       sound.master.gain.setValueAtTime(.00001,0);
       sound.master.gain.linearRampToValueAtTime(.77,.21);
-      for(let i=0;i<count;i++)sound.refresh(pose([62,63,65][Math.floor(i/take)],.22+.56*(i%take)/(take-1),16/9)[0],1.27+(i%take)/rate,i/rate);
+      for(let i=0;i<count;i++)sound.refresh(pose([67,69,70][Math.floor(i/take)],.22+.56*(i%take)/(take-1),16/9)[0],1.27+(i%take)/rate,i/rate);
       const audio=await ac.startRendering(),raw=new Int16Array(audio.length*2);
       for(let c=0;c<2;c++){
        const channel=audio.getChannelData(c);
@@ -85,7 +85,7 @@ def make_clip(folder, reuse, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reuse', type=Path, help='Directory with all 36 captured flow-NNN.png files')
-    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Floor-v0240.mp4')
+    parser.add_argument('--out', type=Path, default=ROOT/'output/Emberline-Meadow-v0250.mp4')
     args = parser.parse_args()
     if args.reuse:
         for i in range(COUNT):

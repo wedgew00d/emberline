@@ -64,7 +64,9 @@ function fillGrids(volumes){
  }
 }
 function prepareLightFields(){
- fields.push(lightGrid(160,96,160,2,[-160,-2,-228]),lightGrid(192,48,112,.5,[-32,5,-66]));
+ const step=bootProfile.lite?2:1;
+ fields.push(lightGrid(160/step,96/step,160/step,2*step,[-160,-2,-228]),
+             lightGrid(192/step,48/step,112/step,.5*step,[-32,5,-66]));
  fillGrids(fields);
  for(let g of fields){
   g.tex=G.createTexture();let t=G.TEXTURE_3D;G.bindTexture(t,g.tex);

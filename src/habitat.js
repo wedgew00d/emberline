@@ -45,6 +45,7 @@ function vine(x,y,z,h,w,c){
 const straw=[0xe6bb6a,0xf6cf7e,0xd38f39,0xe4b85a,0xdabc7a],grass=[0x728e36,0x54743e,0x8c9c35,0x99b346,0xc4b949,0x477343];
 function tuft(x,y,z,size,kind=0){
  let col=pick(grass),n=kind?7:5;
+ meadowMark=64;
  layer(size>.72?3:4,()=>{
   for(let j=0;j<n;j++){
    let a=j*2.397+x,dx=cos(a),dz=sin(a),h=size*range(.31,.92),r=range(.12,.57)*size;
@@ -52,8 +53,13 @@ function tuft(x,y,z,size,kind=0){
    beam(p,q,.026,.033,tint(col,.74),REED);
    beam(q,top,.022,.027,tint(col,range(.9,1.29)),REED);
   }
-  if(!kind)return;
+  if(!kind){
+   if(typeof registerPlant==='function')registerPlant([x,y,z],[x,y+size,z],0,true);
+   return
+  }
   let u=x+range(-.21,.21),v=z+range(-.14,.14),H=y+size*range(.97,1.33);
+  if(typeof registerPlant==='function')registerPlant([x,y,z],[u,H,v],kind,true);
+  if(kind>=2)meadowMark=32;
   beam([x,y-.025,z],[u,H,v],.02,.021,col,REED);
   if(kind===1){
    let c=pick(straw);
@@ -68,6 +74,7 @@ function tuft(x,y,z,size,kind=0){
    box(u,H+.023,v,.076,.056,.071,kind===2?0x8c4116:0xffaf0c,REED)
   }
  })
+ meadowMark=0
 }
 const platformTiles=new Set();
 function platform(){

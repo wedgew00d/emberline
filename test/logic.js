@@ -26,7 +26,7 @@ const digest=crypto.createHash('sha256').update(Buffer.concat(baseline.sort(Buff
 assert.equal(digest,'80f5d855ec2ab8642662ee06ad9ae4cf7c61d80a2ac2155ab212ca7ba816f556');
 baseline.length=0;
 console.log({count,towers,trees,cells:bins.size,bounds});
-assert.equal(paths.length,67);
+assert.equal(paths.length,72);
 assert.equal(seed,13351254);
 assert.equal(proxyCount,478);
 assert.equal(fineCount,1834907);

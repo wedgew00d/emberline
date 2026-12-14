@@ -16,7 +16,7 @@ function canopyTile(w,h){
    for(let sign of [-1,1])branch(bx,by,a+sign*(.24+.73*rand()),L*(.52+.32*rand()),n-1);
    if(n<4&&rand()<.47)branch(bx,by,a-.19,L*.8,n-1)
   }else{
-   for(let j=0;j<17;j++){
+   for(let j=0;j<(bootProfile.lite?9:17);j++){
     const angle=rand()*TAU,d=rand()*L*1.51;
     c.beginPath();c.ellipse(bx+cos(angle)*d,by+sin(angle)*d,2+rand()*2,3+rand()*6,angle+.76,0,TAU);
     c.fillStyle=rand()<.12?'#96aa53':rand()<.45?'#364c36':'#122925';c.fill()
@@ -26,8 +26,8 @@ function canopyTile(w,h){
  const initial=state;
  for(let k=-1;k<=1;k++){
   state=initial;c.setTransform(1,0,0,1,k*w,0);
-  for(let j=0;j<4;j++)branch(j*138,20,1.7+rand()*.34,105+rand()*56,6);
-  branch(w*.8,h-5,-1.15,125,6)
+  for(let j=0;j<4;j++)branch(j*138,20,1.7+rand()*.34,105+rand()*56,bootProfile.lite?4:6);
+  branch(w*.8,h-5,-1.15,125,bootProfile.lite?4:6)
  }
  return new Uint8Array(c.getImageData(0,0,w,h).data.buffer)
 }

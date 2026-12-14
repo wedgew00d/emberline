@@ -1,13 +1,19 @@
-const $=s=>document.getElementById(s),canvas=$("scene"),gl=canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false,powerPreference:"high-performance",preserveDrawingBuffer:false});
+const $=s=>document.getElementById(s),canvas=$("scene");
+let gl,G,fp,hdr,T,D;
+function openGL(){
+ gl=G=canvas.getContext('webgl2',{antialias:false,alpha:false,depth:false,stencil:false,
+  powerPreference:bootProfile.lite?'default':'high-performance',preserveDrawingBuffer:false});
+ if(!G)throw Error('WebGL 2 を開始できません。別のタブを閉じ、ハードウェア アクセラレーションを確認してください。');
+ fp=!!G.getExtension("EXT_color_buffer_float");hdr=fp?G.RGBA16F:G.RGBA8;
+ T=G.TEXTURE_2D;D=G.DEPTH_COMPONENT24
+}
 const params=new URLSearchParams(location.search),manual=params.has('test'),mobile=matchMedia('(pointer:coarse)').matches;
-if(!gl)throw Error("WebGL 2 が必要です。ハードウェア アクセラレーションを有効にして開いてください。");
-const G=gl,fp=!!G.getExtension("EXT_color_buffer_float"),hdr=fp?G.RGBA16F:G.RGBA8;
 const newGarden=!['v0130','v0120','original'].some(k=>params.has(k));
-const drawData=[],opt={litter:params.has('v0230')?0:7,carpet:1,crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
+const drawData=[],opt={meadow:params.has("v0240")?0:7,bloomFill:1,litter:params.has('v0230')?0:7,carpet:1,crown:params.has('v0220')||params.has('v0210')?0:7,leafFill:1,arbor:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','v0210','voxel','blocks'].some(k=>params.has(k))?7:0,epiphytes:1,fringe:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','v0200','voxel','blocks'].some(k=>params.has(k))?7:0,wrack:1,falls:newGarden&&!['v0140','v0150','v0160','v0170','v0180','v0190','voxel','blocks'].some(k=>params.has(k))?7:0,discharge:1,aerial:newGarden&&!['v0140','v0150','v0160','v0170','v0180','voxel','blocks'].some(k=>params.has(k))?7:0,airGain:1,moisture:newGarden&&!['v0140','v0150','v0160','v0170','voxel','blocks'].some(k=>params.has(k))?7:0,wetGain:1,interior:newGarden&&!['v0140','v0150','v0160','voxel','blocks'].some(k=>params.has(k))?7:0,cabin:newGarden&&!params.has('v0140')&&!params.has('v0150')?7:0,windowGain:1,foliage:newGarden&&!params.has('v0140')?7:0,colonies:newGarden,leafLight:newGarden,micro:!params.has('v0120')&&!params.has('original')&&!params.has('smooth'),trained:!params.has('v0120')&&!params.has('original')&&!params.has('scatter'),lightDebug:0,local:!params.has('classic')&&!params.has('original'),crevice:true,spill:true,power:1,formed:!params.has('blocks')&&!params.has('original')&&!params.has('voxel'),organic:!params.has('voxel')&&!params.has('original'),aging:!params.has('original')&&params.get('aging')!=='0',patinaGain:1,ruins:!params.has('original'),grove:!params.has('bare'),fall:true,lichen:true,breeze:1,sky:!params.has('clearair'),cast:true,cover:0,veil:1,drift:1,shift:0,anchor:0,stormStart:0,thunder:params.has('thunder'),tide:!params.has('calm'),foam:true,caustics:true,refraction:true,waveGain:1,pbr:!params.has('flat'),inspect:0,dampness:0,gi:!params.has('nogi'),gain:1,indirect:false,dense:!params.has('legacy'),amb:1,volume:1,reflections:1,bloom:1,taa:1,exposure:1,light:0,quality:mobile?0:1,adaptive:true};
 let botany,geo,shadow,lit,atmos,finish,combine,blur,display,noiseTex,giTex=[],staticVAO,dynVAO,dynBuf;
 let meshShadows=false;
 let target={},allocation=[],cascades=[],W=0,H=0,shadowKey="",rendered=0,history=0,previous=null,frameNo=0,globalTime=0;
-const T=G.TEXTURE_2D,D=G.DEPTH_COMPONENT24;
+
 function tex(w,h,fmt,filter=G.NEAREST,isShadow=false,mips=false){
  let t=G.createTexture();G.bindTexture(T,t);
  G.texStorage2D(T,mips?1+floor(Math.log2(Math.max(w,h))):1,fmt,w,h);
@@ -107,21 +113,31 @@ let staticBuf,detailBuf,detailVAO,submitted=0,drawnFine=0,calls=0;
 const detailCells=[];
 function uploadDetail(){
  [detailVAO,detailBuf]=vao();G.enableVertexAttribArray(5);G.vertexAttribDivisor(5,1);
- let bytes=new Uint8Array(fineCount*36),offset=0;
+ // Recycle a 1 MiB staging buffer. Pages hold at most 9216 bytes.
+ G.bufferData(G.ARRAY_BUFFER,fineCount*36,G.STATIC_DRAW);
+ let bytes=new Uint8Array(1<<20),offset=0,base=0;
+ function flush(){
+  if(offset)G.bufferSubData(G.ARRAY_BUFFER,base,bytes,0,offset);
+  base+=offset;offset=0
+ }
  for(let b of [...craft.values()].sort((a,b)=>a.lod-b.lod||a.edition-b.edition||a.growth-b.growth||a.min[2]-b.min[2]||a.min[0]-b.min[0])){
   let center=mix3(b.min,b.max,.5),rad=Math.hypot(...sub(b.max,center));
-  detailCells.push({center,rad,n:b.n,start:offset/36,edition:b.edition,growth:b.growth,lod:b.lod});
+  detailCells.push({center,rad,n:b.n,start:(base+offset)/36,edition:b.edition,growth:b.growth,lod:b.lod});
   for(let page of b.parts){
+   if(offset+page.used*4>bytes.length)flush();
    bytes.set(page.u.subarray(0,page.used*4),offset);
    // Tag only the GPU copy. Cabin voxels remain intact for GI and the legacy view.
    if(page.fittings)for(let k=0;k<page.fittings.length;k+=2)
     bytes[offset+page.fittings[k]]=128+32+page.fittings[k+1];
+   if(page.flora)for(let j=0;j<page.flora.length;j+=2)
+    bytes[offset+page.flora[j]]+=page.flora[j+1];
    if(page.mesh)for(let k of page.mesh)bytes[offset+k]|=64;
    offset+=page.used*4
   }
   b.parts.length=0;b.tail=null
  }
- G.bufferData(G.ARRAY_BUFFER,bytes,G.STATIC_DRAW);G.bindVertexArray(null);craft.clear()
+ flush();G.bindVertexArray(null);craft.clear();
+ if(base!==fineCount*36)throw Error('Detail upload size')
 }
 function upload(){
  [staticVAO,staticBuf]=vao();
@@ -136,7 +152,7 @@ function upload(){
  let c=a[i+12];U[o++]=((c&255)<<16)+(c&65280)+(c>>16)+((a[i+13]+(b.tree?.has(i)?40:b.mesh?.has(i)?64:0))<<24)
  }
  }
- G.bufferData(G.ARRAY_BUFFER,A,G.STATIC_DRAW);G.bindVertexArray(null);bins.clear();plantOrder.clear();uploadDetail();
+ G.bufferData(G.ARRAY_BUFFER,A,G.STATIC_DRAW);G.bindVertexArray(null);bins.clear();plantOrder.clear();
  [dynVAO,dynBuf]=vao();G.bindVertexArray(null)
 }
 function rangeFactor(c){
@@ -222,17 +238,37 @@ const lights=[
  {sun:[.118,.362,-1],solar:[3.75,2.96,1.67],ambient:[.21,.34,.51],skyTop:[.029,.142,.25],horizon:[.51,.626,.73],fogCol:[.148,.227,.302],haze:.0033,night:0,overcast:.51,expGain:1.085}
 ];
 let mirrorLit,lightLit,fastAir,fastLit,fullAir,cheapTAA;
-function initGPU(){
+function* bootSteps(){
+ yield '描画デバイス';openGL();
+ yield '都市の骨組み';makeCity();
+ yield '緑地と廃墟';plantCity();rebuildCity();
+ yield '歩行空間';buildSolids();
+ yield '光と水のシェーダー';
  geo=createProgram(boxesVert,boxesFrag);
  initMoisture();initAerial();initSpillway();
  shadow=createProgram(boxesVert,'void main(){}','#define SHADOW');
+ yield '間接光';
  mirrorLit=createProgram(screen,shadeFrag+shadeEnd,'#define MIRROR');
  fastLit=createProgram(screen,shadeFrag+shadeEnd,'#define FAST');
- lightLit=createProgram(screen,shadeFrag+shadeEnd);
- fullAir=createProgram(screen,airFrag);
+ // Compact launches lock quality 0. Avoid compiling unused full-resolution variants.
+ if(!bootProfile.lite)lightLit=createProgram(screen,shadeFrag+shadeEnd);
+ yield '空気遠近';
+ if(!bootProfile.lite)fullAir=createProgram(screen,airFrag);
  fastAir=createProgram(screen,airFrag,'#define FAST');
- combine=createProgram(screen,taaFrag);cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
- botany=uploadBotany();prepareIvy();prepareInterior();createTextureData(prepareWorks());prepareCanal();initSky();initShore();prepareCanopy();prepareLightFields();initArbor();initFans();upload();
+ if(!bootProfile.lite)combine=createProgram(screen,taaFrag);
+ cheapTAA=createProgram(screen,taaFrag,"#define FAST");blur=createProgram(screen,blurFrag);display=createProgram(screen,postFrag);
+ yield '草木と車内';botany=uploadBotany();prepareIvy();prepareInterior();
+ yield '構造物と水路';createTextureData(prepareWorks());prepareCanal();
+ yield '天候';yield* skySteps();
+ yield '水際';initShore();
+ yield '樹冠と光の伝播';prepareCanopy();prepareLightFields();
+ // Last consumer of craft has run. Release pages before bark, roots and litter.
+ yield '都市の細部';uploadDetail();
+ yield '樹皮と林床';initArbor();
+ yield '葉と枝先';initFans();
+ yield '草花と群生';initMeadow();
+ yield '街区の転送';upload();
+ yield '描画サイズ'
 }
 function resize(w,h){
  w=Math.max(2,Math.round(w));h=Math.max(2,Math.round(h));
@@ -250,26 +286,26 @@ function resize(w,h){
  }
 }
 function bake(sunCam){
- let dims=[[1536,1536],[3072,3072],[4096,4096]][opt.quality];
+ let dims=bootProfile.lite?[1024,768]:[[1536,1536],[3072,3072],[4096,4096]][opt.quality];
  for(let i=0;i<2;i++){
  let size=Math.min(G.getParameter(G.MAX_TEXTURE_SIZE),dims[i]);
  if(cascades[i]?.w!==size){destroy(cascades[i]);cascades[i]=fbo(size,size,[],true,G.LINEAR,true)}
  let lens=i?487:123,c={eye:i?[0,74,-183]:[0,44,-62],tan:[lens,lens],b:sunCam};
- bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
- drawCity(c,i+1);drawWorks(c,i+1);drawInterior(c,true);drawArbor(c,i+1,false,0)
+ bind(cascades[i]);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);use(shadow,{newMeadow:meadowMode(),newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],fitMask:fitMasks(c,true),formed:+useWorks(),cam:c.b.flat(),eye:c.eye,lens:c.tan});
+ drawCity(c,i+1);drawWorks(c,i+1);drawInterior(c,true);drawArbor(c,i+1,false,0);if(!i)drawMeadow(c,0,false,true)
  }
 }
 function gpass(target,c,mirror,t){
  bind(target);G.enable(G.DEPTH_TEST);G.clear(G.DEPTH_BUFFER_BIT);
- use(c.deck?wetGlass.clip:geo,{newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
+ use(c.deck?wetGlass.clip:geo,{newMeadow:meadowMode(),newFloor:floorRetirement(),newFan:+!!fanMode(),newWood:+!!arborMode(),newFalls:flowMask()[0],sole:c.plane,fitMask:fitMasks(c),windField:+leafFeature(4),colonies:+(opt.colonies&&nearFoliage()),replaceNear:+(opt.trained&&opt.grove&&opt.dense&&opt.organic),trained:+opt.trained,formed:+useWorks(),botany,organic:+opt.organic,breeze:opt.breeze*(opt.light===3&&opt.dense&&opt.grove?1.48:1),tideOn:+opt.tide,sprayTime:t,pbrOn:+opt.pbr,walkerEye:walker?[c.eye[0],abs(c.eye[1]),c.eye[2]]:[0,0,0],detailRange:rangeFactor(c),eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,mirror:+mirror,windTime:opt.wind?t:-1});drawCity(c,0,mirror);
  if(c.deck){drawInterior(c,false,true);return}
  G.bindVertexArray(dynVAO);G.drawElementsInstanced(G.TRIANGLES,18,G.UNSIGNED_SHORT,0,dynamicN);G.bindVertexArray(null);
- drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t);drawShore(c,mirror);drawArbor(c,0,mirror,t);drawFans(c,t,mirror)
+ drawWorks(c,0,mirror);drawInterior(c,false,mirror);drawIvy(c,mirror,t);drawSpillway(c,mirror,t);drawShore(c,mirror);drawArbor(c,0,mirror,t);drawFans(c,t,mirror);drawMeadow(c,t,mirror)
 }
 const pattern=[[.5,.333],[.25,.667],[.75,.111],[.125,.444],[.625,.778],[.375,.222],[.875,.555],[.0625,.889],[.5625,.037],[.3125,.37],[.8125,.704],[.1875,.148],[.6875,.481],[.4375,.815],[.9375,.259],[.031,.593]];
 function render(p,look,fov,t){
  let light=lights[opt.light],sun=norm(light.sun),sunCam=basis(mul(sun,-1));
- let key=floorMode()+'-'+(+!!fanMode())+'-'+(!!arborMode())+'-'+flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
+ let key=(meadowMode()&3)+'-'+floorMode()+'-'+(+!!fanMode())+'-'+(!!arborMode())+'-'+flowMask()[0]+'-'+interiorMode()+'-'+(opt.light*10+opt.quality)+'-'+opt.dense+(opt.dense&&opt.grove?'g':'')+(opt.dense&&opt.ruins?'r':'');
  if(key!=shadowKey||meshShadows!==useWorks()){bake(sunCam);meshShadows=useWorks();shadowKey=key;history=0}
  if(opt.gi||opt.indirect)relight(light,sun,opt.dense);
  let l=Math.tan(fov*PI/360),a=W/H,lens=[l*a,l];
@@ -280,7 +316,7 @@ function render(p,look,fov,t){
   c.b=compose(c.b,roll(tilt));
  }
  submitted=drawnFine=calls=rendered=0;wildlife(t,c);
- let tar=target,g=tar.geom,mg=tar.mirrorG,fast=opt.quality===0;
+ let tar=target,g=tar.geom,mg=tar.mirrorG,fast=bootProfile.lite||opt.quality===0;
  advanceCanal(t);
  const power=opt.local?opt.power:0;
  const layer=moistureOptions(c);

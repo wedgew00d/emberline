@@ -82,7 +82,7 @@ void main(){
 }
 `;
 let cleanAir,weatherTex,cloudAtlas,cloudKey='',castProgram,boltMap;
-function initSky(){
+function* skySteps(){
  const {w,h}=deck,t=G.TEXTURE_3D;
  weatherTex=G.createTexture();G.bindTexture(t,weatherTex);
  G.texImage3D(t,0,G.RG8,w,h,w,0,G.RG,G.UNSIGNED_BYTE,cloudField());
@@ -91,7 +91,8 @@ function initSky(){
  cloudAtlas=fbo(384,384,[G.R8],false,G.LINEAR,true,true);
  G.bindTexture(T,cloudAtlas.t[0]);G.generateMipmap(T);
  for(let k of [G.TEXTURE_WRAP_S,G.TEXTURE_WRAP_T])G.texParameteri(T,k,G.REPEAT);
- boltMap=makeDischarge()
+ yield '壁面の風化';
+ boltMap=yield* makeDischarge()
 }
 function airParams(t,sun){
  const {period,base,thickness}=deck;
@@ -114,7 +115,7 @@ function stormPhase(t){
  return (1-Math.exp(-age*19))*Math.exp(-age*3.8)*1.71
 }
 // A distant, tapering path on the storm front. No fullscreen flash.
-function makeDischarge(){
+function* makeDischarge(){
  let c=document.createElement('canvas');c.width=512;c.height=1024;
  const ctx=c.getContext('2d'),r=airRandom();
  ctx.lineCap='round';ctx.lineJoin='round';
@@ -136,12 +137,26 @@ function makeDischarge(){
  G.bindTexture(target,tex0);
  // Lightning samples only alpha. Bake the wall atlas into the same allocation.
  const rgba=ctx.getImageData(0,0,c.width,c.height).data;
- packWeathering(rgba,c.width,c.height);
+ const step=bootProfile.lite?2:1,w=c.width/step,h=c.height/step;
+ const patina=step===1?rgba:new Uint8Array(w*h*4);
+ packWeathering(patina,w,h);
+ // Keep atlas addresses, volume layout and the full-resolution lightning alpha.
+ function unpack(src,first){
+  if(step===1)return new Uint8Array(src.buffer);
+  const out=first?new Uint8Array(rgba.buffer):new Uint8Array(c.width*c.height*4);
+  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++){
+   const dst=4*(y*c.width+x),k=4*((y>>1)*w+(x>>1));
+   out[dst]=src[k];out[dst+1]=src[k+1];out[dst+2]=src[k+2];
+   if(!first)out[dst+3]=src[k+3]
+  }
+  return out
+ }
  // Additional slices use the existing sampler slot, with independent mip chains.
  G.texStorage3D(target,11,G.RGBA8,c.width,c.height,11); // 9 water contact, 10 sun through the ginkgo
  G.texSubImage3D(target,0,0,0,6,c.width,c.height,1,G.RGBA,G.UNSIGNED_BYTE,foliageVolume(craft.values()));
  for(let i=0;i<4;i++){
-  const data=i===3?canopyTile(c.width,c.height):i?reliefTile(c.width,c.height,i===2):new Uint8Array(rgba.buffer);
+  yield ['雨と葉陰','石の起伏','金属の起伏','車窓の映り込み'][i];
+  const data=i===3?canopyTile(c.width,c.height):unpack(i?reliefTile(w,h,i===2):patina,!i);
   G.texSubImage3D(target,0,0,0,i,c.width,c.height,1,G.RGBA,G.UNSIGNED_BYTE,data)
  }
  G.generateMipmap(target);G.texParameteri(target,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);

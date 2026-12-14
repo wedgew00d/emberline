@@ -581,7 +581,7 @@ function makeForest(emit){
   const at=growAxis(body,pts,R0,R1,S,N,index+1801,main?'bole':wall?'wall':r<.16?'strand':'limb',pier?contacts:null);
   const garden=colonize(patch,index+3921),little=colonize(extra,index+8327);
   // Secondary structural ribs emerge and disappear within the parent wood.
-  if(main||second||wall||foot||r>1){
+  if(!bootProfile.lite&&(main||second||wall||foot||r>1)){
    const turns=main?15:second?7:wall?4:foot?2:3;
    for(let j=0;j<turns;j++){
     let angle=phase+j*TAU/turns;
@@ -643,7 +643,7 @@ function makeForest(emit){
    }
    if(r>.56)garden.brackets(at(.81,.41),.142)
   }
-  if(main||second||wall||foot||r>1){
+  if(!bootProfile.lite&&(main||second||wall||foot||r>1)){
    barkPlates(scales,at,index,main?232:second?112:wall?51:foot?12:26,wall);
   }
   send(body);send(trace,1);send(scales,3);
@@ -690,6 +690,7 @@ function initArbor(){
  G.texParameteri(T,G.TEXTURE_MIN_FILTER,G.LINEAR_MIPMAP_LINEAR);
  let bytes=0,triangles=0;
  function upload({v,indices,pos,rad,layer,threshold,bed,ends,near}){
+  if(bootProfile.lite&&(near||(!bed&&layer===2&&threshold>.63)))return;
   const vao=G.createVertexArray();G.bindVertexArray(vao);
   G.bindBuffer(G.ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ARRAY_BUFFER,v,G.STATIC_DRAW);
   G.bindBuffer(G.ELEMENT_ARRAY_BUFFER,G.createBuffer());G.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW);
