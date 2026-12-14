@@ -11,7 +11,7 @@ for i in (0,1,3):
     image = (source / 'cover' / f'{i}.webp').read_bytes()
     template = template.replace(f'PLATE_{i}', 'data:image/webp;base64,' + base64.b64encode(image).decode())
 standalone = template.replace('/*MAIN*/', program).encode('utf-8')
-out = Path('output/Emberline-v0265.html')
+out = Path('output/Emberline-v0266.html')
 out.parent.mkdir(exist_ok=True)
 out.write_bytes(standalone)
 Path('index.html').write_bytes(standalone)

@@ -74,6 +74,12 @@ function* simpleBoot(){
  yield '街区の転送';upload();
  yield '描画サイズ'
 }
+function nearestPlume(eye){
+ for(const [i,[x,z]] of mistSources.entries()){
+  if((eye[0]-x)**2+(eye[2]-z)**2<36*36)return i
+ }
+ return -1
+}
 function* simpleFrame(p,look,fov,t,split){
  const light=lights[opt.light],l=Math.tan(fov*PI/360);
  const c={eye:p,b:basis(norm(sub(look,p))),tan:[l*W/H,l],jit:[0,0]};
@@ -96,6 +102,7 @@ function* simpleFrame(p,look,fov,t,split){
  yield* geometrySteps(g,c,false,t,split);
  if(split)yield daylight?'日射の合成':'街の合成';
  quad(null,hasDistrict()?district.light:daylight&&opt.directSun?daylight:simpleLighting,{
+  torrent:opt.flowLook===2?flowMask():[0,0,0,1],plumeSource:nearestPlume(p),
   weatherMap:noiseTex,wetSeason:surfaceWetness(),...light,...illumination,eye:p,cam:c.b.flat(),lens:c.tan,jit:c.jit,sun,
   tm:t,albedo:g.t[0],normTex:g.t[1],depthTex:g.z,expGain:light.expGain*opt.exposure});
  trimPages();previous=c;history++;frameNo++
@@ -154,6 +161,55 @@ float shafts(vec3 rd,float reach){
  return amount*stepM;
 }
 #endif
+// The RGB of the procedural water is streak intensity / aeration / optical
+// depth, all linear. This is also true of surfaces hit by a reflected ray.
+bool packedFlow(int code){return code>=28&&code<=30;}
+vec3 frothLight(float sunlit){
+ vec3 ambientWhite=ambient*vec3(1.72,1.19,.831);
+ return (ambientWhite+solar*(.023+.093*sunlit))*(1.-.29*night);
+}
+vec3 waterScatter(vec3 channels,float fresnel){
+ float silk=channels.r, foam=channels.g, thick=channels.b;
+ vec3 pool=mix(vec3(.116,.245,.255),vec3(.017,.052,.054),thick);
+ float air=clamp(.61*foam*foam+.12*foam+.22*silk*silk+.069*fresnel,0.,1.);
+ return mix(pool,vec3(1.),air)*(.56+1.08*silk);
+}
+vec3 waterReflection(vec4 surface,vec3 lit){
+ int code=int(surface.w*255.+.5);
+ if(!packedFlow(code))return surface.rgb*surface.rgb*lit;
+ return waterScatter(surface.rgb,.2)*frothLight(.24)*.72;
+}
+vec3 spillLight(vec4 base,vec4 detail,vec3 n,vec3 rd,vec3 p,float visibility){
+ int id=int(base.w*255.+.5);
+ float silk=base.r;
+ float face=clamp(abs(dot(n,rd)),0.,1.);
+ float rim=pow(1.-face,3.);
+ vec3 white=frothLight(visibility);
+ if(id==30)return white*(.20+.82*base.g);
+ vec3 col=waterScatter(base.rgb,rim)*white;
+ col*=.76+.17*n.y+.21*dot(n,vec3(-.55,.41,.72));
+ if(id==29){
+  float crest=smoothstep(.015,.62,p.y);
+  col*=.58+.46*crest;
+  col+=white*(.044+.076*crest);
+ }else{
+  float depth=base.b;
+  float glisten=smoothstep(.53,.99,silk)*silk;
+  col*=.69-.27*depth;
+  col+=white*(.031+.26*glisten);
+ }
+ vec3 reflection=reflect(rd,n);
+ float glint=pow(sat(dot(reflection,sun)),68.);
+ col+=solar*(.26*visibility*glint+.028*silk*silk);
+ if(id==28&&detail.a<.65){
+  // The shallow feeder is seen at grazing angles from the upper walkway.
+  col=col*.68+white*(.09+.54*rim)*(.48+silk)*smoothstep(-.29,.55,reflection.y);
+ }
+ return col;
+}
+#ifdef WEATHERED
+`+spillField+`
+#endif
 `+estuaryGL+`
 float hazeSun(vec3 d){return max(0.,dot(sun,d));}
 vec3 sky(vec3 d){
@@ -205,6 +261,7 @@ vec3 lightSurface(vec4 base,vec4 detail,vec3 p,vec3 rd,float z){
  float visibility=sunExposure(p+n*.073,.065+.17*(1.-abs(nl)));
  shade=.11+.89*visibility;
  #endif
+ if(packedFlow(code))return spillLight(base,detail,n,rd,p,shade);
  vec3 diff=k*(ambient*bounce+vec3(.047,.04,.027)+solar*max(0.,nl)*shade*.58);
  float rim=pow(1.-sat(dot(n,-rd)),3.);
  if(tissue){
@@ -285,8 +342,8 @@ vec3 canal(vec3 p,vec3 d){
  vec2 q=.5+.5*rev.xy/(lens*max(.1,rev.z));
  vec3 m=sky(refl);
  if(rev.z>.1&&all(lessThan(abs(q-.5),vec2(.49)))&&texture(depthTex,q).r<.99998){
-  vec3 b=texture(albedo,q).rgb;
-  m=mix(m,b*b*(ambient+.32*solar),.87);
+  vec4 b=texture(albedo,q);
+  m=mix(m,waterReflection(b,ambient+.32*solar),.87);
  }
  return mix(c,m,f)+solar*.54*pow(hazeSun(refl),170.);
 }
@@ -306,6 +363,9 @@ void main(){
  #ifdef DAYLIGHT
  float reach=min(1500.,z*length(ray0));
  if(d.y<-.0001&&eye.y>0.)reach=min(reach,eye.y/-d.y);
+ #ifdef WEATHERED
+ c=sprayCloud(c,d,reach);
+ #endif
  float forward=hazeSun(d);
  if(night<.5&&reach>.25){
   float amount=shafts(d,reach);

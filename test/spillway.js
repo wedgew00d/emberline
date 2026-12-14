@@ -6,6 +6,8 @@ const mistSources=[[-38,-63,29,11],[38,-105,38,9],[20,-178,22,14]];
 const H=720,noiseTex=0,used=[],calls=[];
 const G={bindVertexArray(){},drawArraysInstanced(...a){calls.push(a)},drawArrays(...a){calls.push(a)}};
 const use=(program,args)=>used.push(args);
+let district=false;
+const hasDistrict=()=>district;
 function suite(){
  for(const mode of [0,1,3,5,7]){
   opt.falls=mode;assert.deepEqual(flowMask(),[mode&1,mode>>1&1,mode>>2&1,1])
@@ -23,6 +25,12 @@ function suite(){
   assert.equal(calls.length,used.length);
   return used
  };
+ for(const [mode,finish,waterID,filaments] of [[0,false,7,0],[0,true,7,0],[1,true,28,0],[2,false,28,0],[2,true,28,1]]){
+  district=finish;opt.flowLook=mode;
+  const plan=fire(44,.5);
+  assert.ok(plan.length&&plan.every(a=>a.waterID===waterID&&a.filaments===filaments))
+ }
+ district=false;opt.flowLook=0;
  for(let i=43;i<47;i++)for(let t=0;t<=100;t++){
   const id=i===43?1:2;
   const list=fire(i,t/100).filter(a=>a.outletID===id);

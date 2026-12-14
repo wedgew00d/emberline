@@ -331,7 +331,39 @@ function refreshBudget(){
   '\n草花　近 '+budget.levels[2]+'　中 '+budget.levels[1]+'　遠 '+budget.levels[0];
  return mode+'  ·  '+mib(a.bytes)+' MiB  ·  '+a.live.size+' pages'
 }
+// Direct modes keep density, weather, camera and lighting in place when
+// comparing the old encoded colours with either corrected variant.
+const flowCuts=[[3,'列車'],[45,'白波'],[44,'滝壺'],[43,'放水路'],[46,'放水口'],[47,'波紋']];
+const flowLabels=['v0.26.5','色の修正','水流を復元'];
+let previousFlow=2;
+function syncFlow(){
+ if(!bootProfile.direct)return;
+ const enhanced=hasDistrict();
+ const mode=enhanced?opt.flowLook:Math.min(1,opt.flowLook);
+ const on=!!(fallsMode()&1);
+ const modes=$('flowModes').children;
+ for(let i=0;i<modes.length;i++){
+  modes[i].disabled=!on||(i===2&&!enhanced);
+  press(modes[i],on&&i===mode)
+ }
+ for(const [i,b] of [...$('flowShots').children].entries()){
+  press(b,!walker&&!free&&index===flowCuts[i][0]-1&&progress===.5)
+ }
+ $('flowHint').textContent=!on?'視点を選ぶと細密表示で滝を描きます。':
+  enhanced?'F10 で修正前と比較。T でカメラを固定したまま再生・停止。':
+  '色の修正は軽量・互換でも使えます。水煙と波紋には標準の「質感・水面・空」が必要です。';
+ $('flowPlay').textContent=opt.freeze?'固定して再生':'固定して停止'
+}
+function setFlowLook(mode){
+ if(warming)return;
+ if(!(fallsMode()&1)){notify('滝の視点を選んでください');return}
+ if(mode)previousFlow=mode;
+ opt.flowLook=mode;
+ syncFlow();
+ notify(mode?(mode===2&&hasDistrict()?'滝　水流を復元':'滝　色の修正'):'滝　v0.26.5 の描画',1050)
+}
 function sync(){
+ syncFlow();
  $('lodHint').textContent=['従来の距離基準で草花と枝葉を描きます。区画の管理は有効です。',
   opt.adaptive?(bootProfile.direct?'画面で小さく見える形状から、描画負荷に合わせて簡略化します。':'画面上の大きさで形状を選び、負荷が続くと反射と遠景から軽くします。'):'画面上の大きさで形状を選びます。フレームレートに応じた調整は停止中です。',
   bootProfile.direct?'近くの花を残して遠景の葉や枝を早めに簡略化します。':'近くの花を残して細部の切替を早め、水面の反射解像度を下げます。'][opt.lod];
@@ -518,6 +550,19 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ if(bootProfile.direct){
+  $('flowPanel').hidden=false;
+  for(const [n,name] of flowCuts)button('flowShots',String(n).padStart(2,'0')+'　'+name,()=>{
+   if(warming)return;
+   Object.assign(opt,{freeze:true,tide:true,dense:true,foam:true,falls:7});
+   resumeAfterFreeze=false;setLight(4,true);select(n-1,.5,false);panel(false)
+  });
+  flowLabels.forEach((label,i)=>button('flowModes',label,()=>setFlowLook(i)));
+  control($('flowPlay'),()=>{
+   playing=false;resumeAfterFreeze=false;opt.freeze=!opt.freeze;
+   history=0;sync();panel(false)
+  })
+ }
  if(bootProfile.direct&&!bootProfile.lite){
   for(const [label,shotId,pos,light] of [['01　高架',0,.12,4],['33　橋桁',32,.5,1],['FPS　ホーム',-1,0,4]]){
    button('districtShots',label,()=>{
@@ -738,13 +783,16 @@ function bindInput(){
  if((e.code==='Space'||e.code==='Enter')&&e.target.tagName==='BUTTON')return;
  if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
  if(walker&&walkKey(e))return;
+ if(bootProfile.direct&&e.code==='F10'){
+  e.preventDefault();if(!e.repeat)setFlowLook(opt.flowLook?0:previousFlow);return
+ }
  if(bootProfile.direct&&e.code==='KeyB'&&district.ready){
   e.preventDefault();if(!e.repeat)toggleDistrict();return
  }
  if(bootProfile.direct&&e.code==='KeyJ'&&directGrid&&opt.directSun&&daylight){
   if(!e.repeat)toggleGI();e.preventDefault();return
  }
- if(bootProfile.direct&&['F10','F9','F8','KeyC','F3','F2','Backspace','Enter','Slash','KeyY','KeyO','KeyN','KeyU','KeyJ','KeyK','KeyB','Home'].includes(e.code)){
+ if(bootProfile.direct&&['F9','F8','KeyC','F3','F2','Backspace','Enter','Slash','KeyY','KeyO','KeyN','KeyU','KeyJ','KeyK','KeyB','Home'].includes(e.code)){
   e.preventDefault();notify('この機能は精細照明で使用できます');return
  }
  awake();
@@ -963,7 +1011,7 @@ function markStage(label,percent){
 }
 function describeFailure(message){
  const profile=profileName();
- return ['EMBERLINE 0.26.5　'+profile+'　'+stageName,
+ return ['EMBERLINE 0.26.6　'+profile+'　'+stageName,
   '描画 '+W+' × '+H+'　完了 '+goodFrames+' フレーム',message].join('\n')
 }
 function showReason(text){
@@ -1037,6 +1085,8 @@ function chooseProfile(lite,compat=params.has('compat')){
  // share a small render graph; the city's density is independent of it.
  bootProfile.direct=compat||(!params.has('studio')&&(!manual||lite||params.has('direct')));
  opt.directSun=bootProfile.direct&&!compat;
+ // Compact lighting consumes packed water, independently of the city finish.
+ opt.flowLook=bootProfile.direct?(params.has('base265')?0:lite?1:2):0;
  // Preserve the fixed-clock review interface; interactive modes only opt
  // into history and bloom through their settings after startup.
  opt.bloom=opt.taa=manual&&!bootProfile.direct;
@@ -1084,8 +1134,8 @@ function toggleDistrict(){
  if(!district.ready||warming)return;
  if(!opt.directSun){notify('日射と影をオンにしてください');return}
  opt.finishDetail=!opt.finishDetail;
- press($('finishToggle'),opt.finishDetail);
- notify(opt.finishDetail?'v0.26.5　質感・水面・空':'v0.26.4　標準の描画',1200)
+ press($('finishToggle'),opt.finishDetail);syncFlow();
+ notify(opt.finishDetail?'質感・水面・空　オン':'質感・水面・空　オフ',1200)
 }
 // Complete and display the known-good daylight frame first. This optional
 // step has its own error path, separate from GI / directional shadows.
@@ -1098,7 +1148,7 @@ async function warmDistrict(){
   if(failed)return;
   stageName='質感と水面の合成';await drainGPU();
   if(failed)return;
-  $('districtTools').hidden=false;press($('finishToggle'),true);
+  $('districtTools').hidden=false;press($('finishToggle'),true);syncFlow();
   $('dayNote').textContent='カットを選ぶと時間が止まります。B で v0.26.4 と比較、T で時間を再開します。'
  }catch(e){
   if(failed)return;
@@ -1213,7 +1263,7 @@ function init(){
   if(warming)return;
   opt.directSun=!opt.directSun;history=0;press($('sunToggle'),opt.directSun);
   $('bounceToggle').disabled=!opt.directSun||!daylight;
-  $('finishToggle').disabled=!opt.directSun
+  $('finishToggle').disabled=!opt.directSun;syncFlow()
  };
  $('bounceToggle').onclick=toggleGI;
  $('studio').onclick=()=>{

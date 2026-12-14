@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.26.5</title>
+<title>EMBERLINE　水没線　v0.26.6</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -161,7 +161,12 @@ body.locked .screen *{pointer-events:none!important}
 #launchActions{max-width:100%}
 #finishStart{display:flex;align-items:center;gap:8px;min-height:32px;width:fit-content;margin:5px 0 -6px;cursor:pointer;font-size:12px;color:#fff3dd;letter-spacing:.04em}
 #finishStart input{width:15px;height:15px;accent-color:#ffc080;margin:0}
-#districtShots button{padding:4px 1px;font-size:12px;min-height:32px}
+#districtShots button,#flowShots button,#flowModes button{padding:4px 1px;font-size:12px;min-height:32px}
+#flowPanel{border-top:1px solid #d3e6d926;margin:10px 0 0;padding-top:3px}
+#flowPanel .line h3{margin:0}
+#flowPanel .line button{font-size:12px;min-height:32px;padding:3px 7px;color:var(--ember)}
+#flowPanel .selects{margin:3px 0 6px}
+#flowPanel .desc{line-height:1.65}
 #choices button{min-height:52px;width:clamp(135px,14vw,192px);border-radius:3px}
 #launch #diagnosis{font-size:12px;margin-top:9px;color:#ffe4c5;max-width:min(73vw,570px)}
 #diagnosis summary{cursor:pointer}
@@ -203,7 +208,7 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <canvas id="scene" aria-label="水没した廃墟都市のリアルタイム3Dビュー" tabindex="0"></canvas>
 <section id="launch" aria-label="起動設定">
 <img alt="" id="plate">
-<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.26.5</span></div>
+<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.26.6</span></div>
 <div><div id="studyName">Field Study &nbsp; / &nbsp; 26</div>
 <h1>EMBERLINE</h1><p>光の停車場</p></div>
 <footer>
@@ -265,6 +270,12 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <p class="desc" id="dayNote">軽量では反射と間接光を簡略化します。</p>
 <p class="desc">精細照明は同じ地点と光で、鏡像や大気の粒子も描きます。GPU 負荷が高く、起動できない場合があります。</p>
 <button id="studio">精細照明で開き直す</button>
+</section>
+<section id="flowPanel" hidden aria-label="滝の比較">
+<div class="line"><h3>滝と白波　F10</h3><button id="flowPlay">固定して再生</button></div>
+<div id="flowShots" class="selects" aria-label="水流の視点"></div>
+<div id="flowModes" class="selects" aria-label="水流の描画"></div>
+<p class="desc" id="flowHint"></p>
 </section>
 <p id="postNote" class="desc" hidden>時間方向のアンチエイリアスとブルームは初期設定でオフです。下の「画質」から個別に有効にできます。</p>
 <h3>描画負荷と LOD</h3>
@@ -416,7 +427,7 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <div class="unavailable" id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.26.5</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.26.6</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 
@@ -3194,6 +3205,11 @@ function initSpillway(){
 }
 function drawSpillway(c,mirror,t){
  if(!mirror)Object.assign(spillway,{draws:0,triangles:0,drops:0});
+ // IDs 7/8 also occur on ordinary voxel meshes. For the compact passes
+ // reserve 28 (curtain & lip), 29 (roller), 30 (spray) exclusively for
+ // procedural water. The studio renderer keeps its original 7/8 contract.
+ const waterID=opt.flowLook?28:7;
+ const filaments=+(opt.flowLook===2&&hasDistrict());
  const torrent=flowMask();
  if(!torrent[0])return;
  G.bindVertexArray(null);
@@ -3201,7 +3217,7 @@ function drawSpillway(c,mirror,t){
   const d=sub([x,h*.5,z],c.eye),r=Math.hypot(.5*h,.62*w,7),distance=Math.hypot(...d);
   if(dot(d,c.b[2])< -r||c.tan.some((l,i)=>abs(dot(d,c.b[i]))>l*dot(d,c.b[2])+r*Math.hypot(1,l)))continue;
   const {sheet,bore,spray}=spillBudget(distance,opt.quality);
-  const args={eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,clockSec:t,outletID:id,torrent,noiseMap:noiseTex};
+  const args={eye:c.eye,cam:c.b.flat(),lens:c.tan,jit:c.jit,clockSec:t,outletID:id,torrent,waterID,filaments,noiseMap:noiseTex};
   for(const part of torrent[1]?[0,1,2]:[0,2]){
    if(part===2&&dot(sub([x,h,z],c.eye),c.b[2])< -1.5*w)continue;
    const grid=part===2?[bore[0],bore[1],1]:part?bore:sheet,[u,v,n]=grid;
@@ -3218,7 +3234,7 @@ function drawSpillway(c,mirror,t){
 
 const spillVS=`
 uniform sampler2D noiseMap;
-uniform float clockSec,outletID,part;
+uniform float clockSec,outletID,part,filaments;
 uniform vec3 grid;
 out vec3 location,uvFlow;
 out vec4 stream;
@@ -3283,6 +3299,14 @@ void main(){
   y-=.59*join;
   z=mix(z,.15+.11*swirl.y+.05*bulge,join);
   x+=.34*swirl.x*f;
+  if(filaments>.5){
+   float fan=smoothstep(.08,.78,f)*(1.-smoothstep(.74,1.,f));
+   // Adjacent ribbons share long swells, while the smaller front jets
+   // flare out independently. Anchor the top edge to the existing lip.
+   float sweep=sin(3.18*release+.75*mid)+.43*sin(7.3*release+mid);
+   x+=fan*(.22*sweep+.21*swirl.y+.16*drift);
+   z+=fan*(.42*layer+.25*sweep+.24*cos(x*2.7+s));
+  }
   // Tilt the turbulence across the face and interrupt individual ribbons.
   uvFlow=vec3(x+.25*drift,release*12.8+19.*g+2.4*(1.-lip),z);
   stream=vec4(a,layer,f,fold*.3+.35+.28*g);
@@ -3290,7 +3314,9 @@ void main(){
   // The turbulent hydraulic jump has a high leading crest and a broken
   // secondary roller. Sink its edges into the canal plane.
   x=(u-.5)*o.w*1.23;
-  float margin=1.-smoothstep(.39,.597,abs(x)/o.w);
+  // Leave a low, irregular roller under the outermost curtain as it
+  // fans out. Without this the last sheet can end over flat water.
+  float margin=1.-smoothstep(.39+.071*filaments,.597+.018*filaments,abs(x)/o.w);
   float pulse=pressure(x,time);
   float s=v*5.96-1.78;
   vec2 rough=grain(vec2(3.5*x,3.2*s-4.72*time));
@@ -3300,6 +3326,7 @@ void main(){
   float bump=crest*(.42+.82*pulse)+outer*(.19+.28*pressure(x,time-.45));
   float boil=max(0.,(bump+.28)*(.93+.55*swirl.x+.46*rough.x));
   y=margin*boil*(.61+.39*torrent.w)*(1.-smoothstep(2.57,3.65,s))-.19;
+  y+=filaments*margin*(.14+.09*swirl.x)*(1.-smoothstep(.6,2.24,s));
   x+=margin*(.39*swirl.y+.14*rough.y);
   z=plunge(o.w)+s+.24*crest+.25*swirl.x;
   uvFlow=vec3(x,s-2.23*time,y);
@@ -3316,7 +3343,7 @@ const spillFS=`
 in vec3 location,uvFlow;
 in vec4 stream;
 uniform vec3 eye;
-uniform float part,clockSec,outletID;
+uniform float part,clockSec,outletID,waterID,filaments;
 uniform sampler2D noiseMap;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
@@ -3376,7 +3403,7 @@ void main(){
   }
   float rim=smoothstep(.36,.52,abs(stream.z));
   n=normalize(n+vec3(.27*bend.x+.21*small.x,.155*small.y,.07*grain.x+.165*bend.y));
-  color=vec4(clamp(.23+grainy+.36*breakage+.42*lace,0.,1.),clamp(.18*rim+.59*lace+breakage*(.53+grainy),0.,1.),.8-.29*stream.x,7./255.);
+  color=vec4(clamp(.23+grainy+.36*breakage+.42*lace,0.,1.),clamp(.18*rim+.59*lace+breakage*(.53+grainy),0.,1.),.8-.29*stream.x,waterID/255.);
   normedge=vec4(n*.5+.5,.43);
   rollOver();
   return;
@@ -3413,6 +3440,37 @@ void main(){
   bubble*=1.-.65*turning;
   silk*=1.-.21*turning;
   deep=clamp(.93-.44*side-.2*layer-.52*mass+.22*lump.g,0.,1.);
+  if(filaments>.5){
+   // The stream coordinates already stretch with gravitational acceleration.
+   // Comb the coarse flow into narrower strands, retaining dark inner water.
+   vec2 uv=uvFlow.xy;
+   uv.x+=.18*large.y+.139*lump.x+.055*curl.y;
+   vec3 a=field(uv*vec2(5.4,.63)+vec2(.52*large.g,.15*fold.x)).rgb-.5;
+   vec2 wisps=uv*vec2(20.,1.73)+vec2(1.74*a.r+.56*lump.g,.46*a.g);
+   vec3 b=field(wisps).rgb-.5;
+   vec3 c=field(wisps*vec2(2.92,2.35)+.93*b.rb).rgb-.5;
+   float hairs=abs(.63*a.b+.38*b.r+.27*c.b+.12*micro.r);
+   float lines=1.-smoothstep(.005,.079,hairs);
+   float bundle=smoothstep(-.24,.29,.74*large.b+.76*a.b+.38*b.g+.21*c.r+.25*side-.114);
+   float air=clamp(.4*bubble+.43*bundle+.19*rim+.22*a.g+.21*b.b+.18*c.x,.0,1.);
+   float curlLight=lines*(.18+.35*air)+.055*rim;
+   // Break the curtains into broad heavy folds that carry finer ribbons.
+   float lift=.69+.41*smoothstep(-.3,.31,large.r+.6*lump.g+.19*uvFlow.z-.19);
+   air*=lift;
+   silk=clamp(.51*silk-.16*lace+.30*bundle+curlLight+.21*c.g+.13*b.r,.0,1.);
+   bubble=clamp(.84*air+curlLight+.12*lace*air+.23*boil,.0,1.)*(1.-.68*turning);
+   // A thin, nearly detached veil transmits more of the darker water.
+   float sheen=1.-.26*rim-.16*smoothstep(.75,1.,side);
+   silk*=sheen;
+   bubble*=sheen;
+   deep=clamp(.73*deep+.23-.23*bundle+.14*a.b,.0,1.);
+   // Break up the last metre instead of cutting a hard edge at y=0.
+   float foot=1.-smoothstep(.0,1.3,location.y+.36*a.g+.43*lump.y);
+   // Keep continuous contact with the surface at the thin side jets.
+   deep=mix(deep,.32+.2*b.b,foot);
+   bubble=mix(bubble,.79+.41*micro.g+.23*b.r,foot);
+   silk=mix(silk,.59+.51*c.g,foot);
+  }
   n=normalize(n+vec3(curl.x,.39*curl.z,curl.y)*.87);
  }else{
   vec2 bend=field(p*2.22).rg-.5;
@@ -3422,12 +3480,18 @@ void main(){
   float lace=1.-smoothstep(.0,.075,abs(.37*surf.g+.5*foam.r+.28*(grain.r-.5)));
   float hot=stream.y+.57*stream.z;
   float boil=clamp(.055+.32*hot+.27*max(n.y,0.)+.67*bend.r+.59*surf.g+.39*foam.r+.17*grain.g,0.,1.);
+  if(filaments>.5){
+   // Thin the roller into irregular whitecaps where it meets the canal.
+   boil*=.44+.56*smoothstep(.0,.5,location.y+.23*bend.r+.16*foam.b);
+   boil+=.23*lace+.18*(grain.b-.5);
+   if(location.y<.18&&(location.y+.19*bend.x+.18*foam.x+.23*surf.y)<.06)discard;
+  }
   deep=1.-boil;
   bubble=smoothstep(.26,.88,boil);
   silk=.19+.29*boil+.21*grain.x+.25*lace;
   n=normalize(n+vec3(foam.x,.28*foam.z,foam.y)*.81);
  }
- color=vec4(silk,bubble,deep,(part<.5?7.:8.)/255.);
+ color=vec4(silk,bubble,deep,(waterID+step(.5,part))/255.);
  normedge=vec4(n*.5+.5,1.);
  if(part<.5)rollOver();
 }
@@ -3470,12 +3534,13 @@ void main(){
 `;
 const spritzFS=`
 in float brightness;
+uniform float waterID;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 normedge;
 void main(){
  vec2 uv=2.*gl_PointCoord-1.;
  if(dot(uv,uv)>.92||brightness<.19)discard;
- color=vec4(.29+.61*brightness,brightness,.24,8./255.);
+ color=vec4(.29+.61*brightness,brightness,.24,(waterID>7.?30.:8.)/255.);
  normedge=vec4(.5,1.,.5,1.);
 }
 `;
@@ -8454,13 +8519,86 @@ vec3 waterImage(vec3 p,vec3 reflected,vec3 skyColour){
   travel=clamp((dep-base.z)/dir.z,1.,345.);
  }
  float edge=.5-max(abs(st.x-.5),abs(st.y-.5));
- vec3 alb=textureLod(albedo,st,0.).rgb;
+ vec4 alb=textureLod(albedo,st,0.);
  vec3 normal=textureLod(normTex,st,0.).xyz*2.-1.;
  float along=max(.0,dot(normal,sun));
- vec3 reflectedLight=alb*alb*(ambient*.74+solar*(.025+.38*along));
+ vec3 reflectedLight=waterReflection(alb,ambient*.74+solar*(.025+.38*along));
  reflectedLight=mix(reflectedLight,fogCol*.76,1.-exp(-travel*haze*.72));
  float hit=smoothstep(0.,.038,edge)*(1.-smoothstep(360.,710.,dep))*smoothstep(-.04,.32,dep-base.z);
  return mix(skyColour,reflectedLight,hit*.98);
+}
+// Only on the enhanced standard path. Intersect a low ellipsoid over the
+// nearest strike line and clip the ray to the nearer of the city and canal.
+// All three outlets are more than 72 m apart; fade before changing outlets.
+uniform float plumeSource;
+vec3 sprayCloud(vec3 colour,vec3 d,float limit){
+ if(plumeSource<0.||torrent.y<.5)return colour;
+ int id=int(plumeSource);
+ vec4 o=sluice(id);
+ vec2 axis=bankAxis(id);
+ mat2 frame=mat2(axis,vec2(-axis.y,axis.x));
+ vec2 a=(eye.xz-o.xy)*frame,b=d.xz*frame;
+ float weight=1.-smoothstep(23.,36.,length(a));
+ vec3 radius=vec3(.77*o.w,3.18,4.68);
+ vec3 orig=vec3(a.x,eye.y-.92,a.y-plunge(o.w)-.81)/radius;
+ vec3 stepV=vec3(b.x,d.y,b.y)/radius;
+ float inv=1./dot(stepV,stepV);
+ float t=-dot(stepV,orig)*inv;
+ vec3 at=orig+stepV*t;
+ float rem=1.-dot(at,at);
+ if(rem<=0.)return colour;
+ float dt=sqrt(rem*inv);
+ float first=max(.0,t-dt),last=min(limit,t+dt);
+ if(last<=first)return colour;
+ vec3 centre=(orig+stepV*(.5*(first+last)))*radius;
+ vec2 plume=vec2(centre.x+centre.z*.34,centre.y+.26*centre.z);
+ vec2 rise=plume*vec2(1.3,1.45)-tm*vec2(.34,.87);
+ vec3 drift=mottling(rise,.0).rgb-.5;
+ vec2 f=mottling(plume*2.18+drift.rg*.63-tm*vec2(-.24,1.67),.0).bg-.5;
+ vec2 haze=mottling(plume*5.63+f*1.72-tm*vec2(.61,2.67),.0).rb-.5;
+ float noise=.51*drift.g+.38*f.x+.24*haze.r+.2*drift.x;
+ float profile=max(.0,rem-.19*at.z*at.z+noise*.41);
+ float pulse=pressure(centre.x,tm-.35);
+ float density=(last-first)*profile*weight*(.073+.055*pulse)*max(.0,1.+noise*1.19);
+ // A soft bank, with most of its mass low over the rollers.
+ density*=smoothstep(.0,.56,profile)*(.64+.47*smoothstep(-.36,.81,-centre.y));
+ return mix(colour,frothLight(.19)*vec3(.57,.68,.71)*(.91+.15*drift.b),1.-exp(-density*torrent.w));
+}
+// Travel from the closest point along the finite line, never from the
+// centre of the opening. Far outside the pool this does no noise reads.
+vec4 tailwater(vec2 st,float level){
+ if(torrent.z<.5)return vec4(0.);
+ mat2 frame;
+ vec4 q=plungePool(st,frame);
+ float r=q.w;
+ if(r>14.||q.y< -2.6)return vec4(0.);
+ vec2 outward=vec2(sign(q.x)*max(0.,abs(q.x)-q.z),q.y)/max(.13,r);
+ float kick=pressure(clamp(q.x,-q.z,q.z),tm-.49*r);
+ vec2 uv0=vec2(q.x+.13*q.y,q.y)-vec2(.14,1.38)*tm;
+ vec3 a=mottling(uv0*.91,level).rgb-.5;
+ vec3 b=mottling(uv0*2.85+a.rg*1.94+vec2(.35,-.45)*tm,level).rgb-.5;
+ vec2 fold=a.rb*1.2+.44*b.rg;
+ vec3 c=mottling((uv0+fold*.64)*vec2(6.5,9.1),level+.15).rgb-.5;
+ vec3 fine=mottling((uv0+fold*.37+c.gb*.14)*vec2(17.,21.),level+.49).rgb-.5;
+ float rr=r+.55*a.r+.34*b.b+.24*kick+.21*sin(q.x*2.1+tm*1.16);
+ float envelope=(1.-smoothstep(3.5,13.7,rr))*smoothstep(-2.6,-.54,q.y);
+ float wave=rr*3.6-tm*6.3;
+ float crossWave=rr*6.2-tm*8.25+fold.x*3.;
+ float pitch=.69*sin(wave)+.31*sin(crossWave);
+ float top=.67*cos(wave)+.33*cos(crossWave);
+ vec2 slope=frame*(outward*(.17*pitch)+.17*b.rg+.21*c.gr+.2*fine.bg)*envelope;
+ float cells=abs(.59*a.g+.39*b.r+.32*c.g+.12*fine.g);
+ float lobe=1.-smoothstep(.002,.045,cells);
+ float pin=abs(.37*fine.g+.48*c.r+.27*b.b);
+ float mesh=1.-smoothstep(.005,.07,pin);
+ float lace=1.-smoothstep(.004,.061,abs(.63*b.b+.36*c.x+.31*fine.r));
+ float plume=1.-smoothstep(1.42,5.28,rr+b.g+.61*a.g);
+ float sheet=smoothstep(.12,.58,top*.29+.46*a.r+.43*b.g+.24*c.b+.27*kick+.13-.041*r);
+ float threads=(.74*lobe+.5*lace)*smoothstep(-.22,.49,top*.41+b.g+.36*c.r+kick*.43-.055*r);
+ float foam=plume*(.17+.27*b.r+.33*c.b+.25*fine.r+.41*lace+.27*mesh)+sheet*(.29+.43*lace+.46*mesh)+threads*(.48+.82*mesh+.59*fine.r);
+ float tatters=1.-smoothstep(.008,.053,abs(.69*fine.b+.51*c.r+.62*b.g));
+ foam+=tatters*(.45*sheet+.47*plume+.33*threads);
+ return vec4(slope*torrent.w,sat(foam*envelope*torrent.w),envelope);
 }
 vec3 river(vec3 p,vec3 d){
  float r=distance(eye,p);
@@ -8472,6 +8610,8 @@ vec3 river(vec3 p,vec3 d){
  float ribbon=sin(st.y*2.33+st.x*.82+tm*1.43+shear.g*1.16);
  float fade=1.-.73*smoothstep(9.,76.,r);
  vec2 slope=shear*.044+wave*vec2(.049,.097)+small*vec2(.042,.104)+vec2(.004,.018)*ribbon;
+ vec4 boil=tailwater(st,lod);
+ slope+=boil.xy;
  vec3 n=normalize(vec3(slope.x*fade,1.,slope.y*fade));
  vec3 refl=reflect(d,n);
  float fres=pow(1.-clamp(dot(-d,n),0.,1.),4.);
@@ -8482,6 +8622,8 @@ vec3 river(vec3 p,vec3 d){
  vec3 teal=mix(vec3(.012,.073,.077),vec3(.028,.19,.149),.51+shear.r*.59+wave.g*.34);
  vec3 c=teal*(ambient*.67+solar*(.031+.136*vis));
  c=mix(c,mirror*(.54+.24*vis),.22+.665*fres);
+ c=mix(c,vec3(.044,.14,.153)*frothLight(vis),.44*boil.w);
+ c=mix(c,frothLight(vis)*(.64+.32*wave.g),boil.z);
  c+=solar*vis*(.035*pow(g,31.)+.85*pow(g,342.))*(1.-overcast*.74);
  // A strip of foam and sediment only where the depth buffer contains a
  // shallow submerged surface, never a halo around overhanging geometry.
@@ -12193,6 +12335,12 @@ function* simpleBoot(){
  yield '街区の転送';upload();
  yield '描画サイズ'
 }
+function nearestPlume(eye){
+ for(const [i,[x,z]] of mistSources.entries()){
+  if((eye[0]-x)**2+(eye[2]-z)**2<36*36)return i
+ }
+ return -1
+}
 function* simpleFrame(p,look,fov,t,split){
  const light=lights[opt.light],l=Math.tan(fov*PI/360);
  const c={eye:p,b:basis(norm(sub(look,p))),tan:[l*W/H,l],jit:[0,0]};
@@ -12215,6 +12363,7 @@ function* simpleFrame(p,look,fov,t,split){
  yield* geometrySteps(g,c,false,t,split);
  if(split)yield daylight?'日射の合成':'街の合成';
  quad(null,hasDistrict()?district.light:daylight&&opt.directSun?daylight:simpleLighting,{
+  torrent:opt.flowLook===2?flowMask():[0,0,0,1],plumeSource:nearestPlume(p),
   weatherMap:noiseTex,wetSeason:surfaceWetness(),...light,...illumination,eye:p,cam:c.b.flat(),lens:c.tan,jit:c.jit,sun,
   tm:t,albedo:g.t[0],normTex:g.t[1],depthTex:g.z,expGain:light.expGain*opt.exposure});
  trimPages();previous=c;history++;frameNo++
@@ -12273,6 +12422,55 @@ float shafts(vec3 rd,float reach){
  return amount*stepM;
 }
 #endif
+// The RGB of the procedural water is streak intensity / aeration / optical
+// depth, all linear. This is also true of surfaces hit by a reflected ray.
+bool packedFlow(int code){return code>=28&&code<=30;}
+vec3 frothLight(float sunlit){
+ vec3 ambientWhite=ambient*vec3(1.72,1.19,.831);
+ return (ambientWhite+solar*(.023+.093*sunlit))*(1.-.29*night);
+}
+vec3 waterScatter(vec3 channels,float fresnel){
+ float silk=channels.r, foam=channels.g, thick=channels.b;
+ vec3 pool=mix(vec3(.116,.245,.255),vec3(.017,.052,.054),thick);
+ float air=clamp(.61*foam*foam+.12*foam+.22*silk*silk+.069*fresnel,0.,1.);
+ return mix(pool,vec3(1.),air)*(.56+1.08*silk);
+}
+vec3 waterReflection(vec4 surface,vec3 lit){
+ int code=int(surface.w*255.+.5);
+ if(!packedFlow(code))return surface.rgb*surface.rgb*lit;
+ return waterScatter(surface.rgb,.2)*frothLight(.24)*.72;
+}
+vec3 spillLight(vec4 base,vec4 detail,vec3 n,vec3 rd,vec3 p,float visibility){
+ int id=int(base.w*255.+.5);
+ float silk=base.r;
+ float face=clamp(abs(dot(n,rd)),0.,1.);
+ float rim=pow(1.-face,3.);
+ vec3 white=frothLight(visibility);
+ if(id==30)return white*(.20+.82*base.g);
+ vec3 col=waterScatter(base.rgb,rim)*white;
+ col*=.76+.17*n.y+.21*dot(n,vec3(-.55,.41,.72));
+ if(id==29){
+  float crest=smoothstep(.015,.62,p.y);
+  col*=.58+.46*crest;
+  col+=white*(.044+.076*crest);
+ }else{
+  float depth=base.b;
+  float glisten=smoothstep(.53,.99,silk)*silk;
+  col*=.69-.27*depth;
+  col+=white*(.031+.26*glisten);
+ }
+ vec3 reflection=reflect(rd,n);
+ float glint=pow(sat(dot(reflection,sun)),68.);
+ col+=solar*(.26*visibility*glint+.028*silk*silk);
+ if(id==28&&detail.a<.65){
+  // The shallow feeder is seen at grazing angles from the upper walkway.
+  col=col*.68+white*(.09+.54*rim)*(.48+silk)*smoothstep(-.29,.55,reflection.y);
+ }
+ return col;
+}
+#ifdef WEATHERED
+`+spillField+`
+#endif
 `+estuaryGL+`
 float hazeSun(vec3 d){return max(0.,dot(sun,d));}
 vec3 sky(vec3 d){
@@ -12324,6 +12522,7 @@ vec3 lightSurface(vec4 base,vec4 detail,vec3 p,vec3 rd,float z){
  float visibility=sunExposure(p+n*.073,.065+.17*(1.-abs(nl)));
  shade=.11+.89*visibility;
  #endif
+ if(packedFlow(code))return spillLight(base,detail,n,rd,p,shade);
  vec3 diff=k*(ambient*bounce+vec3(.047,.04,.027)+solar*max(0.,nl)*shade*.58);
  float rim=pow(1.-sat(dot(n,-rd)),3.);
  if(tissue){
@@ -12404,8 +12603,8 @@ vec3 canal(vec3 p,vec3 d){
  vec2 q=.5+.5*rev.xy/(lens*max(.1,rev.z));
  vec3 m=sky(refl);
  if(rev.z>.1&&all(lessThan(abs(q-.5),vec2(.49)))&&texture(depthTex,q).r<.99998){
-  vec3 b=texture(albedo,q).rgb;
-  m=mix(m,b*b*(ambient+.32*solar),.87);
+  vec4 b=texture(albedo,q);
+  m=mix(m,waterReflection(b,ambient+.32*solar),.87);
  }
  return mix(c,m,f)+solar*.54*pow(hazeSun(refl),170.);
 }
@@ -12425,6 +12624,9 @@ void main(){
  #ifdef DAYLIGHT
  float reach=min(1500.,z*length(ray0));
  if(d.y<-.0001&&eye.y>0.)reach=min(reach,eye.y/-d.y);
+ #ifdef WEATHERED
+ c=sprayCloud(c,d,reach);
+ #endif
  float forward=hazeSun(d);
  if(night<.5&&reach>.25){
   float amount=shafts(d,reach);
@@ -13817,7 +14019,39 @@ function refreshBudget(){
   '\n草花　近 '+budget.levels[2]+'　中 '+budget.levels[1]+'　遠 '+budget.levels[0];
  return mode+'  ·  '+mib(a.bytes)+' MiB  ·  '+a.live.size+' pages'
 }
+// Direct modes keep density, weather, camera and lighting in place when
+// comparing the old encoded colours with either corrected variant.
+const flowCuts=[[3,'列車'],[45,'白波'],[44,'滝壺'],[43,'放水路'],[46,'放水口'],[47,'波紋']];
+const flowLabels=['v0.26.5','色の修正','水流を復元'];
+let previousFlow=2;
+function syncFlow(){
+ if(!bootProfile.direct)return;
+ const enhanced=hasDistrict();
+ const mode=enhanced?opt.flowLook:Math.min(1,opt.flowLook);
+ const on=!!(fallsMode()&1);
+ const modes=$('flowModes').children;
+ for(let i=0;i<modes.length;i++){
+  modes[i].disabled=!on||(i===2&&!enhanced);
+  press(modes[i],on&&i===mode)
+ }
+ for(const [i,b] of [...$('flowShots').children].entries()){
+  press(b,!walker&&!free&&index===flowCuts[i][0]-1&&progress===.5)
+ }
+ $('flowHint').textContent=!on?'視点を選ぶと細密表示で滝を描きます。':
+  enhanced?'F10 で修正前と比較。T でカメラを固定したまま再生・停止。':
+  '色の修正は軽量・互換でも使えます。水煙と波紋には標準の「質感・水面・空」が必要です。';
+ $('flowPlay').textContent=opt.freeze?'固定して再生':'固定して停止'
+}
+function setFlowLook(mode){
+ if(warming)return;
+ if(!(fallsMode()&1)){notify('滝の視点を選んでください');return}
+ if(mode)previousFlow=mode;
+ opt.flowLook=mode;
+ syncFlow();
+ notify(mode?(mode===2&&hasDistrict()?'滝　水流を復元':'滝　色の修正'):'滝　v0.26.5 の描画',1050)
+}
 function sync(){
+ syncFlow();
  $('lodHint').textContent=['従来の距離基準で草花と枝葉を描きます。区画の管理は有効です。',
   opt.adaptive?(bootProfile.direct?'画面で小さく見える形状から、描画負荷に合わせて簡略化します。':'画面上の大きさで形状を選び、負荷が続くと反射と遠景から軽くします。'):'画面上の大きさで形状を選びます。フレームレートに応じた調整は停止中です。',
   bootProfile.direct?'近くの花を残して遠景の葉や枝を早めに簡略化します。':'近くの花を残して細部の切替を早め、水面の反射解像度を下げます。'][opt.lod];
@@ -14004,6 +14238,19 @@ function makeControls(){
  b.title=(i+1)+'　'+p[0];b.setAttribute('aria-label',p[0])
  });
  initPilot(button);
+ if(bootProfile.direct){
+  $('flowPanel').hidden=false;
+  for(const [n,name] of flowCuts)button('flowShots',String(n).padStart(2,'0')+'　'+name,()=>{
+   if(warming)return;
+   Object.assign(opt,{freeze:true,tide:true,dense:true,foam:true,falls:7});
+   resumeAfterFreeze=false;setLight(4,true);select(n-1,.5,false);panel(false)
+  });
+  flowLabels.forEach((label,i)=>button('flowModes',label,()=>setFlowLook(i)));
+  control($('flowPlay'),()=>{
+   playing=false;resumeAfterFreeze=false;opt.freeze=!opt.freeze;
+   history=0;sync();panel(false)
+  })
+ }
  if(bootProfile.direct&&!bootProfile.lite){
   for(const [label,shotId,pos,light] of [['01　高架',0,.12,4],['33　橋桁',32,.5,1],['FPS　ホーム',-1,0,4]]){
    button('districtShots',label,()=>{
@@ -14224,13 +14471,16 @@ function bindInput(){
  if((e.code==='Space'||e.code==='Enter')&&e.target.tagName==='BUTTON')return;
  if(!$('panel').hidden&&['KeyW','KeyS','KeyA','KeyD','Space','KeyC'].includes(e.code))return;
  if(walker&&walkKey(e))return;
+ if(bootProfile.direct&&e.code==='F10'){
+  e.preventDefault();if(!e.repeat)setFlowLook(opt.flowLook?0:previousFlow);return
+ }
  if(bootProfile.direct&&e.code==='KeyB'&&district.ready){
   e.preventDefault();if(!e.repeat)toggleDistrict();return
  }
  if(bootProfile.direct&&e.code==='KeyJ'&&directGrid&&opt.directSun&&daylight){
   if(!e.repeat)toggleGI();e.preventDefault();return
  }
- if(bootProfile.direct&&['F10','F9','F8','KeyC','F3','F2','Backspace','Enter','Slash','KeyY','KeyO','KeyN','KeyU','KeyJ','KeyK','KeyB','Home'].includes(e.code)){
+ if(bootProfile.direct&&['F9','F8','KeyC','F3','F2','Backspace','Enter','Slash','KeyY','KeyO','KeyN','KeyU','KeyJ','KeyK','KeyB','Home'].includes(e.code)){
   e.preventDefault();notify('この機能は精細照明で使用できます');return
  }
  awake();
@@ -14449,7 +14699,7 @@ function markStage(label,percent){
 }
 function describeFailure(message){
  const profile=profileName();
- return ['EMBERLINE 0.26.5　'+profile+'　'+stageName,
+ return ['EMBERLINE 0.26.6　'+profile+'　'+stageName,
   '描画 '+W+' × '+H+'　完了 '+goodFrames+' フレーム',message].join('\n')
 }
 function showReason(text){
@@ -14523,6 +14773,8 @@ function chooseProfile(lite,compat=params.has('compat')){
  // share a small render graph; the city's density is independent of it.
  bootProfile.direct=compat||(!params.has('studio')&&(!manual||lite||params.has('direct')));
  opt.directSun=bootProfile.direct&&!compat;
+ // Compact lighting consumes packed water, independently of the city finish.
+ opt.flowLook=bootProfile.direct?(params.has('base265')?0:lite?1:2):0;
  // Preserve the fixed-clock review interface; interactive modes only opt
  // into history and bloom through their settings after startup.
  opt.bloom=opt.taa=manual&&!bootProfile.direct;
@@ -14570,8 +14822,8 @@ function toggleDistrict(){
  if(!district.ready||warming)return;
  if(!opt.directSun){notify('日射と影をオンにしてください');return}
  opt.finishDetail=!opt.finishDetail;
- press($('finishToggle'),opt.finishDetail);
- notify(opt.finishDetail?'v0.26.5　質感・水面・空':'v0.26.4　標準の描画',1200)
+ press($('finishToggle'),opt.finishDetail);syncFlow();
+ notify(opt.finishDetail?'質感・水面・空　オン':'質感・水面・空　オフ',1200)
 }
 // Complete and display the known-good daylight frame first. This optional
 // step has its own error path, separate from GI / directional shadows.
@@ -14584,7 +14836,7 @@ async function warmDistrict(){
   if(failed)return;
   stageName='質感と水面の合成';await drainGPU();
   if(failed)return;
-  $('districtTools').hidden=false;press($('finishToggle'),true);
+  $('districtTools').hidden=false;press($('finishToggle'),true);syncFlow();
   $('dayNote').textContent='カットを選ぶと時間が止まります。B で v0.26.4 と比較、T で時間を再開します。'
  }catch(e){
   if(failed)return;
@@ -14699,7 +14951,7 @@ function init(){
   if(warming)return;
   opt.directSun=!opt.directSun;history=0;press($('sunToggle'),opt.directSun);
   $('bounceToggle').disabled=!opt.directSun||!daylight;
-  $('finishToggle').disabled=!opt.directSun
+  $('finishToggle').disabled=!opt.directSun;syncFlow()
  };
  $('bounceToggle').onclick=toggleGI;
  $('studio').onclick=()=>{

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0b1315">
-<title>EMBERLINE　水没線　v0.26.5</title>
+<title>EMBERLINE　水没線　v0.26.6</title>
 <style>
 :root{color-scheme:dark;--ember:#ffac62;--paper:#fffaf1;--muted:#c7d3d1;--pad:clamp(22px,3.5vw,68px);font:14px/1.5 "Helvetica Neue",Arial,"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;color:var(--paper);background:#0a1215}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -161,7 +161,12 @@ body.locked .screen *{pointer-events:none!important}
 #launchActions{max-width:100%}
 #finishStart{display:flex;align-items:center;gap:8px;min-height:32px;width:fit-content;margin:5px 0 -6px;cursor:pointer;font-size:12px;color:#fff3dd;letter-spacing:.04em}
 #finishStart input{width:15px;height:15px;accent-color:#ffc080;margin:0}
-#districtShots button{padding:4px 1px;font-size:12px;min-height:32px}
+#districtShots button,#flowShots button,#flowModes button{padding:4px 1px;font-size:12px;min-height:32px}
+#flowPanel{border-top:1px solid #d3e6d926;margin:10px 0 0;padding-top:3px}
+#flowPanel .line h3{margin:0}
+#flowPanel .line button{font-size:12px;min-height:32px;padding:3px 7px;color:var(--ember)}
+#flowPanel .selects{margin:3px 0 6px}
+#flowPanel .desc{line-height:1.65}
 #choices button{min-height:52px;width:clamp(135px,14vw,192px);border-radius:3px}
 #launch #diagnosis{font-size:12px;margin-top:9px;color:#ffe4c5;max-width:min(73vw,570px)}
 #diagnosis summary{cursor:pointer}
@@ -203,7 +208,7 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <canvas id="scene" aria-label="水没した廃墟都市のリアルタイム3Dビュー" tabindex="0"></canvas>
 <section id="launch" aria-label="起動設定">
 <img alt="" id="plate">
-<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.26.5</span></div>
+<div id="railmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z" stroke="none" fill="currentColor"/></svg>水没線<span>V 0.26.6</span></div>
 <div><div id="studyName">Field Study &nbsp; / &nbsp; 26</div>
 <h1>EMBERLINE</h1><p>光の停車場</p></div>
 <footer>
@@ -265,6 +270,12 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <p class="desc" id="dayNote">軽量では反射と間接光を簡略化します。</p>
 <p class="desc">精細照明は同じ地点と光で、鏡像や大気の粒子も描きます。GPU 負荷が高く、起動できない場合があります。</p>
 <button id="studio">精細照明で開き直す</button>
+</section>
+<section id="flowPanel" hidden aria-label="滝の比較">
+<div class="line"><h3>滝と白波　F10</h3><button id="flowPlay">固定して再生</button></div>
+<div id="flowShots" class="selects" aria-label="水流の視点"></div>
+<div id="flowModes" class="selects" aria-label="水流の描画"></div>
+<p class="desc" id="flowHint"></p>
 </section>
 <p id="postNote" class="desc" hidden>時間方向のアンチエイリアスとブルームは初期設定でオフです。下の「画質」から個別に有効にできます。</p>
 <h3>描画負荷と LOD</h3>
@@ -416,7 +427,7 @@ body.compat #panel .unavailable,body.compat :is(#gi,#swapFinish,#compare,#mask),
 <div class="unavailable" id="switches"></div>
 <h3>操作</h3>
 <p class="desc" id="help"></p>
-<div class="line"><span class="desc">EMBERLINE　v0.26.5</span><button id="reset">初期視点へ</button></div>
+<div class="line"><span class="desc">EMBERLINE　v0.26.6</span><button id="reset">初期視点へ</button></div>
 </aside>
 <script>
 
