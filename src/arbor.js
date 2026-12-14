@@ -302,7 +302,7 @@ const treeLighting=`
 vec3 treeLight(vec3 p,vec3 n,vec3 al,vec3 rd,float z,float tag,float pore){
  float species=floor(tag*7.+.5);
  float nv=sat(dot(n,-rd)),nl=sat(dot(n,sun)),rim=pow(1.-nv,3.);
- float vis=shade(p,n)*aperture(p);
+ float vis=shade(p,n)*aperture(p)*fanSun(p);
  float sky=sat(.57+n.y*.43);
  float ao=1.;
  #ifndef MIRROR

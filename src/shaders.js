@@ -22,7 +22,7 @@ flat out vec4 mat;
 out vec2 sideUV;
 flat out vec2 sideSize;
 flat out vec3 tangentX,tangentY;
-uniform float newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
+uniform float newFan,newWood,newFalls,mirror,breeze,windTime,sprayTime,tideOn;
 uniform vec3 walkerEye;
 #ifdef DECK
 uniform vec4 sole;
@@ -68,6 +68,9 @@ void main(){
   gl_Position=vec4(2.,2.,2.,1.);return;
  }
  // 46 marks a city-tree beam, 254 is a path retained from wood().
+ if(newFan>.5&&fine&&(abs(ink.w*255.-22.)<.1||(reach.y==253.&&abs(ink.w*255.-25.)<.1))){
+  gl_Position=vec4(2.,2.,2.,1.);return;
+ }
  bool street=abs(ink.w*255.-46.)<.1;
  bool guide=fine&&reach.y==254.&&(abs(ink.w*255.-25.)<.1||abs(ink.w*255.-9.)<.1);
  if(newWood>.5&&(street||guide)){gl_Position=vec4(2.,2.,2.,1.);return;}
@@ -427,11 +430,12 @@ vec3 bounceLight(vec3 p,vec3 n,float ao,float sh,int mat){
  return city*(.47+.53*ao)*(1.-.23*sh*max(0.,dot(n,sun)))*w*giGain;
 }
 
-`+localCode+canopyCode+cabinCode+surfaceCode+treeLighting+`
+`+localCode+canopyCode+cabinCode+surfaceCode+fanLighting+treeLighting+`
 uniform float organic,trained;
 float caustic(vec2 p,float time,float deep);
 vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  if(torrent.x>.5&&(mat==7||(mat==8&&edge>.998)))return cascadeLight(p,n,al,rd,mat,edge);
+ if(mat==22&&fanState.x>.5)return amberLight(p,n,al,rd,z,sill,edge);
  if(mat==21&&sill>.06)return treeLight(p,n,al,rd,z,sill,edge);
  if(mat==21)return wrackLight(p,n,al,rd,edge);
  int finishID=mat>=28?mat:0;
@@ -451,7 +455,7 @@ vec3 surf(vec3 p,vec3 rd,vec3 n,vec3 al,int mat,float edge,float z,float sill){
  vec2 lobes=crownCover(p);
  vec2 cover=vec2(0.);
  if(leafLight>.5&&mat==3&&receiverID==0.)cover=boughShade(p);
- float sh=shade(p,n)*aperture(p)*(1.-.94*lobes.x)*(1.-.87*cover.x);
+ float sh=shade(p,n)*aperture(p)*fanSun(p)*(1.-.94*lobes.x)*(1.-.87*cover.x);
  #ifndef MIRROR
  // Screen-space refinement inside one shadow texel, plus a short range extension for thin structures.
  if(contactOn>.5 && sh>.02 && z<132. && nl>.02){

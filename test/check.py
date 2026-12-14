@@ -9,7 +9,7 @@ with sync_playwright() as pw:
  p.on("console",lambda m:print(m.text[:400],flush=True))
  t=time.time()
  p.set_default_timeout(240000)
- p.goto(Path('output/Emberline-v0220.html').resolve().as_uri()+'?test&q='+os.getenv('Q','1'))
+ p.goto(Path('output/Emberline-v0230.html').resolve().as_uri()+'?test&q='+os.getenv('Q','1'))
  print('start',time.time()-t,flush=True)
  p.evaluate('()=>{'+os.getenv('PRE','')+'}')
  for i in sys.argv[1:] or ['0']:

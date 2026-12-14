@@ -248,13 +248,19 @@ function smoothBough(path,a,b,n=3){
  pts.push(path.at(-1));wood(pts,a,b);return pts
 }
 const ginkgo=[0x9b5110,0xb2660c,0xdb840d,0xf99f13,0xffbd2c,0xffd74e,0xffe991];
-function sprayLeaves(base,size,heading,light){
+// Retain the old crown in the voxel field for GI and the comparison.
+const fanGuides=[],archGuides=[];
+function bareTwig(p,q,w,c){
+ const prev=flex;flex=253;twig(p,q,w,c,BARK,1);flex=prev
+}
+function sprayLeaves(base,size,heading,light,guide){
+ guide.size=size;guide.light=light;
  let steps=6;
  for(let i=0;i<steps;i++){
   let angle=heading+i*2.4,ext=size*range(.32,1.12);
   let p=add(base,[ext*cos(angle),size*range(-.11,.57),ext*sin(angle)]);
   let c=light+range(-1.1,1.33),d=size*range(.39,.69);
-  twig(base,p,.038*size,0x63402b,BARK,1);
+  bareTwig(base,p,.038*size,0x63402b);guide.tips.push(spot(p));
   let color=s=>tint(ginkgo[clamp(floor(c+s),0,6)],range(.8,1.07));
   for(let j=0;j<11;j++){
    let a=j*2.4+angle,l=sqrt(j/11)*d,h=range(-.46,.57);
@@ -299,6 +305,7 @@ function goldenTree(){
    // The western boughs catch the unobstructed light above the weir.
    for(const pt of [a,b,q])pt[0]+=(pt[0]+23)*(pt[0]<-23?.39:.2);
    let main=smoothBough([p,a,b,q],1.21,.18);
+   archGuides.push(main.map(spot));
    for(let j=0;j<6;j++){
     const u=main[4+j],f=(j+1)*2.4,rad=range(.61,1.13)*r;
     let mid=add(u,[rad*cos(f)*.54,range(.13,2.13),rad*sin(f)*.48]);
@@ -307,9 +314,10 @@ function goldenTree(){
     for(let k=0;k<6;k++){
      let t=k*2.4+f,l=range(.87,2.62),start=nodes[2+k%3];
      let end=add(start,[cos(t)*l,range(.11,2.21),sin(t)*l]);
-     twig(start,end,.073,0x513329,BARK,1);
+     bareTwig(start,end,.073,0x513329);
+     const guide={a:spot(start),b:spot(end),tips:[]};fanGuides.push(guide);
      if(chance(.12))continue;
-     sprayLeaves(end,range(.69,1.37),t,2.12+.058*(end[1]-24)+range(-.78,.76))
+     sprayLeaves(end,range(.69,1.37),t,2.12+.058*(end[1]-24)+range(-.78,.76),guide)
     }
    }
   }

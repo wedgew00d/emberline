@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EMBERLINE　水没線｜大樹の幹・根・樹皮・着生植物</title>
+<title>EMBERLINE　水没線｜黄金の樹冠・枝先・透過光</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--glow:#ffbc75;--mute:#a2b1b5;--ink:#f2f4f0}
@@ -116,22 +116,22 @@ nav img{max-width:80px}
 }
 </style>
 <main>
-<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.22.0　 /　 WEBGL 2　 /　 大樹の幹・根・樹皮・着生植物の比較</small></header>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 22 13 3h5L8 22zM11 22 21 3h5L16 22zM2 26h25l-2 3H.5zM19 22l5-10h4.9l-5.1 10Z"/></svg>EMBERLINE <small>水没線</small></div><small>0.23.0　 /　 WEBGL 2　 /　 黄金の樹冠・枝先・透過光の比較</small></header>
 <div class="intro">
 <h1 id="title" aria-live="polite"></h1>
-<div class="tools" aria-label="比較方法"><button>v0.21.0</button><button>v0.22.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
+<div class="tools" aria-label="比較方法"><button>v0.22.0</button><button>v0.23.0</button><button>目標画</button><button>新旧比較</button><button>目標画と比較</button></div>
 </div>
 <div id="photo">
-<img id="next" alt="v0.22.0 ブラウザ描画"><img id="old" alt="更新前の v0.21.0">
-<div class="tag" id="before">v0.21.0</div>
-<div class="tag" id="after">v0.22.0</div>
+<img id="next" alt="v0.23.0 ブラウザ描画"><img id="old" alt="更新前の v0.22.0">
+<div class="tag" id="before">v0.22.0</div>
+<div class="tag" id="after">v0.23.0</div>
 <div class="line"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#10181be3" stroke="#fff"/><path d="M16 16l-5 5 5 5m10-10 5 5-5 5" stroke="#ffce94" stroke-width="2" fill="none"/></svg></div>
 <input type="range" min="0" max="1000" value="0" aria-label="左右の境界">
-<video id="movie" hidden controls playsinline preload="none" aria-label="大樹の洞と風に揺れるシダ"></video>
+<video id="movie" hidden controls playsinline preload="none" aria-label="風に揺れる枝先と扇形の葉"></video>
 </div>
 <div id="layers" hidden role="group" aria-label="左側に表示する効果"><b>左側</b>
- <button>v0.21.0</button><button>形状</button><button>樹皮</button><button>着生</button>
- <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 大樹</button>
+ <button>v0.22.0</button><button>枝先</button><button>密度</button><button>透過光</button>
+ <span>右側　すべて</span><button id="watch" hidden aria-controls="movie">▶ 樹冠</button>
 </div>
 <div id="readout" aria-live="polite"></div>
 <nav aria-label="カットを選択"></nav>
@@ -139,14 +139,14 @@ nav img{max-width:80px}
 </main>
 <script>
 const shots=[
- ['53','大樹の洞','幹のねじれと暗い洞、その縁に生えるシダ。左の「樹皮」「着生」は形状に各要素を加えた状態です。'],
- ['54','梢の分かれ道','枝分かれの内側で重なる木の筋を、逆光に透ける葉までたどれます。'],
- ['48','根を洗う水','コンクリートの張り出しに沿って、根が細く分岐しながら水面に入ります。'],
- ['55','樹皮越しの回送線','列車の高さで幹を横から眺め、木肌の凹凸が拾う光を比較できます。'],
- ['56','橋脚を抱く根','橋脚に巻き付く根と水面の境界。太い根の手前に細い根が垂れています。'],
- ['57','苔むす根張り','太い根の起伏に沿って、日陰の苔とシダが分布しています。'],
- ['53','雨に濡れる幹','雨雲の下で、湿った樹皮の反射と洞の中の陰影を見比べられます。'],
- ['54','夕暮れの枝','枝の外周に当たる夕日の赤みと、枝が重なる部分の暗さを比べてください。']
+ ['58','光をすくう枝','光を受ける枝先と奥に重なる赤褐色の葉。枝の隙間には青い空と高架が見えます。'],
+ ['59','滝辺の扇葉','縁の切れ込みや葉柄から広がる葉脈に注目。滝を背にした葉と、枝の奥に重なる葉の色を見比べられます。'],
+ ['60','空にほどける梢','高層ビルを縁取る、細い枝と小さな葉の房。枝と枝の隙間から空がのぞきます。'],
+ ['54','梢の分かれ道','太い幹から枝先まで視線を上げると、重なり合う葉に細い光の筋が走ります。'],
+ ['61','黄金の天蓋','太陽に向かって枝の下から見上げたときの、暗い葉と透ける葉の境界です。'],
+ ['26','黄金の梢','樹冠全体を少し離れて眺め、外周の枝ぶりと奥行きを比べられます。'],
+ ['62','夕映えの樹冠','低い西日を受ける葉と、枝の奥に残る影の色を見比べてください。'],
+ ['23','高架の大樹','高架と水路の間から街を望むオープニングの構図です。']
 ];
 const plates=/*DATA*/;
 const clip=/*FILM*/;
@@ -156,15 +156,20 @@ const layers=[...document.querySelectorAll('#layers button:not(#watch)')];
 const movie=get('#movie'),watch=get('#watch');
 function stopMovie(){
  movie.pause();movie.hidden=true;bar.disabled=false;
- watch.textContent='▶ 大樹';watch.setAttribute('aria-pressed','false');
- get('#caption').textContent=shots[scene][2]
+ watch.textContent='▶ 樹冠';watch.setAttribute('aria-pressed','false');
+ get('#caption').textContent=scene===0&&mode===3?[
+  '左側の表示を選ぶと、葉の密度と透過光の違いを見比べられます。'+(clip?'「▶ 樹冠」で風に揺れる様子を再生できます。':''),
+  '左側は枝先と扇葉。葉の密度は標準の半分で、透過光はオフです。右側は密度100%で透過光が入ります。',
+  '両側とも密度100%です。右側の葉を透かす光と、枝の奥に落ちる影を見比べてください。',
+  '両側とも透過光が入ります。葉の密度は左が50%、右が100%です。'
+ ][layer]:shots[scene][2]
 }
 watch.onclick=()=>{
  if(!movie.hidden){stopMovie();return}
  if(!movie.src)movie.src=clip;
  bar.disabled=true;movie.hidden=false;movie.currentTime=0;
  watch.textContent='比較に戻る';watch.setAttribute('aria-pressed','true');
- get('#caption').textContent='大樹の洞、梢の分かれ道、水際の根。3視点の WebGL 連続描画です。';
+ get('#caption').textContent='光をすくう枝、滝辺の扇葉、空にほどける梢。3視点の WebGL 連続描画です。';
  movie.play().catch(()=>{if(!movie.hidden)get('#caption').textContent='動画の再生ボタンを押してください。'})
 };
 layers.forEach((b,i)=>b.onclick=()=>{layer=i;change(3)});
@@ -192,10 +197,10 @@ function change(m){
  layers.forEach((b,i)=>b.setAttribute('aria-pressed',i===layer));
  const target=m===2||m===4;
  get('#old').src=layer?plates[3][layer-1]:plates[target?2:0][scene];
- get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.21.0 ブラウザ描画';
+ get('#old').alt=layer?layers[layer].textContent:target?'目標画　生成イメージ':'v0.22.0 ブラウザ描画';
  get('#before').dataset.target=target;
- get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.21.0';
- get('#readout').textContent=target?(m===2?'同じ視点を基に生成した目標画です。':'左は画像生成による目標画、右は v0.22.0 のブラウザ描画です。'):(m===3?'左が v0.21.0、右が v0.22.0。境界を動かして幹や根の輪郭を比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
+ get('#before').textContent=layer?layers[layer].textContent:target?'目標画 · i2i':'v0.22.0';
+ get('#readout').textContent=target?(m===2?'同じ視点を基に生成した目標画です。':'左は画像生成による目標画、右は v0.23.0 のブラウザ描画です。'):(m===3?'左が v0.22.0、右が v0.23.0。境界を動かして枝の重なりや葉の明るさを比べられます。':!plates[2][scene]?'同じ視点と時刻で撮影した WebGL 2 の画面です。':'旧版・新版はブラウザ描画、目標画は画像生成による参考です。');
  buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===m));
  draw(m===1?0:m<3?1000:wipe)
 }

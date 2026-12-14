@@ -272,7 +272,7 @@ function meadows(){
  springs.push([4,12.32,62.3],[10.5,12,62.41])
 }
 // Particles use stable world-space emitters; changing camera never reseeds them.
-function seedFlight(t,dyn,eye){
+function seedFlight(t,dyn,eye,leaf){
  let night=opt.light===2,rain=opt.light===3,gain=opt.wind?opt.breeze:0;
  for(let i=0;i<(night?321:475);i++){
   let f=i*1.61321,k=t*(.071+.022*cos(f))*(night?1:rain?1.62:1),phase=k+i*.7145;
@@ -286,7 +286,9 @@ function seedFlight(t,dyn,eye){
    let h=petal?Math.min(15.1,p[1]-.09):p[1]-.19;
    let q=add(p,[(petal?2.46:4.78)*a+gain*(u*(petal?3:17)+m*sin(f+t*2.23)),.27*sin(f+t*1.65)*m-h*u,(petal?.62:4)*cos(f*12)+gain*(u*6+sin(f+t*.73)*1.13)]);
    let s=(petal?.075:.179)*(.87+.26*a)*clamp(m*3)*clamp((Math.hypot(...sub(q,eye))-.28)/3.3);
-   dyn(q,compose(yaw(f+t*2.38),roll(t*3.75+f)),s,s*.24,s*.69,petal?0xffceee:i%4?0xffc039:0xe26d0c,15)
+   const rot=compose(yaw(f+t*2.38),roll(t*3.75+f));
+   if(!petal&&leaf)leaf(q,rot,s,f);
+   else dyn(q,rot,s,s*.24,s*.69,petal?0xffceee:i%4?0xffc039:0xe26d0c,15)
   }
  }
 }
